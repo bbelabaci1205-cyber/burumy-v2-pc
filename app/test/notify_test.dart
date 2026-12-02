@@ -75,6 +75,12 @@ void main() {
     await t.pumpWidget(BurumyApp(state: state));
     await t.pumpAndSettle();
     final room = b.rooms.keys.firstWhere((k) => b.names[k] == '김민지');
+    // A message written long ago that only arrives now (history filling
+    // in, catching up offline): no banner.
+    b.rooms[room]!.add(Msg(id: 'old1', sender: '@mina:test', body: '예전 글', time: DateTime.now().subtract(const Duration(hours: 3)), mine: false, kind: 'text'));
+    await state.refresh();
+    await t.pump();
+    expect(find.byKey(const Key('in-app-notice')), findsNothing);
     played.clear();
     b.rooms[room]!.add(Msg(id: 'new1', sender: '@mina:test', body: '새 소식', time: DateTime.now(), mine: false, kind: 'text'));
     await state.refresh();

@@ -14,11 +14,9 @@
 
 use std::collections::BTreeMap;
 
-use anyhow::{Context, Result};
-use matrix_sdk::{
-    notification_settings::RoomNotificationMode,
-    ruma::{OwnedRoomId, RoomId},
-};
+use anyhow::Result;
+use crate::transport::Transport as _;
+use crate::{OwnedRoomId, RoomId};
 use serde::{Deserialize, Serialize};
 
 use crate::{Engine, lock::Role, to_err};
@@ -58,7 +56,32 @@ pub struct QuietState {
     /// password, no toggle, no timer).
     #[serde(default)]
     pub veiled: Vec<String>,
+    /// Erased chats whose server side is still to do: (chat id, 1:1, tell
+    /// the friend). Written before anything goes out, so a phone killed
+    /// halfway never shows them again, and the delete password opens as
+    /// fast as the normal one (검수 C7, B2).
+    #[serde(default)]
+    pub pending: Vec<(String, bool, u8)>,
+    /// My own messages chosen for deleting, not yet deleted on the server.
+    #[serde(default)]
+    pub pending_redact: Vec<String>,
+    /// People erased by a delete-password session: out of sight
+    /// everywhere, also in groups shared with them, even when there was
+    /// no 1:1 chat to erase (검수 G6).
+    #[serde(default)]
+    pub erased_people: Vec<String>,
+    /// What this phone hid or erased still has to reach my other devices
+    /// (PC): sent on the next run_due_leaves, never while a password
+    /// session is opening (검수 K1).
+    #[serde(default)]
+    pub share_due: bool,
+    /// The newest such news from my phone this device has followed (ms).
+    #[serde(default)]
+    pub shared_at: u64,
 }
+
+/// My-data entry, end-to-end between my own devices only.
+const SHARED: &str = "burumy.quiet";
 
 fn mark_key(room_id: &RoomId, event_id: &str) -> String {
     format!("{room_id} {event_id}")
@@ -93,9 +116,7 @@ fn now_ms() -> u64 {
 
 #[cfg(target_arch = "wasm32")]
 fn js_sys_now() -> u64 {
-    matrix_sdk::ruma::MilliSecondsSinceUnixEpoch::now()
-        .get()
-        .into()
+    crate::format::now_ms()
 }
 
 /// Spread in ms around a centre: centre ± spread.
@@ -107,9 +128,8 @@ fn jitter(centre: u64, spread: u64) -> u64 {
 impl Engine {
     pub async fn quiet_state(&self) -> Result<QuietState> {
         let raw = self
-            .client
-            .state_store()
-            .get_custom_value(KEY)
+            .t
+            .local_get(KEY)
             .await
             .map_err(to_err)?;
         Ok(raw
@@ -118,20 +138,44 @@ impl Engine {
     }
 
     async fn save_quiet(&self, q: &QuietState) -> Result<()> {
-        self.client
-            .state_store()
-            .set_custom_value_no_read(KEY, serde_json::to_vec(q)?)
+        self.t
+            .local_set(KEY, serde_json::to_vec(q)?)
             .await
             .map_err(to_err)?;
         Ok(())
     }
 
     /// Chooses who/what the hide and delete passwords act on.
+    /// While hiding is on, only a hide-password session can take anyone
+    /// off the hide list (or see it): elsewhere new names are added and
+    /// nobody comes back (검수 P2, F4).
     pub async fn set_quiet_lists(&self, hide: Vec<String>, delete: Vec<String>) -> Result<()> {
         let mut q = self.quiet_state().await?;
-        q.hide = hide;
+        if self.hide_locked(&q) {
+            for h in hide {
+                if !q.hide.contains(&h) {
+                    q.hide.push(h);
+                }
+            }
+        } else {
+            q.hide = hide;
+        }
         q.delete = delete;
         self.save_quiet(&q).await
+    }
+
+    /// The lists as settings may show them: while hiding is on, the hide
+    /// list is shown only in a hide-password session (empty elsewhere, so
+    /// someone looking over my shoulder learns nothing).
+    pub async fn quiet_lists_shown(&self) -> Result<(Vec<String>, Vec<String>)> {
+        let q = self.quiet_state().await?;
+        let hide = if self.hide_locked(&q) { vec![] } else { q.hide.clone() };
+        Ok((hide, q.delete))
+    }
+
+    /// Hiding is on and this is not a hide-password session.
+    fn hide_locked(&self, q: &QuietState) -> bool {
+        q.hide_active && self.session_role() != Role::Hide
     }
 
     /// Marks (or unmarks) one message for the delete password.
@@ -151,6 +195,10 @@ impl Engine {
         anyhow::ensure!(event_id.starts_with('$'), "not a message id");
         let key = mark_key(room_id, event_id);
         let mut q = self.quiet_state().await?;
+        if !on && self.hide_locked(&q) {
+            // Only a hide-password session brings a hidden message back.
+            return Ok(());
+        }
         q.veiled.retain(|m| *m != key);
         if on {
             q.veiled.push(key);
@@ -161,9 +209,11 @@ impl Engine {
     /// Event ids of this chat's messages marked for the hide password.
     pub async fn hide_marked_messages(&self, room_id: &RoomId) -> Result<Vec<String>> {
         let head = format!("{room_id} ");
-        Ok(self
-            .quiet_state()
-            .await?
+        let q = self.quiet_state().await?;
+        if self.hide_locked(&q) {
+            return Ok(vec![]);
+        }
+        Ok(q
             .veiled
             .iter()
             .filter_map(|m| m.strip_prefix(&head).map(str::to_owned))
@@ -181,6 +231,20 @@ impl Engine {
         out
     }
 
+    /// Takes out what must not be shown right now: erased and hidden
+    /// messages, and in shared groups whatever a hidden (or deleted)
+    /// person wrote, replies and mentions included (검수 F2, G6, F5, I4).
+    pub(crate) fn drop_unshown(&self, q: &QuietState, msgs: &mut Vec<crate::Message>) {
+        let unseen = self.unseen(q);
+        let quiet_people = (q.hide_active && self.session_role() != Role::Hide && !q.hide.is_empty())
+            || !q.erased_people.is_empty()
+            || (!q.delete.is_empty() && !q.erased.is_empty());
+        if unseen.is_empty() && !quiet_people {
+            return;
+        }
+        msgs.retain(|m| !unseen.contains(&m.event_id) && (m.mine || !self.is_quiet_user(&m.sender, q)));
+    }
+
     /// Event ids of this chat's messages marked for the delete password.
     pub async fn marked_messages(&self, room_id: &RoomId) -> Result<Vec<String>> {
         let head = format!("{room_id} ");
@@ -196,33 +260,70 @@ impl Engine {
     /// Delete password: marked messages go. Mine are deleted for everyone;
     /// other people's vanish from this device.
     async fn erase_marked(&self, q: &mut QuietState) {
-        let me = self.client.user_id().map(|u| u.to_owned());
         for key in std::mem::take(&mut q.marked) {
-            let Some((rid, eid)) = key.split_once(' ') else {
+            let Some((_, eid)) = key.split_once(' ') else {
                 continue;
             };
-            if let (Ok(room_id), Ok(event_id)) =
-                (RoomId::parse(rid), matrix_sdk::ruma::EventId::parse(eid))
-            {
-                if let Some(room) = self.client.get_room(&room_id) {
-                    let mine = match room.event(&event_id, None).await {
-                        Ok(ev) => ev
-                            .raw()
-                            .deserialize()
-                            .ok()
-                            .map(|e| Some(e.sender().to_owned()) == me)
-                            .unwrap_or(false),
-                        Err(_) => false,
-                    };
-                    if mine {
-                        let _ = room.redact(&event_id, None, None).await;
-                    }
-                }
-            }
             if !q.gone.iter().any(|g| g == eid) {
                 q.gone.push(eid.to_owned());
             }
+            q.pending_redact.push(key);
         }
+    }
+
+    /// The server side of erasing (deleting my marked messages, telling
+    /// the friend, leaving 1:1 chats), after the phone already forgot them.
+    /// Each step is saved, so a stop halfway goes on next time.
+    async fn finish_erases(&self, q: &mut QuietState) -> Result<()> {
+        let me = self.t.user_id().map(|u| u.to_owned());
+        while let Some(key) = q.pending_redact.first().cloned() {
+            if let Some((rid, eid)) = key.split_once(' ')
+                && let (Ok(room_id), Ok(event_id)) = (RoomId::parse(rid), crate::EventId::parse(eid))
+                && let Some(room) = self.room(&room_id)
+            {
+                let mine = match room.event(&event_id).await {
+                    Ok(ev) => Some(&ev.sender) == me.as_ref(),
+                    Err(_) => false,
+                };
+                if mine {
+                    let _ = room.redact(&event_id, None).await;
+                }
+            }
+            q.pending_redact.remove(0);
+            self.save_quiet(q).await?;
+        }
+        let backup_version = if q.pending.is_empty() { None } else { self.backup_version().await };
+        while let Some((rid, direct, tell)) = q.pending.first().cloned() {
+            let tell = match tell {
+                1 => Tell::Yes,
+                2 => Tell::Quietly,
+                _ => Tell::No,
+            };
+            if let Ok(room_id) = RoomId::parse(&rid) {
+                if direct && tell != Tell::No {
+                    if let Some(r) = self.room(&room_id) {
+                        // Only inside the encrypted chat.
+                        if r.is_encrypted().await.unwrap_or(false) {
+                            let _ = r
+                                .send_raw(ERASE_TYPE, serde_json::json!({ "scope": "chat", "quiet": tell == Tell::Quietly }))
+                                .await;
+                        }
+                    }
+                }
+                let _ = self.mute(&room_id, true).await;
+                // Keys for this chat in the server key backup.
+                if let Some(v) = &backup_version {
+                    let _ = self.t.drop_room_backup(&room_id, v).await;
+                }
+                if direct && let Some(r) = self.room(&room_id) {
+                    let _ = r.leave().await;
+                    let _ = r.forget().await;
+                }
+            }
+            q.pending.remove(0);
+            self.save_quiet(q).await?;
+        }
+        Ok(())
     }
 
     pub fn session_role(&self) -> Role {
@@ -241,6 +342,7 @@ impl Engine {
                 if !q.hide_active {
                     q.hide_active = true;
                     q.known = self.known_now().await;
+                    q.share_due = true;
                     self.save_quiet(&q).await?;
                 }
                 for room in self.rooms_for(&q.hide).await {
@@ -254,12 +356,48 @@ impl Engine {
         Ok(())
     }
 
+    /// The hide password was set again with only the normal password
+    /// (outside a hide session): whatever was hidden is erased from this
+    /// phone, quietly, so the new password opens nothing that was hidden
+    /// (검수 A4). Nothing to do when hiding was never switched on (the
+    /// lists are then still open to the normal password anyway).
+    pub async fn reset_hidden(&self) -> Result<()> {
+        if self.session_role() == Role::Hide {
+            return Ok(());
+        }
+        let mut q = self.quiet_state().await?;
+        if !q.hide_active {
+            return Ok(());
+        }
+        for key in std::mem::take(&mut q.veiled) {
+            if let Some((_, e)) = key.split_once(' ')
+                && !q.gone.contains(&e.to_owned())
+            {
+                q.gone.push(e.to_owned());
+            }
+        }
+        let rooms = self.rooms_for(&q.hide).await;
+        for p in q.hide.iter().filter(|d| d.starts_with('@')) {
+            if !q.erased_people.contains(p) {
+                q.erased_people.push(p.clone());
+            }
+        }
+        q.hide.clear();
+        q.hide_active = false;
+        q.known.clear();
+        q.share_due = true;
+        self.forget_rooms(&mut q, rooms, Tell::No).await?;
+        let _ = self.finish_erases(&mut q).await;
+        Ok(())
+    }
+
     /// Shows hidden people again. Only inside a hide-password session.
     pub async fn release_hidden(&self) -> Result<()> {
         anyhow::ensure!(self.session_role() == Role::Hide, "only in a hide session");
         let mut q = self.quiet_state().await?;
         q.hide_active = false;
         q.known.clear();
+        q.share_due = true;
         self.save_quiet(&q).await?;
         for room in self.rooms_for(&q.hide).await {
             let _ = self.mute(&room, false).await;
@@ -270,13 +408,13 @@ impl Engine {
     /// Joined chats and their 1:1 partners right now.
     async fn known_now(&self) -> Vec<String> {
         let mut out = Vec::new();
-        for room in self.client.joined_rooms() {
+        for room in self.joined_rooms() {
             out.push(room.room_id().to_string());
             if room.is_direct().await.unwrap_or(false) {
                 out.extend(
                     room.direct_targets()
                         .iter()
-                        .filter_map(|t| t.as_user_id().map(|u| u.to_string())),
+                        .map(|u| u.to_string()),
                 );
             }
         }
@@ -286,17 +424,14 @@ impl Engine {
     /// Chats that the user ids / chat ids point to (1:1 chats for people).
     async fn rooms_for(&self, ids: &[String]) -> Vec<OwnedRoomId> {
         let mut out = Vec::new();
-        for room in self
-            .client
-            .joined_rooms()
-            .into_iter()
-            .chain(self.client.invited_rooms())
-        {
+        for room in self.joined_rooms().into_iter().chain(
+            self.invited_rooms().into_iter().filter_map(|id| self.room(&id)),
+        ) {
             let rid = room.room_id().to_string();
             let partner = if room.is_direct().await.unwrap_or(false) {
                 room.direct_targets()
                     .iter()
-                    .filter_map(|t| t.as_user_id().map(|u| u.to_string()))
+                    .map(|u| u.to_string())
                     .collect::<Vec<_>>()
             } else {
                 vec![]
@@ -309,20 +444,32 @@ impl Engine {
     }
 
     async fn mute(&self, room: &RoomId, on: bool) -> Result<()> {
-        let ns = self.client.notification_settings().await;
-        if on {
-            ns.set_room_notification_mode(room, RoomNotificationMode::Mute)
-                .await
-                .map_err(to_err)?;
-        } else {
-            ns.delete_user_defined_room_rules(room)
-                .await
-                .map_err(to_err)?;
-        }
+        self.t.set_room_muted(room, on).await?;
         Ok(())
     }
 
     /// True when this chat (or its 1:1 partner) must not be shown now.
+    /// The chat (or its 1:1 partner) is on the hide or delete list, in
+    /// any session: no read ticks or typing go to them, so they cannot
+    /// tell when the chat is looked at (검수 I8).
+    pub(crate) async fn on_quiet_lists(&self, room_id: &RoomId) -> bool {
+        let Ok(q) = self.quiet_state().await else {
+            return false;
+        };
+        if q.hide.is_empty() && q.delete.is_empty() {
+            return false;
+        }
+        let rid = room_id.to_string();
+        let listed = |x: &String| q.hide.contains(x) || q.delete.contains(x);
+        if listed(&rid) {
+            return true;
+        }
+        let Some(room) = self.room(room_id) else {
+            return false;
+        };
+        room.direct_targets().iter().any(|u| listed(&u.to_string()))
+    }
+
     pub(crate) async fn is_quiet(&self, room_id: &RoomId, q: &QuietState) -> bool {
         let rid = room_id.to_string();
         if q.erased.contains(&rid) {
@@ -334,13 +481,13 @@ impl Engine {
         if q.hide.contains(&rid) {
             return true;
         }
-        let Some(room) = self.client.get_room(room_id) else {
+        let Some(room) = self.room(room_id) else {
             return false;
         };
         let partners: Vec<String> = room
             .direct_targets()
             .iter()
-            .filter_map(|t| t.as_user_id().map(|u| u.to_string()))
+            .map(|u| u.to_string())
             .collect();
         if partners.iter().any(|u| q.hide.contains(u)) {
             return true;
@@ -353,6 +500,7 @@ impl Engine {
 
     pub(crate) fn is_quiet_user(&self, user_id: &str, q: &QuietState) -> bool {
         (q.hide_active && self.session_role() != Role::Hide && q.hide.contains(&user_id.to_owned()))
+            || q.erased_people.iter().any(|p| p == user_id)
             || q.delete.contains(&user_id.to_owned()) && !q.erased.is_empty()
     }
 
@@ -369,8 +517,15 @@ impl Engine {
     async fn erase(&self, q: &mut QuietState) -> Result<()> {
         self.erase_marked(q).await;
         let rooms = self.rooms_for(&q.delete).await;
+        for p in q.delete.iter().filter(|d| d.starts_with('@')) {
+            if !q.erased_people.contains(p) {
+                q.erased_people.push(p.clone());
+            }
+        }
         // 1:1 chats go on both sides, but quietly (the friend is not told).
-        self.erase_rooms(q, rooms, Tell::Quietly).await
+        // Only the phone's side now: the delete password must open as fast
+        // as the normal one; the server side follows (run_due_leaves).
+        self.forget_rooms(q, rooms, Tell::Quietly).await
     }
 
     /// Erases chats from this device. 1:1 chats are left at once and, when
@@ -383,7 +538,13 @@ impl Engine {
         rooms: Vec<OwnedRoomId>,
         tell: Tell,
     ) -> Result<()> {
-        let backup_version = self.backup_version().await;
+        self.forget_rooms(q, rooms, tell).await?;
+        self.finish_erases(q).await
+    }
+
+    /// The phone's side of erasing only (no network): marked erased, saved,
+    /// local copies gone. `finish_erases` does the rest.
+    async fn forget_rooms(&self, q: &mut QuietState, rooms: Vec<OwnedRoomId>, tell: Tell) -> Result<()> {
         let mut next = q
             .leave_at
             .values()
@@ -391,73 +552,55 @@ impl Engine {
             .map(|t| t + jitter(2 * DAY_MS, DAY_MS / 4))
             .unwrap_or(0)
             .max(now_ms() + jitter(14 * DAY_MS, 2 * DAY_MS));
+        let mut fresh = vec![];
         for room_id in rooms {
             let rid = room_id.to_string();
             if q.erased.contains(&rid) {
                 continue;
             }
-            let direct = match self.client.get_room(&room_id) {
+            let direct = match self.room(&room_id) {
                 Some(r) => r.is_direct().await.unwrap_or(false),
                 None => false,
             };
-            if direct && tell != Tell::No {
-                if let Some(r) = self.client.get_room(&room_id) {
-                    // Only inside the encrypted chat.
-                    if r.latest_encryption_state()
-                        .await
-                        .map(|e| e.is_encrypted())
-                        .unwrap_or(false)
-                    {
-                        let _ = r.send_raw(ERASE_TYPE, serde_json::json!({ "scope": "chat", "quiet": tell == Tell::Quietly })).await;
-                    }
-                }
-            }
-            let _ = self.mute(&room_id, true).await;
-            // Local copy of the messages.
-            if let Ok(state) = self.client.event_cache_store().lock().await {
-                let (matrix_sdk::cross_process_lock::MappedCrossProcessLockState::Clean(g)
-                | matrix_sdk::cross_process_lock::MappedCrossProcessLockState::Dirty(g)) = state;
-                let _ = g.clear_all_events(Some(&room_id)).await;
-            }
-            // Keys for this chat in the server key backup.
-            if let Some(v) = &backup_version {
-                use matrix_sdk::ruma::api::client::backup::delete_backup_keys_for_room::v3::Request;
-                let _ = self
-                    .client
-                    .send(Request::new(v.clone(), room_id.clone()))
-                    .await;
-            }
-            if direct {
-                if let Some(r) = self.client.get_room(&room_id) {
-                    let _ = r.leave().await;
-                    let _ = r.forget().await;
-                }
-            } else {
+            if !direct {
                 q.leave_at.insert(rid.clone(), next);
                 next += jitter(2 * DAY_MS, DAY_MS / 4);
             }
+            let t = match tell {
+                Tell::Yes => 1,
+                Tell::Quietly => 2,
+                Tell::No => 0,
+            };
+            q.pending.push((rid.clone(), direct, t));
             q.erased.push(rid);
+            q.share_due = true;
+            fresh.push(room_id);
         }
-        self.save_quiet(q).await
+        // First on disk: from here on these chats never show again.
+        self.save_quiet(q).await?;
+        for room_id in fresh {
+            let _ = self.t.clear_local_room(&room_id).await;
+        }
+        Ok(())
     }
 
     /// Too many wrong app-lock tries: erases every chat on this phone (1:1
-    /// chats on both sides), the same way the delete password does.
+    /// chats on both sides), the same way the delete password does:
+    /// quietly, no notice to friends (Eric 2026-12-02, 검수 E5).
     pub async fn erase_everything(&self) -> Result<()> {
         let mut q = self.quiet_state().await?;
         let rooms: Vec<OwnedRoomId> = self
-            .client
-            .joined_rooms()
+            .t
+            .rooms(crate::transport::Membership::Joined)
             .into_iter()
-            .chain(self.client.invited_rooms())
-            .map(|r| r.room_id().to_owned())
+            .chain(self.invited_rooms())
             .collect();
-        self.erase_rooms(&mut q, rooms, Tell::Yes).await
+        self.erase_rooms(&mut q, rooms, Tell::Quietly).await
     }
 
     /// Deletes a 1:1 chat for both people.
     pub async fn delete_for_both(&self, room_id: &RoomId) -> Result<()> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         anyhow::ensure!(room.is_direct().await.unwrap_or(false), "1:1 chats only");
         let mut q = self.quiet_state().await?;
         self.erase_rooms(&mut q, vec![room_id.to_owned()], Tell::Yes)
@@ -466,19 +609,20 @@ impl Engine {
 
     /// The friend deleted our 1:1 chat for both: erase my copy too (only
     /// for requests that came end-to-end encrypted from the other person).
-    pub(crate) async fn on_erase_requests(&self, rooms: &matrix_sdk::sync::RoomUpdates) {
-        let Some(me) = self.client.user_id().map(|u| u.to_string()) else {
+    pub(crate) async fn on_erase_requests(
+        &self,
+        rooms: &std::collections::BTreeMap<RoomId, Vec<crate::transport::Event>>,
+    ) {
+        let Some(me) = self.t.user_id().map(|u| u.to_string()) else {
             return;
         };
         let mut asked = vec![];
-        for (room_id, upd) in &rooms.joined {
-            for ev in &upd.timeline.events {
-                if matches!(ev.kind, crate::TimelineEventKind::PlainText { .. }) {
+        for (room_id, evs) in rooms {
+            for ev in evs {
+                if !ev.encrypted {
                     continue;
                 }
-                let Ok(v) = serde_json::from_str::<serde_json::Value>(ev.raw().json().get()) else {
-                    continue;
-                };
+                let v = &ev.json;
                 if v["type"].as_str() == Some(ERASE_TYPE)
                     && v["sender"].as_str().is_some_and(|s| s != me)
                 {
@@ -500,7 +644,7 @@ impl Engine {
         };
         let mut direct = vec![];
         for (r, who, quiet) in asked {
-            match self.client.get_room(&r) {
+            match self.room(&r) {
                 Some(room) if room.is_direct().await.unwrap_or(false) => {}
                 _ => continue,
             }
@@ -523,18 +667,19 @@ impl Engine {
     }
 
     async fn backup_version(&self) -> Option<String> {
-        use matrix_sdk::ruma::api::client::backup::get_latest_backup_info::v3::Request;
-        self.client
-            .send(Request::new())
-            .await
-            .ok()
-            .map(|r| r.version)
+        self.t.key_backup_id().await
     }
 
     /// Leaves at most one erased group whose time has come. Call on start
     /// and now and then. Returns the chat left, if any.
     pub async fn run_due_leaves(&self) -> Result<Option<String>> {
         let mut q = self.quiet_state().await?;
+        // Erasing that a stop (or the delete password) left half done.
+        self.finish_erases(&mut q).await?;
+        if q.share_due && self.share_quiet(&q).await {
+            q.share_due = false;
+            self.save_quiet(&q).await?;
+        }
         let now = now_ms();
         let Some((rid, _)) = q
             .leave_at
@@ -545,12 +690,103 @@ impl Engine {
             return Ok(None);
         };
         let room_id = RoomId::parse(&rid)?;
-        let room = self.client.get_room(&room_id).context("unknown room")?;
+        let room = self.room_or_err(&room_id)?;
         room.leave().await.map_err(to_err)?;
         let _ = room.forget().await;
         q.leave_at.remove(&rid);
         self.save_quiet(&q).await?;
         Ok(Some(rid))
+    }
+
+    /// Tells my other devices (PC) what is hidden and erased now, so they
+    /// show the same. Only where my-data is end-to-end between my own
+    /// devices (the new engine); never to a server that could read it.
+    async fn share_quiet(&self, q: &QuietState) -> bool {
+        if !self.t.my_data_private() {
+            return true;
+        }
+        let v = serde_json::json!({
+            "by": self.t.device_id().map(|d| d.to_string()),
+            "at": now_ms(),
+            "hide_on": q.hide_active,
+            "hide": if q.hide_active { q.hide.clone() } else { vec![] },
+            "erased": q.erased,
+            "people": q.erased_people,
+            "gone": q.gone,
+        });
+        self.t.set_my_data(SHARED, v).await.is_ok()
+    }
+
+    /// Chats a device linked right now must not get (검수 K3).
+    pub(crate) async fn link_skip(&self) -> Vec<OwnedRoomId> {
+        let Ok(q) = self.quiet_state().await else {
+            return vec![];
+        };
+        let mut out: Vec<OwnedRoomId> = q.erased.iter().filter_map(|r| RoomId::parse(r).ok()).collect();
+        if q.hide_active && self.session_role() != Role::Hide {
+            out.extend(self.rooms_for(&q.hide).await);
+        }
+        out
+    }
+
+    /// On my other devices: follow what my phone hid or erased (검수 K1).
+    /// Erased chats only go from this device's store; the phone does the
+    /// leaving.
+    pub(crate) async fn follow_quiet(&self) {
+        if !self.t.my_data_private() {
+            return;
+        }
+        let Ok(Some(v)) = self.t.my_data(SHARED).await else {
+            return;
+        };
+        let me = self.t.device_id().map(|d| d.to_string());
+        if v["by"].as_str().is_some_and(|b| Some(b) == me.as_deref()) {
+            return;
+        }
+        let Ok(mut q) = self.quiet_state().await else {
+            return;
+        };
+        let at = v["at"].as_u64().unwrap_or(0);
+        if at <= q.shared_at {
+            return;
+        }
+        let list = |k: &str| -> Vec<String> {
+            v[k].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect()).unwrap_or_default()
+        };
+        q.shared_at = at;
+        let hide_on = v["hide_on"].as_bool().unwrap_or(false);
+        if hide_on && !q.hide_active {
+            q.known = self.known_now().await;
+        }
+        if !hide_on {
+            q.known.clear();
+        }
+        q.hide_active = hide_on;
+        if hide_on {
+            q.hide = list("hide");
+        }
+        let mut fresh = vec![];
+        for rid in list("erased") {
+            if !q.erased.contains(&rid) {
+                q.erased.push(rid.clone());
+                fresh.push(rid);
+            }
+        }
+        for (k, dst) in [("people", &mut q.erased_people), ("gone", &mut q.gone)] {
+            for x in list(k) {
+                if !dst.contains(&x) {
+                    dst.push(x);
+                }
+            }
+        }
+        if self.save_quiet(&q).await.is_err() {
+            return;
+        }
+        for rid in fresh {
+            if let Ok(r) = RoomId::parse(&rid) {
+                let _ = self.t.clear_local_room(&r).await;
+            }
+        }
     }
 
     /// Test builds only: bring every planned leave forward to now.

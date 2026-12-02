@@ -98,6 +98,10 @@ class _InAppNoticesState extends State<InAppNotices> {
       if (!primed || before == m.id || m.mine || c.roomId == st.openRoom || st.locked) continue;
       // Calls ring on their own screen.
       if (m.kind == 'call' || m.call != null) continue;
+      // Only news: a message written minutes ago that arrives now (catching
+      // up after being offline, a chat's history filling in) shows no
+      // banner, so a pile of old messages never covers the top of the screen.
+      if (DateTime.now().difference(m.time).abs() > const Duration(minutes: 2)) continue;
       final n = Notice(roomId: c.roomId, chat: c.name, sender: m.sender, kind: m.kind, body: m.body, time: m.time);
       if (!noticeAllowed(n, st.settings, c, DateTime.now(), me: st.backend.userId ?? '')) continue;
       fresh = (c, m);

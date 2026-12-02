@@ -16,6 +16,7 @@ use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use crate::transport::Transport as _;
 use crate::{Engine, to_err};
 
 pub const DRAFT_MSG: &str = "app.burumy.draft";
@@ -56,10 +57,10 @@ impl Engine {
     /// Sends my draft for [room_id] to my other devices. Nothing is sent
     /// when this is my only device.
     pub async fn send_my_draft(&self, room_id: &str, text: &str, at: u64) -> Result<bool> {
-        let me = self.client.user_id().ok_or(anyhow::anyhow!("not logged in"))?.to_owned();
+        let me = self.t.user_id().ok_or(anyhow::anyhow!("not logged in"))?.to_owned();
         let mine = self.device_id().unwrap_or_default();
-        let devices = self.client.encryption().get_user_devices(&me).await.map_err(to_err)?;
-        if !devices.devices().any(|d| d.device_id().as_str() != mine) {
+        let devices = self.t.peer_devices(&me).await?;
+        if !devices.iter().any(|d| d.id.as_str() != mine) {
             return Ok(false);
         }
         let text: String = text.chars().take(MAX_DRAFT).collect();
@@ -71,7 +72,7 @@ impl Engine {
     /// A draft from one of my devices (called while syncing). Only from my
     /// own account, and never the one this device sent itself.
     pub(crate) async fn take_draft_message(&self, sender: &str, content: &serde_json::Value) -> Result<()> {
-        let me = self.client.user_id().map(|u| u.to_string()).unwrap_or_default();
+        let me = self.t.user_id().map(|u| u.to_string()).unwrap_or_default();
         ensure!(!me.is_empty() && sender == me, "not mine");
         if content["from"].as_str() == self.device_id().as_deref() {
             return Ok(());
@@ -82,18 +83,16 @@ impl Engine {
         ensure!(room.starts_with('!') && room.len() < 256, "bad room");
         let mut list = self.drafts_in().await;
         merge(&mut list, SyncedDraft { room_id: room.to_owned(), text: text.chars().take(MAX_DRAFT).collect(), at });
-        self.client
-            .state_store()
-            .set_custom_value_no_read(DRAFTS_IN, serde_json::to_vec(&list)?)
+        self.t
+            .local_set(DRAFTS_IN, serde_json::to_vec(&list)?)
             .await
             .map_err(to_err)?;
         Ok(())
     }
 
     async fn drafts_in(&self) -> Vec<SyncedDraft> {
-        self.client
-            .state_store()
-            .get_custom_value(DRAFTS_IN)
+        self.t
+            .local_get(DRAFTS_IN)
             .await
             .ok()
             .flatten()
@@ -106,7 +105,7 @@ impl Engine {
     pub async fn take_synced_drafts(&self) -> Result<Vec<SyncedDraft>> {
         let list = self.drafts_in().await;
         if !list.is_empty() {
-            self.client.state_store().remove_custom_value(DRAFTS_IN).await.map_err(to_err)?;
+            self.t.local_remove(DRAFTS_IN).await.map_err(to_err)?;
         }
         Ok(list)
     }
@@ -122,16 +121,16 @@ impl Engine {
     pub async fn save_blob(&self, name: &str, data: &[u8]) -> Result<()> {
         ensure!(!name.is_empty() && name.len() <= 64 && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'), "bad name");
         ensure!(data.len() <= MAX_BLOB, "too big");
-        self.client.state_store().set_custom_value_no_read(&blob_key(name), data.to_vec()).await.map_err(to_err)?;
+        self.t.local_set(&blob_key(name), data.to_vec()).await.map_err(to_err)?;
         Ok(())
     }
 
     pub async fn blob(&self, name: &str) -> Result<Option<Vec<u8>>> {
-        self.client.state_store().get_custom_value(&blob_key(name)).await.map_err(to_err)
+        self.t.local_get(&blob_key(name)).await.map_err(to_err)
     }
 
     pub async fn drop_blob(&self, name: &str) -> Result<()> {
-        self.client.state_store().remove_custom_value(&blob_key(name)).await.map_err(to_err)?;
+        self.t.local_remove(&blob_key(name)).await.map_err(to_err)?;
         Ok(())
     }
 }

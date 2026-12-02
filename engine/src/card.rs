@@ -281,7 +281,7 @@ pub fn sanitize(kind: &str, d: &Value, now: u64) -> Result<Value> {
         // community's id and name: keys never travel in a chat.
         "community" => {
             let id = d["community"].as_str().unwrap_or_default();
-            ensure!(matrix_sdk::ruma::RoomId::parse(id).is_ok(), "bad community");
+            ensure!(crate::RoomId::parse(id).is_ok(), "bad community");
             let kind = pick(&d["kind"], &["group", "channel"], "group");
             json!({ "community": id, "name": text(&d["name"], 64).unwrap_or_default(), "kind": kind })
         }
@@ -289,7 +289,7 @@ pub fn sanitize(kind: &str, d: &Value, now: u64) -> Result<Value> {
         // a short preview; notify = phones ring (else sent silently).
         "pin" => {
             let id = d["id"].as_str().unwrap_or_default();
-            ensure!(matrix_sdk::ruma::EventId::parse(id).is_ok(), "bad message id");
+            ensure!(crate::EventId::parse(id).is_ok(), "bad message id");
             json!({ "id": id, "text": opt_text(&d["text"], 100), "notify": d["notify"].as_bool().unwrap_or(false) })
         }
         // 스티커 묶음 (tips 538 + 441): the set's encrypted file (place +
@@ -334,7 +334,7 @@ pub fn sanitize(kind: &str, d: &Value, now: u64) -> Result<Value> {
         // An admin's answer to a suggestion: posted (now or at `at`) or not.
         "suggest_deal" => {
             let to = d["to"].as_str().unwrap_or_default();
-            ensure!(matrix_sdk::ruma::EventId::parse(to).is_ok() || (to.len() <= 64 && !to.is_empty()), "bad message id");
+            ensure!(crate::EventId::parse(to).is_ok() || (to.len() <= 64 && !to.is_empty()), "bad message id");
             let act = d["act"].as_str().unwrap_or_default();
             ensure!(matches!(act, "accept" | "decline"), "bad answer");
             json!({

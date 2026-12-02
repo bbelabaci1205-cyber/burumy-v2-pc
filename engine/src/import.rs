@@ -24,7 +24,8 @@
 use std::io::Read;
 
 use anyhow::{Context, Result, bail, ensure};
-use matrix_sdk::ruma::{RoomId, UserId};
+use crate::transport::Transport as _;
+use crate::{RoomId, UserId};
 use serde_json::{Value, json};
 
 use crate::{Engine, to_err};
@@ -239,13 +240,13 @@ impl Engine {
     /// and decrypted once, then read from this phone's encrypted store.
     pub async fn imported_messages(&self, room_id: &RoomId, card_id: &str) -> Result<String> {
         let key = store_key(room_id.as_str(), card_id);
-        let store = self.client.state_store();
-        if let Ok(Some(b)) = store.get_custom_value(&key).await {
+        let store = &self.t;
+        if let Ok(Some(b)) = store.local_get(&key).await {
             if let Ok(b) = gunzip(&b) {
                 return Ok(String::from_utf8(b)?);
             }
         }
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         let v = self.card_start(&room, card_id).await?;
         ensure!(v["content"]["kind"].as_str() == Some("import"), "not an import");
         let d = sanitize(&v["content"]["data"])?;
@@ -285,7 +286,7 @@ impl Engine {
         let text = out.to_string();
         let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
         std::io::Write::write_all(&mut gz, text.as_bytes())?;
-        let _ = store.set_custom_value_no_read(&key, gz.finish()?).await.map_err(to_err);
+        let _ = store.local_set(&key, gz.finish()?).await.map_err(to_err);
         Ok(text)
     }
 }

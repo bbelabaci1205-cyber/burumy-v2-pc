@@ -77,7 +77,7 @@ async fn main() -> Result<()> {
         if !asked {
             bail!("approval is on: should only ask")
         }
-        let rid = matrix_sdk::ruma::RoomId::parse(rid)?;
+        let rid = burumy_engine::RoomId::parse(rid)?;
         let started = std::time::Instant::now();
         for _ in 0..40 {
             e.sync_once().await?;

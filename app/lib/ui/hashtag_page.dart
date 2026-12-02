@@ -37,7 +37,7 @@ Future<void> openHashtag(BuildContext context, String tag, {String? roomId}) {
   final (t, address) = parseHashtag(tag);
   final s = AppScope.read(context);
   final text = address == null ? '#$t' : '#$t@$address';
-  unawaited(s.setPref(recentSearchPref, addRecentSearch(s.pref(recentSearchPref, ''), 'tag:$text')));
+  if (!s.keepsNoTraces) unawaited(s.setPref(recentSearchPref, addRecentSearch(s.pref(recentSearchPref, ''), 'tag:$text')));
   return Navigator.of(context, rootNavigator: !Wide.on).push(
     IosPageRoute(
       builder: (_) => HashtagPage(tag: t, address: address, roomId: roomId),

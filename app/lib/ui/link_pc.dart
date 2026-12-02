@@ -48,6 +48,9 @@ class PcLinkCode {
     return RegExp(r'^[0-9a-f]{64}$').hasMatch(r) ? r : null;
   }
 
+  /// The new engine's own link QR (the PC's sealed mailbox card).
+  static bool direct(String text) => text.trim().startsWith('burumy-link:');
+
   /// A fresh secret (64 hex) and its QR id.
   /// Screenshot tests only: a fixed secret so the picture is the same.
   @visibleForTesting
@@ -71,7 +74,7 @@ Future<void> openLinkPc(BuildContext context) => Navigator.of(context).push(IosP
 Future<bool> confirmPcLink(BuildContext context, String text) async {
   final l = L.of(context);
   final s = AppScope.read(context);
-  final rid = PcLinkCode.read(text);
+  final rid = PcLinkCode.read(text) ?? (PcLinkCode.direct(text) ? text.trim() : null);
   if (rid == null) {
     showPcNotice(context, l.linkPcBad);
     return false;
@@ -395,10 +398,28 @@ class _QrLoginPageState extends State<QrLoginPage> {
   DateTime made = DateTime.now();
   bool signingIn = false;
 
+  /// New engine: the PC's own link QR (null until asked, or the old way).
+  String? direct;
+  bool asked = false;
+
   @override
   void initState() {
     super.initState();
     poll = Timer.periodic(const Duration(seconds: 2), (_) => ask());
+    WidgetsBinding.instance.addPostFrameCallback((_) => askDirect());
+  }
+
+  Future<void> askDirect() async {
+    String? q;
+    try {
+      q = await AppScope.read(context).backend.pcLinkQr();
+    } catch (_) {}
+    if (mounted) {
+      setState(() {
+        direct = q;
+        asked = true;
+      });
+    }
   }
 
   @override
@@ -407,10 +428,13 @@ class _QrLoginPageState extends State<QrLoginPage> {
     super.dispose();
   }
 
-  void renew() => setState(() {
-    code = PcLinkCode.fresh();
-    made = DateTime.now();
-  });
+  void renew() {
+    setState(() {
+      code = PcLinkCode.fresh();
+      made = DateTime.now();
+    });
+    if (direct != null) unawaited(askDirect());
+  }
 
   Future<void> ask() async {
     if (signingIn || !mounted) return;
@@ -434,7 +458,7 @@ class _QrLoginPageState extends State<QrLoginPage> {
     final l = L.of(context);
     final p = paletteOf(context);
     final s = AppScope.of(context);
-    final qr = QrCode.encode(PcLinkCode.of(code.$2));
+    final qr = !asked ? null : QrCode.encode(direct ?? PcLinkCode.of(code.$2));
     Widget step(int n, String text) => Padding(
       padding: EdgeInsets.only(bottom: Tokens.space[2]),
       child: Row(

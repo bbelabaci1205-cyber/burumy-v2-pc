@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Burumy-Proprietary
 //! Disappearing messages against a real server. Usage: timer <hs> <token>
+#![recursion_limit = "512"]
 use anyhow::{Result, bail};
 use burumy_engine::Engine;
 

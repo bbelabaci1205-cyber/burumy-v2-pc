@@ -63,7 +63,7 @@ async fn main() -> Result<()> {
 
     // 2. Someone else's edit (a modified app): the server refuses it, though
     //    the content is encrypted (the edit link is visible to the server).
-    let room_b = b.client().get_room(&group).unwrap();
+    let room_b = b.matrix_room(&group).unwrap();
     let foreign = room_b
         .send_raw(
             "m.room.message",
@@ -98,7 +98,7 @@ async fn main() -> Result<()> {
     for e in [a, c] {
         e.sync_once().await?;
     }
-    let room_a = a.client().get_room(&group).unwrap();
+    let room_a = a.matrix_room(&group).unwrap();
     room_a
         .send_raw(
             "m.room.message",

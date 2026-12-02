@@ -4,10 +4,11 @@
 //! other person's keys as trusted. Requests travel inside the encrypted 1:1
 //! chat. Nothing here is visible to the server.
 
-use anyhow::{Context, Result};
-use matrix_sdk::ruma::UserId;
+use anyhow::Result;
+use crate::transport::Transport as _;
+use crate::UserId;
 
-use crate::{Engine, to_err};
+use crate::Engine;
 
 /// One of a person's devices with its key fingerprint (advanced view).
 #[derive(Clone, Debug)]
@@ -25,92 +26,22 @@ impl Engine {
     /// "emoji" (compare now), "confirmed" (I said they match; waiting for
     /// the other side), "done", "cancelled" or "gone".
     pub async fn verify_state(&self, other: &UserId, flow_id: &str) -> Result<String> {
-        let enc = self.client.encryption();
-        if let Some(v) = enc.get_verification(other, flow_id).await {
-            if let Some(sas) = v.sas() {
-                if sas.is_done() {
-                    return Ok("done".into());
-                }
-                if sas.is_cancelled() {
-                    return Ok("cancelled".into());
-                }
-                if !sas.we_started() && !sas.can_be_presented() {
-                    let _ = sas.accept().await;
-                }
-                if matches!(
-                    sas.state(),
-                    matrix_sdk::encryption::verification::SasState::Confirmed
-                ) {
-                    return Ok("confirmed".into());
-                }
-                if sas.can_be_presented() {
-                    return Ok("emoji".into());
-                }
-                return Ok("starting".into());
-            }
-        }
-        let Some(req) = enc.get_verification_request(other, flow_id).await else {
-            // A finished check is dropped from memory; if the person is
-            // trusted now, it ended well.
-            if self.is_user_verified(other).await.unwrap_or(false) {
-                return Ok("done".into());
-            }
-            return Ok("gone".into());
-        };
-        if req.is_done() {
-            return Ok("done".into());
-        }
-        if req.is_cancelled() {
-            return Ok("cancelled".into());
-        }
-        if req.is_ready() {
-            // The one who asked starts the emoji step.
-            if req.we_started() {
-                let _ = req.start_sas().await;
-            }
-            return Ok("starting".into());
-        }
-        Ok(if req.we_started() {
-            "waiting"
-        } else {
-            "incoming"
-        }
-        .into())
+        self.t.check_state(other, flow_id).await
     }
 
     /// "They don't match" or "stop": ends the check on both phones.
     pub async fn cancel_verification(&self, other: &UserId, flow_id: &str) -> Result<()> {
-        let enc = self.client.encryption();
-        if let Some(v) = enc.get_verification(other, flow_id).await {
-            if let Some(sas) = v.sas() {
-                sas.mismatch().await.map_err(to_err)?;
-                return Ok(());
-            }
-        }
-        let req = enc
-            .get_verification_request(other, flow_id)
-            .await
-            .context("no such check")?;
-        req.cancel().await.map_err(to_err)?;
-        Ok(())
+        self.t.cancel_check(other, flow_id).await
     }
 
     /// A person's devices with their key fingerprints.
     pub async fn peer_devices(&self, other: &UserId) -> Result<Vec<PeerDevice>> {
-        let list = self
-            .client
-            .encryption()
-            .get_user_devices(other)
-            .await
-            .map_err(to_err)?;
-        Ok(list
-            .devices()
-            .map(|d| PeerDevice {
-                device_id: d.device_id().to_string(),
-                name: d.display_name().unwrap_or_default().to_owned(),
-                key: d.ed25519_key().map(|k| k.to_base64()).unwrap_or_default(),
-                verified: d.is_verified(),
-            })
+        Ok(self
+            .t
+            .peer_devices(other)
+            .await?
+            .into_iter()
+            .map(|d| PeerDevice { device_id: d.id, name: d.name, key: d.key, verified: d.verified })
             .collect())
     }
 }
@@ -121,20 +52,20 @@ impl Engine {
     /// the report (the sheet says the operator will read them).
     pub async fn report_message(
         &self,
-        room_id: &matrix_sdk::ruma::RoomId,
+        room_id: &crate::RoomId,
         event_id: &str,
         reason: &str,
         shown: &str,
     ) -> Result<()> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
-        let id = matrix_sdk::ruma::OwnedEventId::try_from(event_id).map_err(to_err)?;
+        let room = self.room_or_err(room_id)?;
+        let id = crate::EventId::parse(event_id)?;
         let shown: String = shown.chars().take(2000).collect();
         let text = if shown.is_empty() {
             reason.to_owned()
         } else {
             format!("{reason}\n---\n{shown}")
         };
-        room.report_content(id, Some(text)).await.map_err(to_err)?;
+        self.t.report(room.room_id(), &id, &text).await?;
         Ok(())
     }
 }

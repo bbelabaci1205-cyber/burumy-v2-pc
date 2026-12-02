@@ -50,6 +50,9 @@ class _NewChatPageState extends State<NewChatPage> {
   List<Person> contacts = const [];
   bool busy = false;
 
+  /// Why the last try didn't start a chat (shown under the ID).
+  String? failed;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -60,7 +63,10 @@ class _NewChatPageState extends State<NewChatPage> {
 
   Future<void> direct(String userId, String title) async {
     if (userId.isEmpty || busy) return;
-    setState(() => busy = true);
+    setState(() {
+      busy = true;
+      failed = null;
+    });
     final s = AppScope.of(context);
     try {
       final k = key.text.trim();
@@ -69,7 +75,7 @@ class _NewChatPageState extends State<NewChatPage> {
       if (mounted) openCreated(context, room, title);
     } catch (e) {
       if (mounted) setState(() => busy = false);
-      if (mounted) await explainDmBlocked(context, e);
+      if (mounted && !await explainDmBlocked(context, e) && mounted) setState(() => failed = L.of(context).somethingWrong);
     }
   }
 
@@ -150,7 +156,7 @@ class _NewChatPageState extends State<NewChatPage> {
                   ),
                 ),
               ],
-              footer: sectionFooter(context, l.idKeyEnterInfo),
+              footer: sectionFooter(context, failed ?? l.idKeyEnterInfo),
             ),
             if (contacts.isNotEmpty)
               IosSection(

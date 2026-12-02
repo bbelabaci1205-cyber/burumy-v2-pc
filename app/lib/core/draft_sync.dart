@@ -28,6 +28,8 @@ extension DraftSync on AppState {
   /// an empty draft, so an older one arriving late can't bring it back.
   Future<void> saveDraft(String roomId, String text) async {
     if (text == pref(draftKey(roomId), '')) return;
+    // Hide-password session: not kept (검수 F9).
+    if (keepsNoTraces && text.isNotEmpty) return;
     final at = DateTime.now();
     await setPref(draftKey(roomId), text);
     await setPref(_atKey(roomId), '${at.millisecondsSinceEpoch}');

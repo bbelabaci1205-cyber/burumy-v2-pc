@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Burumy-Proprietary
 //! Chat list + local timeline check. Usage: chatlist <homeserver> <token>
+#![recursion_limit = "512"]
 use anyhow::{Result, bail};
 use burumy_engine::Engine;
 

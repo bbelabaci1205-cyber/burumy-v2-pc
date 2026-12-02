@@ -14,3 +14,7 @@ wasm-bindgen = "=0.2.130"
 wasm-bindgen-futures = "0.4.80"
 gloo-timers = { version = "0.4.1", features = ["futures"] }
 web-sys = { version = "0.3.107", features = ["console"] }
+
+[features]
+# Hidden switch: the web preview on our own server + MLS (see engine).
+mls-active = ["burumy_engine/mls-active"]

@@ -15,8 +15,10 @@
 //! Each link is a room alias on our server: `#<address>` or `#j_<code>`.
 
 use anyhow::{Context, Result, bail};
-use matrix_sdk::ruma::{OwnedRoomOrAliasId, RoomAliasId, RoomId, UserId, events::room::member::MembershipState};
+use crate::transport::{Membership, MediaRef, kinds};
+use crate::{RoomId, UserId};
 
+use crate::transport::Transport as _;
 use crate::{Engine, to_err};
 
 /// Which link a room has, kept in the room for its admins.
@@ -211,31 +213,25 @@ pub fn alias_local(kind: &str, code: &str) -> String {
     if kind == "private" { format!("j_{code}") } else { code.to_owned() }
 }
 
-fn state_content(raw: matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState) -> serde_json::Value {
-    let json = match raw {
-        matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState::Sync(r) => r.json().get().to_owned(),
-        matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState::Stripped(r) => r.json().get().to_owned(),
-    };
-    serde_json::from_str::<serde_json::Value>(&json)
-        .ok()
-        .and_then(|v| v.get("content").cloned())
-        .unwrap_or(serde_json::Value::Null)
+fn state_content(v: serde_json::Value) -> serde_json::Value {
+    v.get("content").cloned().unwrap_or(serde_json::Value::Null)
 }
 
 impl Engine {
     fn server_name(&self) -> Result<String> {
-        Ok(self.client.user_id().context("not signed in")?.server_name().to_string())
+        Ok(self.t.user_id().context("not signed in")?.server_name().to_string())
     }
 
-    fn alias(&self, local: &str) -> Result<matrix_sdk::ruma::OwnedRoomAliasId> {
-        Ok(RoomAliasId::parse(format!("#{local}:{}", self.server_name()?))?)
+    /// "#local:server" on my server.
+    fn alias(&self, local: &str) -> Result<String> {
+        Ok(format!("#{local}:{}", self.server_name()?))
     }
 
     async fn state_of(&self, room_id: &RoomId, kind: &str, key: &str) -> serde_json::Value {
-        let Some(room) = self.client.get_room(room_id) else {
+        let Some(room) = self.room(room_id) else {
             return serde_json::Value::Null;
         };
-        match room.get_state_event(kind.into(), key).await {
+        match room.state(kind, key).await {
             Ok(Some(raw)) => state_content(raw),
             _ => serde_json::Value::Null,
         }
@@ -246,7 +242,7 @@ impl Engine {
         let s = self.state_of(room_id, LINK_STATE, "").await;
         let kind = s["kind"].as_str().filter(|k| matches!(*k, "public" | "private")).unwrap_or("none");
         let code = if kind == "none" { "" } else { s["code"].as_str().unwrap_or("") };
-        let rule = self.state_of(room_id, "m.room.join_rules", "").await;
+        let rule = self.state_of(room_id, kinds::JOIN_RULE, "").await;
         let web = self.state_of(room_id, WEB_STATE, "").await;
         RoomLink {
             kind: kind.into(),
@@ -257,18 +253,15 @@ impl Engine {
     }
 
     async fn set_join_rule(&self, room_id: &RoomId, rule: &str) -> Result<()> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
-        room.send_state_event_raw("m.room.join_rules", "", serde_json::json!({ "join_rule": rule }))
+        let room = self.room_or_err(room_id)?;
+        room.send_state(kinds::JOIN_RULE, "", serde_json::json!({ "join_rule": rule }))
             .await
             .map_err(to_err)?;
         Ok(())
     }
 
     async fn set_listed(&self, room_id: &RoomId, listed: bool) -> Result<()> {
-        use matrix_sdk::ruma::api::client::{directory::set_room_visibility::v3::Request, room::Visibility};
-        let v = if listed { Visibility::Public } else { Visibility::Private };
-        self.client.send(Request::new(room_id.to_owned(), v)).await.map_err(to_err)?;
-        Ok(())
+        self.t.set_listed(room_id, listed).await
     }
 
     /// Takes the old link's alias away (ignores one that is already gone).
@@ -277,13 +270,13 @@ impl Engine {
             return;
         }
         if let Ok(a) = self.alias(&alias_local(&old.kind, &old.code)) {
-            let _ = self.client.remove_room_alias(&a).await;
+            let _ = self.t.remove_alias(&a).await;
         }
     }
 
     async fn write_link(&self, room_id: &RoomId, kind: &str, code: &str) -> Result<()> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
-        room.send_state_event_raw(LINK_STATE, "", serde_json::json!({ "kind": kind, "code": code }))
+        let room = self.room_or_err(room_id)?;
+        room.send_state(LINK_STATE, "", serde_json::json!({ "kind": kind, "code": code }))
             .await
             .map_err(to_err)?;
         Ok(())
@@ -293,20 +286,15 @@ impl Engine {
 
     /// The room's extra links, newest first (admins).
     pub async fn invite_links(&self, room_id: &RoomId) -> Vec<InviteLink> {
-        let Some(room) = self.client.get_room(room_id) else {
+        let Some(room) = self.room(room_id) else {
             return vec![];
         };
-        let Ok(list) = room.get_state_events(INVITE_STATE.into()).await else {
+        let Ok(list) = room.state_all(INVITE_STATE).await else {
             return vec![];
         };
         let mut out: Vec<InviteLink> = list
             .into_iter()
-            .filter_map(|raw| {
-                let json = match raw {
-                    matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState::Sync(r) => r.json().get().to_owned(),
-                    matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState::Stripped(r) => r.json().get().to_owned(),
-                };
-                let v: serde_json::Value = serde_json::from_str(&json).ok()?;
+            .filter_map(|v| {
                 let key = v["state_key"].as_str()?;
                 check_code(key).ok()?;
                 InviteLink::from_json(key, v.get("content")?)
@@ -319,12 +307,7 @@ impl Engine {
     /// One link as the server has it now (the local copy may be a sync
     /// behind right after it was made or counted).
     async fn invite_now(&self, room_id: &RoomId, code: &str) -> Option<InviteLink> {
-        use matrix_sdk::ruma::api::client::state::get_state_event_for_key::v3::Request;
-        let req = Request::new(room_id.to_owned(), INVITE_STATE.into(), code.to_owned());
-        let from_server = match self.client.send(req).await {
-            Ok(r) => serde_json::from_str::<serde_json::Value>(r.event_or_content.get()).ok(),
-            Err(_) => None,
-        };
+        let from_server = self.t.state_fresh(room_id, INVITE_STATE, code).await.ok().flatten();
         let c = match from_server {
             Some(v) => v,
             None => self.state_of(room_id, INVITE_STATE, code).await,
@@ -333,8 +316,8 @@ impl Engine {
     }
 
     async fn write_invite(&self, room_id: &RoomId, link: &InviteLink) -> Result<()> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
-        room.send_state_event_raw(INVITE_STATE, &link.code, link.to_json()).await.map_err(to_err)?;
+        let room = self.room_or_err(room_id)?;
+        room.send_state(INVITE_STATE, &link.code, link.to_json()).await.map_err(to_err)?;
         Ok(())
     }
 
@@ -344,16 +327,15 @@ impl Engine {
         let (name, max) = clean_invite(name, max);
         anyhow::ensure!(until == 0 || until > now, "ends in the past");
         let code = new_code();
-        self.client
-            .create_room_alias(&self.alias(&alias_local("private", &code))?, room_id)
-            .await
-            .map_err(to_err)?;
+        self.t
+            .create_alias(&self.alias(&alias_local("private", &code))?, room_id)
+            .await?;
         let link = InviteLink {
             code,
             name,
             until,
             max,
-            by: self.client.user_id().map(|u| u.to_string()).unwrap_or_default(),
+            by: self.t.user_id().map(|u| u.to_string()).unwrap_or_default(),
             made: now,
             ..Default::default()
         };
@@ -380,7 +362,7 @@ impl Engine {
         let code = check_code(code)?;
         let mut link = self.invite_now(room_id, &code).await.context("no such link")?;
         if let Ok(a) = self.alias(&alias_local("private", &code)) {
-            let _ = self.client.remove_room_alias(&a).await;
+            let _ = self.t.remove_alias(&a).await;
         }
         link.revoked = true;
         self.write_invite(room_id, &link).await
@@ -390,10 +372,9 @@ impl Engine {
     pub async fn restore_invite_link(&self, room_id: &RoomId, code: &str) -> Result<()> {
         let code = check_code(code)?;
         let mut link = self.invite_now(room_id, &code).await.context("no such link")?;
-        self.client
-            .create_room_alias(&self.alias(&alias_local("private", &code))?, room_id)
-            .await
-            .map_err(to_err)?;
+        self.t
+            .create_alias(&self.alias(&alias_local("private", &code))?, room_id)
+            .await?;
         link.revoked = false;
         self.write_invite(room_id, &link).await
     }
@@ -402,10 +383,10 @@ impl Engine {
     pub async fn delete_invite_link(&self, room_id: &RoomId, code: &str) -> Result<()> {
         let code = check_code(code)?;
         if let Ok(a) = self.alias(&alias_local("private", &code)) {
-            let _ = self.client.remove_room_alias(&a).await;
+            let _ = self.t.remove_alias(&a).await;
         }
-        let room = self.client.get_room(room_id).context("unknown room")?;
-        room.send_state_event_raw(INVITE_STATE, &code, serde_json::json!({})).await.map_err(to_err)?;
+        let room = self.room_or_err(room_id)?;
+        room.send_state(INVITE_STATE, &code, serde_json::json!({})).await.map_err(to_err)?;
         Ok(())
     }
 
@@ -424,11 +405,10 @@ impl Engine {
     pub async fn address_free(&self, room_id: &RoomId, address: &str) -> Result<bool> {
         let a = check_address(address)?;
         let alias = self.alias(&a)?;
-        if self.client.is_room_alias_available(&alias).await.map_err(to_err)? {
+        if self.t.alias_available(&alias).await? {
             return Ok(true);
         }
-        let r = self.client.resolve_room_alias(&alias).await.map_err(to_err)?;
-        Ok(r.room_id == room_id)
+        Ok(self.t.resolve_alias(&alias).await? == *room_id)
     }
 
     /// Makes the room public at this address (admins).
@@ -437,14 +417,14 @@ impl Engine {
         let old = self.room_link(room_id).await;
         if !(old.kind == "public" && old.code == a) {
             anyhow::ensure!(self.address_free(room_id, &a).await?, "taken");
-            self.client.create_room_alias(&self.alias(&a)?, room_id).await.map_err(to_err)?;
+            self.t.create_alias(&self.alias(&a)?, room_id).await?;
             self.drop_alias(&old).await;
         }
-        let room = self.client.get_room(room_id).context("unknown room")?;
-        room.send_state_event_raw(
+        let room = self.room_or_err(room_id)?;
+        room.send_state(
             "m.room.canonical_alias",
             "",
-            serde_json::json!({ "alias": self.alias(&a)?.to_string() }),
+            serde_json::json!({ "alias": self.alias(&a)? }),
         )
         .await
         .map_err(to_err)?;
@@ -461,14 +441,13 @@ impl Engine {
     pub async fn new_private_link(&self, room_id: &RoomId) -> Result<RoomLink> {
         let old = self.room_link(room_id).await;
         let code = new_code();
-        self.client
-            .create_room_alias(&self.alias(&alias_local("private", &code))?, room_id)
-            .await
-            .map_err(to_err)?;
+        self.t
+            .create_alias(&self.alias(&alias_local("private", &code))?, room_id)
+            .await?;
         self.drop_alias(&old).await;
         if old.kind == "public" {
-            let room = self.client.get_room(room_id).context("unknown room")?;
-            room.send_state_event_raw("m.room.canonical_alias", "", serde_json::json!({}))
+            let room = self.room_or_err(room_id)?;
+            room.send_state("m.room.canonical_alias", "", serde_json::json!({}))
                 .await
                 .map_err(to_err)?;
             if old.web {
@@ -510,7 +489,6 @@ impl Engine {
     /// What a public address shows (name, about, members). Private codes
     /// show nothing from the server: the link itself carries the name.
     pub async fn peek_address(&self, address: &str) -> Result<LinkPeek> {
-        use matrix_sdk::ruma::{api::client::directory::get_public_rooms_filtered::v3::Request, directory::Filter};
         let a = check_address(address).or_else(|_| {
             // Old or reserved-looking addresses still open if they exist.
             let a = address.trim().to_ascii_lowercase();
@@ -518,29 +496,20 @@ impl Engine {
             Ok::<_, anyhow::Error>(a)
         })?;
         let alias = self.alias(&a)?;
-        let room_id = self.client.resolve_room_alias(&alias).await.map_err(to_err)?.room_id;
-        let mut req = Request::new();
-        let mut f = Filter::new();
-        f.generic_search_term = Some(alias.to_string());
-        req.filter = f;
-        req.limit = Some(20u32.into());
-        let res = self.client.public_rooms_filtered(req).await.map_err(to_err)?;
-        let chunk = res.chunk.into_iter().find(|c| c.room_id == room_id).context("not public")?;
-        let joined = self
-            .client
-            .get_room(&room_id)
-            .is_some_and(|r| r.state() == matrix_sdk::RoomState::Joined);
+        let room_id = self.t.resolve_alias(&alias).await?;
+        let res = self.t.public_rooms(&alias, 20).await?;
+        let chunk = res.into_iter().find(|c| c.id.as_ref() == Some(&room_id)).context("not public")?;
+        let joined = self.room(&room_id).is_some_and(|r| r.membership() == Some(Membership::Joined));
         let web = self.state_of(&room_id, WEB_STATE, "").await["on"].as_bool() == Some(true);
-        let members = u64::from(chunk.num_joined_members);
+        let members = chunk.members;
         let photo = match &chunk.avatar_url {
-            Some(u) => {
-                use matrix_sdk::{
-                    media::{MediaFormat, MediaRequestParameters},
-                    ruma::events::room::MediaSource,
-                };
-                let req = MediaRequestParameters { source: MediaSource::Plain(u.clone()), format: MediaFormat::File };
-                self.client.media().get_media_content(&req, true).await.ok().filter(|b| b.len() <= 8 * 1024 * 1024).unwrap_or_default()
-            }
+            Some(u) => self
+                .t
+                .download(&MediaRef::Plain(u.clone()), true)
+                .await
+                .ok()
+                .filter(|b| b.len() <= 8 * 1024 * 1024)
+                .unwrap_or_default(),
             None => vec![],
         };
         Ok(LinkPeek {
@@ -549,8 +518,8 @@ impl Engine {
             about: chunk.topic.unwrap_or_default(),
             // The web page reader is not a person.
             members: if web && members > 0 { members - 1 } else { members },
-            channel: chunk.room_type.as_ref().is_some_and(|t| t.to_string() == CHANNEL_TYPE),
-            approval: matches!(chunk.join_rule, matrix_sdk::ruma::room::JoinRuleKind::Knock),
+            channel: chunk.room_type.as_deref() == Some(CHANNEL_TYPE),
+            approval: chunk.join_rule == "knock",
             joined,
             photo,
         })
@@ -561,41 +530,37 @@ impl Engine {
     /// their admins made public are in it). Nothing about my own chats is
     /// sent. `channels_only` keeps channels.
     pub async fn search_public(&self, term: &str, channels_only: bool, limit: u32) -> Result<Vec<PublicRoom>> {
-        use matrix_sdk::ruma::{api::client::directory::get_public_rooms_filtered::v3::Request, directory::Filter};
         let term = term.trim().trim_start_matches('@');
         if term.chars().count() < 2 {
             return Ok(vec![]);
         }
-        let mut req = Request::new();
-        let mut f = Filter::new();
-        f.generic_search_term = Some(term.to_owned());
-        req.filter = f;
-        req.limit = Some(limit.clamp(1, 50).into());
-        let res = self.client.public_rooms_filtered(req).await.map_err(to_err)?;
-        let local = |a: &matrix_sdk::ruma::OwnedRoomAliasId| a.alias().to_owned();
+        let res = self.t.public_rooms(term, limit.clamp(1, 50)).await?;
+        // "#name:server" → "name".
+        let local = |a: &String| {
+            let a = a.strip_prefix('#').unwrap_or(a);
+            a.split_once(':').map(|(n, _)| n).unwrap_or(a).to_owned()
+        };
         let mut out = Vec::new();
-        for c in res.chunk {
-            let channel = c.room_type.as_ref().is_some_and(|t| t.to_string() == CHANNEL_TYPE);
+        for c in res {
+            let Some(room_id) = c.id.clone() else { continue };
+            let channel = c.room_type.as_deref() == Some(CHANNEL_TYPE);
             if channels_only && !channel {
                 continue;
             }
             // Only rooms with one of our public addresses (never private codes).
-            let address = c.canonical_alias.as_ref().map(local).unwrap_or_default();
+            let address = c.alias.as_ref().map(local).unwrap_or_default();
             if address.is_empty() || address.starts_with("j_") {
                 continue;
             }
-            let joined = self
-                .client
-                .get_room(&c.room_id)
-                .is_some_and(|r| r.state() == matrix_sdk::RoomState::Joined);
+            let joined = self.room(&room_id).is_some_and(|r| r.membership() == Some(Membership::Joined));
             out.push(PublicRoom {
-                room_id: c.room_id.to_string(),
+                room_id: room_id.to_string(),
                 address,
                 name: c.name.unwrap_or_default(),
                 about: c.topic.unwrap_or_default(),
-                members: u64::from(c.num_joined_members),
+                members: c.members,
                 channel,
-                approval: matches!(c.join_rule, matrix_sdk::ruma::room::JoinRuleKind::Knock),
+                approval: c.join_rule == "knock",
                 joined,
             });
         }
@@ -620,23 +585,22 @@ impl Engine {
             _ => bail!("bad link"),
         };
         let alias = self.alias(&local)?;
-        let target: OwnedRoomOrAliasId = alias.clone().into();
-        match self.client.join_room_by_id_or_alias(&target, &[]).await {
-            Ok(room) => Ok((room.room_id().to_string(), false)),
+        match self.t.join_alias(&alias).await {
+            Ok(room) => Ok((room.to_string(), false)),
             Err(e) => {
                 // Approval on: ask instead.
                 let msg = e.to_string();
                 if !msg.contains("M_FORBIDDEN") && !msg.to_lowercase().contains("forbidden") {
-                    return Err(to_err(e));
+                    return Err(e);
                 }
                 // Our server turned the link itself down (ended, full,
                 // cancelled): asking would not help, say why.
                 if msg.contains("burumy: link") {
-                    return Err(to_err(e));
+                    return Err(e);
                 }
                 let reason = (!answers.is_empty()).then(|| knock_reason(answers));
-                let room = self.client.knock(target, reason, vec![]).await.map_err(to_err)?;
-                Ok((room.room_id().to_string(), true))
+                let room = self.t.knock(&alias, reason).await?;
+                Ok((room.to_string(), true))
             }
         }
     }
@@ -644,21 +608,21 @@ impl Engine {
     /// People asking to come in (admins see these): user, name, and the
     /// answers they sent ([] when none).
     pub async fn join_requests(&self, room_id: &RoomId) -> Result<Vec<(String, String, Vec<String>)>> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
-        let list = room.members(matrix_sdk::RoomMemberships::KNOCK).await.map_err(to_err)?;
+        let room = self.room_or_err(room_id)?;
+        let list = room.members(&[crate::transport::Membership::Knocked]).await.map_err(to_err)?;
         Ok(list
             .iter()
             .map(|m| {
                 (
                     m.user_id().to_string(),
                     m.display_name().map(str::to_owned).unwrap_or_else(|| m.user_id().localpart().to_owned()),
-                    knock_answers(m.event().reason().unwrap_or("")),
+                    knock_answers(m.reason.as_deref().unwrap_or("")),
                 )
             })
             .collect())
     }
 
-    fn gate_user(&self) -> Result<matrix_sdk::ruma::OwnedUserId> {
+    fn gate_user(&self) -> Result<UserId> {
         Ok(UserId::parse(format!("@{GATE_USER}:{}", self.server_name()?))?)
     }
 
@@ -668,36 +632,39 @@ impl Engine {
     /// level needed to let people in and turn them down (and to write its
     /// log), and is invited. Off: it is taken out.
     pub async fn set_gate_helper(&self, room_id: &RoomId, on: bool) -> Result<()> {
-        use matrix_sdk::ruma::{events::room::power_levels::RoomPowerLevelsEventContent, int};
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         let helper = self.gate_user()?;
-        let mut pl = room.power_levels().await.map_err(to_err)?;
+        let pl = room.levels().await?;
+        // Edit the levels as they are, keeping every other field.
+        let mut content = room.state_content(kinds::LEVELS, "").await;
+        if !content.is_object() {
+            content = serde_json::json!({});
+        }
+        let in_room = matches!(
+            room.member(&helper).await.ok().flatten().map(|m| m.membership),
+            Some(Membership::Joined | Membership::Invited)
+        );
         if on {
-            let level = pl.invite.max(pl.kick).max(int!(1));
-            pl.users.insert(helper.clone(), level);
-            pl.events.insert(GATE_LOG.into(), level);
-            room.send_state_event(RoomPowerLevelsEventContent::try_from(pl).map_err(to_err)?)
-                .await
-                .map_err(to_err)?;
-            let joined = room
-                .get_member_no_sync(&helper)
-                .await
-                .ok()
-                .flatten()
-                .is_some_and(|m| matches!(m.membership(), MembershipState::Join | MembershipState::Invite));
-            if !joined {
-                room.invite_user_by_id(&helper).await.map_err(to_err)?;
+            let level = pl.invite.max(pl.kick).max(1);
+            if !content["users"].is_object() {
+                content["users"] = serde_json::json!({});
+            }
+            if !content["events"].is_object() {
+                content["events"] = serde_json::json!({});
+            }
+            content["users"][helper.as_str()] = level.into();
+            content["events"][GATE_LOG] = level.into();
+            room.send_state(kinds::LEVELS, "", content).await?;
+            if !in_room {
+                room.invite_user_by_id(&helper).await?;
             }
         } else {
-            if room.get_member_no_sync(&helper).await.ok().flatten().is_some_and(|m| {
-                matches!(m.membership(), MembershipState::Join | MembershipState::Invite)
-            }) {
+            if in_room {
                 let _ = room.kick_user(&helper, Some("gate:off")).await;
             }
-            if pl.users.remove(&helper).is_some() {
-                room.send_state_event(RoomPowerLevelsEventContent::try_from(pl).map_err(to_err)?)
-                    .await
-                    .map_err(to_err)?;
+            let had = content["users"].as_object_mut().and_then(|u| u.remove(helper.as_str())).is_some();
+            if had {
+                room.send_state(kinds::LEVELS, "", content).await?;
             }
         }
         Ok(())
@@ -706,15 +673,10 @@ impl Engine {
     /// Whether the helper is in the room, and how many encryption devices
     /// it has (must be 0: then it can't get any room key).
     pub async fn gate_helper_state(&self, room_id: &RoomId) -> Result<(bool, usize)> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         let helper = self.gate_user()?;
-        let joined = room
-            .get_member_no_sync(&helper)
-            .await
-            .ok()
-            .flatten()
-            .is_some_and(|m| matches!(m.membership(), MembershipState::Join));
-        let devices = self.client.encryption().get_user_devices(&helper).await.map_err(to_err)?.devices().count();
+        let joined = room.is_joined(&helper).await.unwrap_or(false);
+        let devices = self.t.peer_devices(&helper).await?.len();
         Ok((joined, devices))
     }
 
@@ -724,12 +686,10 @@ impl Engine {
         let v = self.state_of(room_id, GATE_LOG, "").await;
         let helper = self.gate_user().map(|u| u.to_string()).unwrap_or_default();
         // Only entries the helper itself wrote count.
-        let room = self.client.get_room(room_id);
+        let room = self.room(room_id);
         let by_helper = match room {
-            Some(r) => match r.get_state_event(GATE_LOG.into(), "").await {
-                Ok(Some(matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState::Sync(raw))) => {
-                    raw.get_field::<String>("sender").ok().flatten().is_some_and(|s| s == helper)
-                }
+            Some(r) => match r.state(GATE_LOG, "").await {
+                Ok(Some(v)) => v["sender"].as_str() == Some(helper.as_str()),
                 _ => false,
             },
             None => false,
@@ -740,21 +700,21 @@ impl Engine {
     /// After asking to come in: "in" (let in, now joined), "no" (turned
     /// down), "waiting", or "unknown".
     pub async fn knock_state(&self, room_id: &RoomId) -> Result<String> {
-        let Some(room) = self.client.get_room(room_id) else { return Ok("unknown".into()) };
-        Ok(match room.state() {
-            matrix_sdk::RoomState::Joined => "in".into(),
-            matrix_sdk::RoomState::Invited => {
-                room.join().await.map_err(to_err)?;
+        let Some(room) = self.room(room_id) else { return Ok("unknown".into()) };
+        Ok(match room.membership() {
+            Some(Membership::Joined) => "in".into(),
+            Some(Membership::Invited) => {
+                self.t.join(room_id).await?;
                 "in".into()
             }
-            matrix_sdk::RoomState::Knocked => "waiting".into(),
+            Some(Membership::Knocked) => "waiting".into(),
             _ => "no".into(),
         })
     }
 
     /// Lets someone in, or says no.
     pub async fn answer_join_request(&self, room_id: &RoomId, user_id: &str, accept: bool) -> Result<()> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         let uid = UserId::parse(user_id).context("bad user id")?;
         if accept {
             room.invite_user_by_id(&uid).await.map_err(to_err)?;
@@ -764,19 +724,19 @@ impl Engine {
         Ok(())
     }
 
-    fn web_reader(&self) -> Result<matrix_sdk::ruma::OwnedUserId> {
+    fn web_reader(&self) -> Result<UserId> {
         Ok(UserId::parse(format!("@{WEB_READER}:{}", self.server_name()?))?)
     }
 
     /// Web page on/off for a public channel (owner). On: the reader account
     /// is let in. Off: it is taken out and every shown post is removed.
     pub async fn set_web_page(&self, room_id: &RoomId, on: bool) -> Result<()> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         if on {
             let link = self.room_link(room_id).await;
             anyhow::ensure!(link.kind == "public", "public link first");
         }
-        room.send_state_event_raw(WEB_STATE, "", serde_json::json!({ "on": on }))
+        room.send_state(WEB_STATE, "", serde_json::json!({ "on": on }))
             .await
             .map_err(to_err)?;
         let reader = self.web_reader()?;
@@ -789,7 +749,7 @@ impl Engine {
             }
         } else {
             for id in self.web_post_ids_on_server(room_id).await? {
-                room.send_state_event_raw(WEB_POST, &id, serde_json::json!({})).await.map_err(to_err)?;
+                room.send_state(WEB_POST, &id, serde_json::json!({})).await.map_err(to_err)?;
             }
             let _ = room.kick_user(&reader, None).await;
         }
@@ -799,13 +759,10 @@ impl Engine {
     /// Shown posts as the server has them right now (the local copy may
     /// not have the latest yet), for taking them all off.
     async fn web_post_ids_on_server(&self, room_id: &RoomId) -> Result<Vec<String>> {
-        use matrix_sdk::ruma::api::client::state::get_state_events::v3::Request;
-        let res = self.client.send(Request::new(room_id.to_owned())).await.map_err(to_err)?;
-        Ok(res
-            .room_state
+        let list = self.t.state_all_fresh(room_id, WEB_POST).await?;
+        Ok(list
             .iter()
-            .filter_map(|raw| {
-                let v: serde_json::Value = serde_json::from_str(raw.json().get()).ok()?;
+            .filter_map(|v| {
                 (v["type"] == WEB_POST && v["content"].get("ts").is_some()).then(|| v["state_key"].as_str().map(str::to_owned))?
             })
             .collect())
@@ -813,20 +770,15 @@ impl Engine {
 
     /// Posts now on the web page: (event id, content), newest first.
     pub async fn web_posts(&self, room_id: &RoomId) -> Vec<(String, serde_json::Value)> {
-        let Some(room) = self.client.get_room(room_id) else {
+        let Some(room) = self.room(room_id) else {
             return vec![];
         };
-        let Ok(list) = room.get_state_events(WEB_POST.into()).await else {
+        let Ok(list) = room.state_all(WEB_POST).await else {
             return vec![];
         };
         let mut out: Vec<(String, serde_json::Value)> = list
             .into_iter()
-            .filter_map(|raw| {
-                let json = match raw {
-                    matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState::Sync(r) => r.json().get().to_owned(),
-                    matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState::Stripped(r) => r.json().get().to_owned(),
-                };
-                let v: serde_json::Value = serde_json::from_str(&json).ok()?;
+            .filter_map(|v| {
                 let key = v["state_key"].as_str()?.to_owned();
                 let c = v.get("content")?.clone();
                 c.get("ts")?.as_u64()?;
@@ -848,30 +800,29 @@ impl Engine {
         ts: u64,
         photo: Option<(String, Vec<u8>)>,
     ) -> Result<()> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         anyhow::ensure!(self.room_link(room_id).await.web, "web page is off");
         anyhow::ensure!(event_id.starts_with('$') && event_id.len() < 256, "bad id");
         let text: String = text.trim().chars().take(WEB_TEXT_MAX).collect();
         let mut c = serde_json::json!({ "text": text, "ts": ts });
         if let Some((mime, bytes)) = photo {
             anyhow::ensure!(mime.starts_with("image/") && bytes.len() <= 10 * 1024 * 1024, "photo");
-            let m: mime::Mime = mime.parse().context("bad mime")?;
-            let up = self.client.media().upload(&m, bytes, None).await.map_err(to_err)?;
-            c["photo"] = serde_json::Value::String(up.content_uri.to_string());
+            let _: mime::Mime = mime.parse().context("bad mime")?;
+            c["photo"] = serde_json::Value::String(self.t.upload_plain(&mime, bytes).await?);
         }
         anyhow::ensure!(!text.is_empty() || c.get("photo").is_some(), "empty");
-        room.send_state_event_raw(WEB_POST, event_id, c).await.map_err(to_err)?;
+        room.send_state(WEB_POST, event_id, c).await.map_err(to_err)?;
         let all = self.web_posts(room_id).await;
         for (id, _) in all.iter().skip(WEB_KEEP) {
-            room.send_state_event_raw(WEB_POST, id, serde_json::json!({})).await.map_err(to_err)?;
+            room.send_state(WEB_POST, id, serde_json::json!({})).await.map_err(to_err)?;
         }
         Ok(())
     }
 
     /// Takes one post off the web page.
     pub async fn web_unpost(&self, room_id: &RoomId, event_id: &str) -> Result<()> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
-        room.send_state_event_raw(WEB_POST, event_id, serde_json::json!({})).await.map_err(to_err)?;
+        let room = self.room_or_err(room_id)?;
+        room.send_state(WEB_POST, event_id, serde_json::json!({})).await.map_err(to_err)?;
         Ok(())
     }
 }

@@ -16,6 +16,7 @@ import '../core/features.dart';
 import 'emoji_status.dart' show StatusMark;
 import '../core/channel_dm.dart';
 import '../core/next_channel.dart';
+import 'keep_keyboard.dart';
 import 'quote_block.dart';
 import 'jump_buttons.dart';
 import '../core/chat_marks.dart';
@@ -5913,7 +5914,7 @@ class _ChatPageState extends State<ChatPage> {
                             if (!mic) {
                               // Phone web: a tap here must not close the keyboard
                               // (Flutter treats it as a tap outside the field).
-                              return TextFieldTapRegion(
+                              return KeepKeyboard(
                                 child: GestureDetector(
                                   key: const Key('send'),
                                   onTap: send,
@@ -8576,7 +8577,7 @@ class _ThreadPageState extends State<ThreadPage> {
                     ),
                   ),
                   SizedBox(width: Tokens.space[1]),
-                  TextFieldTapRegion(
+                  KeepKeyboard(
                     child: AccentCircle(key: const Key('thread-send'), icon: CupertinoIcons.arrow_up, onTap: send),
                   ),
                 ],

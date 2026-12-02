@@ -59,6 +59,12 @@ class _AuthPageState extends State<AuthPage> {
         });
       }
     }
+    // The ID rule, checked here first so it fails the same on every server
+    // (the in-page test server lets its own friends skip it): a-z, 0-9,
+    // . _ - ; 2-32 long; starts with a letter or digit.
+    if (signUp && !RegExp(r'^[a-z0-9][a-z0-9._-]{1,31}$').hasMatch(id.text.trim())) {
+      return setState(() => error = l.idRule);
+    }
     setState(() {
       busy = true;
       error = null;
@@ -71,8 +77,19 @@ class _AuthPageState extends State<AuthPage> {
       }
     } on AccountAlreadyHere {
       return;
-    } catch (_) {
-      if (mounted) setState(() => error = l.somethingWrong);
+    } catch (e) {
+      // New engine: a new device comes in from my phone by QR, never by
+      // password (the keys stay on my phones).
+      final t = e.toString();
+      final why = switch (t) {
+        _ when !signUp && t.contains('QR link') => l.loginUseQr,
+        // New engine's server: 403 held-back ID, 400 ID rule, 429 too many.
+        _ when signUp && t.contains('delivery server said 403') => l.idReservedRefused,
+        _ when signUp && t.contains('delivery server said 400') => l.idRule,
+        _ when signUp && t.contains('delivery server said 429') => l.signupTooMany,
+        _ => l.somethingWrong,
+      };
+      if (mounted) setState(() => error = why);
     } finally {
       if (mounted) setState(() => busy = false);
     }

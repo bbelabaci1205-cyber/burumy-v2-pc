@@ -4,7 +4,7 @@
 use anyhow::{Result, bail};
 use burumy_engine::{Engine, Message};
 
-async fn find(e: &Engine, room: &matrix_sdk::ruma::RoomId, id: &str) -> Result<Message> {
+async fn find(e: &Engine, room: &burumy_engine::RoomId, id: &str) -> Result<Message> {
     e.timeline(room, 50)
         .await?
         .into_iter()
@@ -181,7 +181,7 @@ async fn sync_all(list: &[&Engine], rounds: usize) -> Result<()> {
 
 /// Telegram tip 562 extras on a real server: description + photos, a
 /// sticker, members adding answers, vote lock, hidden numbers until the end.
-async fn upgrades(a: &Engine, b: &Engine, c: &Engine, room: &matrix_sdk::ruma::RoomId) -> Result<()> {
+async fn upgrades(a: &Engine, b: &Engine, c: &Engine, room: &burumy_engine::RoomId) -> Result<()> {
     let extra = serde_json::json!({
         "description": "오후 2시, 두 시간 정도",
         "add_options": true,

@@ -1,0 +1,212 @@
+// SPDX-License-Identifier: LicenseRef-Burumy-Proprietary
+//! HTTP face of the delivery server: POST JSON to /v0/<job>.
+//! No cookies, no logs of bodies, no IP stored by this code.
+use std::sync::Arc;
+
+use axum::{Json, Router, extract::State, http::StatusCode, response::IntoResponse, routing::post};
+use burumy_mls_proto::*;
+
+use crate::{Ds, DsError};
+
+impl IntoResponse for DsError {
+    fn into_response(self) -> axum::response::Response {
+        let code = match self {
+            DsError::Bad(_) => StatusCode::BAD_REQUEST,
+            DsError::Forbidden => StatusCode::FORBIDDEN,
+            DsError::NotFound => StatusCode::NOT_FOUND,
+            DsError::Conflict(_) => StatusCode::CONFLICT,
+            DsError::Full => StatusCode::INSUFFICIENT_STORAGE,
+            DsError::TooMany => StatusCode::TOO_MANY_REQUESTS,
+        };
+        let epoch = if let DsError::Conflict(e) = self { Some(e) } else { None };
+        (code, Json(serde_json::json!({ "error": code.as_u16(), "epoch": epoch }))).into_response()
+    }
+}
+
+type S = State<Arc<Ds>>;
+type R<T> = Result<Json<T>, DsError>;
+fn ok() -> Json<serde_json::Value> {
+    Json(serde_json::json!({}))
+}
+
+async fn create_queue(State(d): S, Json(r): Json<CreateQueue>) -> R<CreateQueueOk> {
+    d.create_queue(r).map(Json)
+}
+async fn send(State(d): S, Json(r): Json<Send>) -> R<serde_json::Value> {
+    d.send(r).map(|_| ok())
+}
+async fn fetch(State(d): S, Json(r): Json<Fetch>) -> R<FetchOk> {
+    d.fetch(r).map(Json)
+}
+async fn ack(State(d): S, Json(r): Json<Ack>) -> R<serde_json::Value> {
+    d.ack(r).map(|_| ok())
+}
+async fn publish(State(d): S, headers: axum::http::HeaderMap, Json(r): Json<Publish>) -> R<serde_json::Value> {
+    // The TLS proxy in front (Caddy) says who connected; counts sign-ups.
+    let from = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).and_then(|v| v.split(',').next()).map(str::trim);
+    d.publish_from(r, from).map(|_| ok())
+}
+async fn claim(State(d): S, Json(r): Json<Claim>) -> R<ClaimOk> {
+    d.claim(r).map(Json)
+}
+async fn unpublish(State(d): S, Json(r): Json<Unpublish>) -> R<serde_json::Value> {
+    d.unpublish(r).map(|_| ok())
+}
+async fn backup_put(State(d): S, Json(r): Json<BackupPut>) -> R<serde_json::Value> {
+    d.backup_put(r).map(|_| ok())
+}
+async fn backup_get(State(d): S, Json(r): Json<BackupGet>) -> R<BackupGetOk> {
+    d.backup_get(r).map(Json)
+}
+async fn backup_delete(State(d): S, Json(r): Json<BackupDelete>) -> R<serde_json::Value> {
+    d.backup_delete(r).map(|_| ok())
+}
+async fn seq_init(State(d): S, Json(r): Json<SeqInit>) -> R<SeqOk> {
+    d.seq_init(r).map(Json)
+}
+async fn seq_commit(State(d): S, Json(r): Json<SeqCommit>) -> R<SeqOk> {
+    d.seq_commit(r).map(Json)
+}
+
+async fn set_wake(State(d): S, Json(r): Json<QueueWake>) -> R<serde_json::Value> {
+    d.set_wake(r).map(|_| ok())
+}
+async fn profile_put(State(d): S, Json(r): Json<ProfilePut>) -> R<serde_json::Value> {
+    d.profile_put(r).map(|_| ok())
+}
+async fn profile_get(State(d): S, Json(r): Json<ProfileGet>) -> R<ProfileGetOk> {
+    d.profile_get(r).map(Json)
+}
+async fn feed_create(State(d): S, Json(r): Json<FeedCreate>) -> R<serde_json::Value> {
+    d.feed_create(r).map(|_| ok())
+}
+async fn feed_post(State(d): S, Json(r): Json<FeedPost>) -> R<serde_json::Value> {
+    d.feed_post(r).map(|seq| Json(serde_json::json!({ "seq": seq })))
+}
+async fn feed_read(State(d): S, Json(r): Json<FeedRead>) -> R<FetchOk> {
+    d.feed_read(r).map(Json)
+}
+async fn feed_view(State(d): S, Json(r): Json<FeedView>) -> R<serde_json::Value> {
+    d.feed_view(r).map(|_| ok())
+}
+async fn feed_react(State(d): S, Json(r): Json<FeedReact>) -> R<serde_json::Value> {
+    d.feed_react(r).map(|_| ok())
+}
+async fn uik_get(State(d): S, Json(r): Json<UikGet>) -> R<UikGetOk> {
+    d.uik_get(r).map(Json)
+}
+async fn addr_put(State(d): S, Json(r): Json<AddrPut>) -> R<serde_json::Value> {
+    d.addr_put(r).map(|_| ok())
+}
+async fn addr_get(State(d): S, Json(r): Json<AddrGet>) -> R<AddrGetOk> {
+    d.addr_get(r).map(Json)
+}
+async fn addr_del(State(d): S, Json(r): Json<AddrDel>) -> R<serde_json::Value> {
+    d.addr_del(r).map(|_| ok())
+}
+async fn addr_search(State(d): S, Json(r): Json<AddrSearch>) -> R<AddrSearchOk> {
+    d.addr_search(r).map(Json)
+}
+async fn id_token(State(d): S, Json(r): Json<IdToken>) -> R<IdTokenOk> {
+    d.id_token(r).map(Json)
+}
+/// For our small services (Matrix OpenID shape): ?access_token=… ->
+/// {"sub": "@user:<server name>"}.
+async fn userinfo(State(d): S, uri: axum::http::Uri) -> axum::response::Response {
+    let token = uri.query().unwrap_or_default().split('&').find_map(|kv| kv.strip_prefix("access_token=")).unwrap_or_default();
+    match d.id_user(token) {
+        Some(u) => Json(serde_json::json!({ "sub": format!("@{u}:{}", d.name()) })).into_response(),
+        None => DsError::Forbidden.into_response(),
+    }
+}
+async fn report_put(State(d): S, Json(r): Json<ReportPut>) -> R<serde_json::Value> {
+    d.report_put(r).map(|_| ok())
+}
+async fn feed_comment(State(d): S, Json(r): Json<FeedComment>) -> R<FeedCommentOk> {
+    d.feed_comment(r).map(Json)
+}
+async fn feed_uncomment(State(d): S, Json(r): Json<FeedUncomment>) -> R<serde_json::Value> {
+    d.feed_uncomment(r).map(|_| ok())
+}
+async fn feed_comments(State(d): S, Json(r): Json<FeedComments>) -> R<FetchOk> {
+    d.feed_comments(r).map(Json)
+}
+async fn feed_stats(State(d): S, Json(r): Json<FeedStats>) -> R<FeedStatsOk> {
+    d.feed_stats(r).map(Json)
+}
+async fn blob_create(State(d): S, Json(r): Json<BlobCreate>) -> R<serde_json::Value> {
+    d.blob_create(r).map(|_| ok())
+}
+async fn blob_put(State(d): S, Json(r): Json<BlobPut>) -> R<serde_json::Value> {
+    d.blob_put(r).map(|_| ok())
+}
+async fn blob_have(State(d): S, Json(r): Json<BlobHave>) -> R<BlobHaveOk> {
+    d.blob_have(r).map(Json)
+}
+async fn blob_get(State(d): S, Json(r): Json<BlobGet>) -> R<BlobGetOk> {
+    d.blob_get(r).map(Json)
+}
+
+/// Serve on an open listener (tests and embedders; main.rs does the same).
+pub async fn serve(l: tokio::net::TcpListener, ds: Arc<Ds>) -> std::io::Result<()> {
+    axum::serve(l, router(ds)).await
+}
+
+/// Browsers (the web app) may call from another site. Safe for any site:
+/// no cookies or logins here, every request carries its own proof.
+async fn cors(req: axum::extract::Request, next: axum::middleware::Next) -> axum::response::Response {
+    use axum::http::{HeaderValue, Method, header};
+    let pre = req.method() == Method::OPTIONS;
+    let mut r = if pre { StatusCode::NO_CONTENT.into_response() } else { next.run(req).await };
+    let h = r.headers_mut();
+    h.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
+    if pre {
+        h.insert(header::ACCESS_CONTROL_ALLOW_METHODS, HeaderValue::from_static("POST"));
+        h.insert(header::ACCESS_CONTROL_ALLOW_HEADERS, HeaderValue::from_static("content-type"));
+        h.insert(header::ACCESS_CONTROL_MAX_AGE, HeaderValue::from_static("86400"));
+    }
+    r
+}
+
+pub fn router(ds: Arc<Ds>) -> Router {
+    Router::new()
+        .route("/v0/queue/create", post(create_queue))
+        .route("/v0/send", post(send))
+        .route("/v0/queue/fetch", post(fetch))
+        .route("/v0/queue/ack", post(ack))
+        .route("/v0/dir/publish", post(publish))
+        .route("/v0/dir/claim", post(claim))
+        .route("/v0/dir/unpublish", post(unpublish))
+        .route("/v0/backup/put", post(backup_put))
+        .route("/v0/backup/get", post(backup_get))
+        .route("/v0/backup/delete", post(backup_delete))
+        .route("/v0/seq/init", post(seq_init))
+        .route("/v0/seq/commit", post(seq_commit))
+        .route("/v0/queue/wake", post(set_wake))
+        .route("/v0/profile/put", post(profile_put))
+        .route("/v0/profile/get", post(profile_get))
+        .route("/v0/feed/create", post(feed_create))
+        .route("/v0/feed/post", post(feed_post))
+        .route("/v0/feed/read", post(feed_read))
+        .route("/v0/feed/view", post(feed_view))
+        .route("/v0/feed/react", post(feed_react))
+        .route("/v0/feed/stats", post(feed_stats))
+        .route("/v0/dir/uik", post(uik_get))
+        .route("/v0/report", post(report_put))
+        .route("/v0/id/token", post(id_token))
+        .route("/v0/addr/put", post(addr_put))
+        .route("/v0/addr/get", post(addr_get))
+        .route("/v0/addr/del", post(addr_del))
+        .route("/v0/addr/search", post(addr_search))
+        .route("/_matrix/federation/v1/openid/userinfo", axum::routing::get(userinfo))
+        .route("/v0/feed/comment", post(feed_comment))
+        .route("/v0/feed/uncomment", post(feed_uncomment))
+        .route("/v0/feed/comments", post(feed_comments))
+        .route("/v0/blob/create", post(blob_create))
+        .route("/v0/blob/put", post(blob_put))
+        .route("/v0/blob/get", post(blob_get))
+        .route("/v0/blob/have", post(blob_have))
+        .layer(axum::extract::DefaultBodyLimit::max(MAX_BLOB * 2))
+        .layer(axum::middleware::from_fn(cors))
+        .with_state(ds)
+}

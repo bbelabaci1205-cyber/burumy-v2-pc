@@ -33,6 +33,7 @@ import 'community.dart';
 import 'wide.dart';
 import 'archive_settings.dart';
 import 'chat_row_actions.dart';
+import 'chat_tables.dart';
 import '../core/ai_friend.dart';
 import '../core/best_friend.dart';
 import 'ai_friend_page.dart' show AiFriendRow;
@@ -875,9 +876,12 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
     // (Eric 2026-11-26); the old chip row (list_top) keeps its own.
     final tabs = searchShown && folders.isNotEmpty;
     final barText = tabs && (filter == 'all' || filter.startsWith('folder:')) ? filterTitle(app, l, 'all') : filterTitle(app, l, filter);
+    // 대화 테이블 open: the tables take the top, so the list starts under
+    // them and its own top bar steps aside.
+    final tableTop = editing || Wide.on ? null : ChatTables.listTop(context, app);
     final page = CupertinoPageScaffold(
       backgroundColor: p.list,
-      navigationBar: GlassTopBar(
+      navigationBar: tableTop != null ? null : GlassTopBar(
         lift: Tokens.listBarLift,
         title: barText,
         middle: barTitle(context, barText, showStories),
@@ -926,8 +930,16 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
             key: listKey,
             // The list starts under the bar, so the search can pin there;
             // the folding rows are drawn above the page while they move.
-            child: Padding(
-              padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top + GlassTopBar.height),
+            // A table being swiped away: the list rises into its place.
+            child: ValueListenableBuilder<double>(
+              valueListenable: ChatTables.leaving,
+              // (Measured with the page's context: inside the scaffold the
+              // top inset already includes the bar.)
+              builder: (_, gone, child) {
+                final normal = MediaQuery.paddingOf(context).top + GlassTopBar.height;
+                final top = tableTop == null ? normal : tableTop + (normal - tableTop) * gone;
+                return Padding(padding: EdgeInsets.only(top: top), child: child);
+              },
               child: NotificationListener<ScrollNotification>(
                 onNotification: onScroll,
                 child: CustomScrollView(
@@ -1053,6 +1065,7 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
                       SliverPersistentHeader(
                         pinned: true,
                         delegate: FolderTabsHeader(
+                          solid: tableTop != null,
                           FolderTabs(
                             key: const Key('folder-tabs'),
                             selected: filter,

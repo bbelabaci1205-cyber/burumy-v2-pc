@@ -110,7 +110,7 @@ async fn main() -> Result<()> {
     let mut ok = false;
     for _ in 0..10 {
         a.sync_once().await?;
-        if a.join_requests(&g2).await?.iter().any(|(u, _)| *u == bid.as_str()) {
+        if a.join_requests(&g2).await?.iter().any(|(u, _, _)| *u == bid.as_str()) {
             ok = true;
             break;
         }

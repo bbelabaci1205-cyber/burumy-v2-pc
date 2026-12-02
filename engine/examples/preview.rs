@@ -2,6 +2,7 @@
 //! Link previews (with a small local web page) and voice messages
 //! against a real server.
 //! Usage: preview <hs> <token>
+#![recursion_limit = "512"]
 use anyhow::{Result, bail};
 use burumy_engine::Engine;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};

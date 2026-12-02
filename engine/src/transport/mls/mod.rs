@@ -1,0 +1,1194 @@
+// SPDX-License-Identifier: LicenseRef-Burumy-Proprietary
+//! [`Transport`] on our own server + MLS (mls/core, RFC 9420 via OpenMLS).
+//!
+//! Built only with the `mls` feature; `transport::Active` stays Matrix until
+//! the switch (`mls-active`, later). Ids keep the shapes the app knows:
+//! room "!<chat hex>:<server>", user "@<name>:<server>", event "$<id>".
+//! What MLS does differently (see docs/TRANSPORT.md "Optional for MLS" and
+//! mls/docs/DESIGN.md):
+//! - invitations: someone else putting me in a chat makes it "invited"
+//!   (my phone stays quiet there); `join` says yes, `leave` says no. Chats I
+//!   asked for, my own phones' and ones after recovery need no yes;
+//! - log-in on a second device is by QR link from my phone, not password;
+//! - public addresses, search and asking to join live in addr.rs (an admin's
+//!   phone lets people in on its next sync); password change waits for the
+//!   v2 login server and returns an error the app shows as "not available";
+//! - QR log-in on a computer needs the app to show the new device's link
+//!   request (core `link_request`) instead of a login-service code: the
+//!   identity key must go phone to computer sealed, never through a server;
+//! - profile photos and room photos are encrypted files; their "address" is
+//!   an `mls-media:` link that carries the key.
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::{Path, PathBuf},
+    sync::{Arc, RwLock},
+};
+#[cfg(not(target_arch = "wasm32"))]
+use std::time::{Duration, Instant};
+
+use anyhow::{Result, anyhow, bail};
+use base64::Engine as _;
+use burumy_mls::{Db, Device, Event as MEvent, Levels as MLevels, MediaRef as MMedia, StoredMsg};
+use serde_json::{Value, json};
+use tokio::sync::Mutex;
+
+use super::*;
+
+#[cfg(test)]
+mod tests;
+#[cfg(target_arch = "wasm32")]
+mod web_store;
+#[cfg(all(target_arch = "wasm32", feature = "mls-local"))]
+pub(crate) use web_store::{load as web_store_load, save as web_store_save};
+
+pub(crate) type Dev = Device<here::Server>;
+mod addr;
+pub mod here;
+
+const DB_FILE: &str = "burumy-mls.db";
+const DIRECT: &str = "burumy.direct";
+const BANNED: &str = "burumy.ban";
+const BLOCKED: &str = "burumy.blocked";
+const MEDIA_PREFIX: &str = "mls-media:";
+
+#[derive(Clone)]
+pub struct MlsTransport(Arc<Inner>);
+
+struct Inner {
+    server: String,
+    host: String,
+    path: PathBuf,
+    pass: String,
+    dev: Mutex<Option<Dev>>,
+    snap: RwLock<Snap>,
+    typing: std::sync::Mutex<BTreeMap<RoomId, BTreeSet<UserId>>>,
+    /// New device waiting for my phone to answer its QR.
+    link: Mutex<Option<burumy_mls::LinkRequest>>,
+    /// Browser: database changes already saved to IndexedDB.
+    #[cfg(target_arch = "wasm32")]
+    saved: std::sync::Mutex<u64>,
+}
+
+/// What the sync (non-async) methods answer from.
+#[derive(Default, Clone)]
+struct Snap {
+    user: Option<String>,
+    device: Option<String>,
+    rooms: BTreeMap<RoomId, RoomInfo>,
+    recovery: bool,
+}
+
+fn host_of(server: &str) -> String {
+    let s = server.split("://").nth(1).unwrap_or(server);
+    s.split(['/', ':']).next().unwrap_or(s).to_string()
+}
+
+fn random_name() -> String {
+    use rand::Rng;
+    let n: u32 = rand::thread_rng().r#gen();
+    format!("d{n:08x}")
+}
+
+fn content_of(body: &[u8]) -> Value {
+    serde_json::from_slice(body).unwrap_or_else(|_| json!({ "b64": base64::engine::general_purpose::STANDARD.encode(body) }))
+}
+
+/// Per-run settings of a freshly opened phone. Time blur (step 11) stays on
+/// in the app; the engine's own tests turn it off so they needn't wait
+/// (the MLS server tests check the blur itself).
+fn tune(d: &mut Dev, server: &str) {
+    // The test world inside a page has nobody to hide timing from.
+    #[cfg(feature = "mls-local")]
+    let here = server == here::LOCAL;
+    #[cfg(not(feature = "mls-local"))]
+    let here = server.is_empty();
+    d.set_send_spread(if cfg!(test) || here { 0 } else { burumy_mls::SPREAD_MS });
+    d.set_trust_sender_clock(here);
+}
+
+fn media_link(r: &MMedia) -> Result<String> {
+    Ok(format!("{MEDIA_PREFIX}{}", base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(serde_json::to_vec(r)?)))
+}
+fn media_from_link(s: &str) -> Option<MMedia> {
+    let b = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(s.strip_prefix(MEDIA_PREFIX)?).ok()?;
+    serde_json::from_slice(&b).ok()
+}
+
+impl MlsTransport {
+    fn rid(&self, hex: &str) -> RoomId {
+        RoomId::from_trusted(&format!("!{hex}:{}", self.0.host))
+    }
+    fn hex(&self, r: &RoomId) -> Result<String> {
+        let s = r.as_str().strip_prefix('!').ok_or_else(|| anyhow!("bad room id"))?;
+        Ok(s.split_once(':').map(|(h, _)| h).unwrap_or(s).to_string())
+    }
+    fn uid(&self, user: &str) -> UserId {
+        UserId::from_trusted(&format!("@{user}:{}", self.0.host))
+    }
+    fn name(u: &UserId) -> String {
+        u.localpart().to_string()
+    }
+
+    /// A stored message as the engine's Event.
+    fn event(&self, hex: &str, m: &StoredMsg) -> Event {
+        let (user, device) = m.from.split_once('/').unwrap_or((m.from.as_str(), ""));
+        let mut j = json!({
+            "event_id": format!("${}", m.id),
+            "sender": self.uid(user).to_string(),
+            "origin_server_ts": m.ts * 1000,
+            "type": m.kind,
+            "content": if m.redacted { json!({}) } else { content_of(&m.body) },
+            "unsigned": if m.redacted { json!({ "redacted_because": {} }) } else { json!({}) },
+        });
+        if let Some(k) = &m.state_key {
+            // Member lines are keyed by user name inside the engine of MLS;
+            // the app knows them by full user id.
+            let k = if m.kind == kinds::MEMBER { self.uid(k).to_string() } else { k.clone() };
+            j["state_key"] = json!(k);
+        }
+        Event::from_json(self.rid(hex).as_str(), j, true, false, (!device.is_empty()).then(|| device.to_string()))
+    }
+
+    fn state_json(&self, hex: &str, m: &StoredMsg) -> Value {
+        self.event(hex, m).json
+    }
+
+    pub(crate) async fn with<R>(&self, f: impl AsyncFnOnce(&mut Dev) -> Result<R>) -> Result<R> {
+        let mut g = self.0.dev.lock().await;
+        let d = g.as_mut().ok_or_else(|| anyhow!("not logged in"))?;
+        let r = f(d).await;
+        self.refresh(d);
+        self.persist(d).await;
+        r
+    }
+
+    /// The saved phone database, if there is one.
+    async fn saved_db(&self) -> Result<Option<Db>> {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            if !self.0.path.exists() {
+                return Ok(None);
+            }
+            Ok(Some(Db::open(&self.0.path, &self.0.pass)?))
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            match web_store::load(&self.0.path.to_string_lossy()).await? {
+                Some(b) => Ok(Some(Db::import(&b, &self.0.pass)?)),
+                None => Ok(None),
+            }
+        }
+    }
+    fn new_db(&self) -> Result<Db> {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            Ok(Db::open(&self.0.path, &self.0.pass)?)
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            Ok(Db::in_memory(&self.0.pass)?)
+        }
+    }
+    /// Browser: save the (sealed) database to IndexedDB when it changed.
+    /// Phones and computers write their file directly, nothing to do.
+    async fn persist(&self, d: &Dev) {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let n = d.db_changes();
+            if *self.0.saved.lock().unwrap() == n {
+                return;
+            }
+            match d.db_export() {
+                Ok(b) if web_store::save(&self.0.path.to_string_lossy(), &b).await.is_ok() => *self.0.saved.lock().unwrap() = n,
+                _ => {}
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        let _ = d;
+    }
+
+    /// Rebuild what the sync methods answer from.
+    fn refresh(&self, d: &Dev) {
+        let mut rooms = BTreeMap::new();
+        for hex in d.chats() {
+            rooms.insert(self.rid(&hex), self.info_of(d, &hex));
+        }
+        // Put in by someone else: an invitation until I say yes.
+        for (hex, _) in d.invites() {
+            if let Some(i) = rooms.get_mut(&self.rid(&hex)) {
+                i.membership = Some(Membership::Invited);
+            }
+        }
+        // Chats I asked to join through a link: "knocked" until I'm in.
+        for hex in d.asked() {
+            rooms.entry(self.rid(&hex)).or_insert_with(Self::asked_info);
+        }
+        let mut s = self.0.snap.write().unwrap();
+        s.user = Some(d.user.clone());
+        s.device = Some(d.device.clone());
+        s.rooms = rooms;
+        s.recovery = d.has_recovery();
+    }
+
+    fn st(d: &Dev, hex: &str, kind: &str, key: &str) -> Option<Value> {
+        d.state(hex, kind, key).ok().flatten().filter(|m| !m.redacted).map(|m| content_of(&m.body))
+    }
+
+    fn info_of(&self, d: &Dev, hex: &str) -> RoomInfo {
+        let users: BTreeSet<String> = d.members(hex).unwrap_or_default().iter().map(|m| burumy_mls::user_of(m).to_string()).collect();
+        let direct: Vec<UserId> = Self::st(d, hex, DIRECT, "")
+            .and_then(|v| v["users"].as_array().cloned())
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|u| u.as_str())
+            .filter(|u| *u != d.user)
+            .map(|u| self.uid(u))
+            .collect();
+        let pinned = Self::st(d, hex, kinds::PINNED, "")
+            .and_then(|v| v["pinned"].as_array().cloned())
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|e| e.as_str().map(EventId::from_trusted))
+            .collect();
+        RoomInfo {
+            name: Self::st(d, hex, kinds::NAME, "").and_then(|v| v["name"].as_str().map(str::to_string)),
+            topic: Self::st(d, hex, kinds::TOPIC, "").and_then(|v| v["topic"].as_str().map(str::to_string)),
+            avatar_url: Self::st(d, hex, kinds::AVATAR, "").and_then(|v| v["url"].as_str().map(str::to_string)),
+            direct_targets: direct,
+            creators: d.creator(hex).ok().filter(|c| !c.is_empty()).map(|c| vec![self.uid(&c)]).unwrap_or_default(),
+            joined_count: users.len() as u64,
+            invited_count: 0,
+            membership: Some(Membership::Joined),
+            join_rule: Some(Self::st(d, hex, kinds::JOIN_RULE, "").and_then(|v| v["join_rule"].as_str().map(str::to_string)).unwrap_or("invite".into())),
+            unread: 0,
+            pinned,
+        }
+    }
+
+    fn levels_out(&self, l: &MLevels, creator: &str) -> Levels {
+        let mut out = Levels {
+            owners: if creator.is_empty() { vec![] } else { vec![self.uid(creator).to_string()] },
+            users: l.users.iter().map(|(u, v)| (self.uid(u).to_string(), *v)).collect(),
+            users_default: l.users_default,
+            events: l.events.clone(),
+            events_default: l.events_default,
+            state_default: l.state_default,
+            invite: l.invite,
+            kick: l.kick,
+            ban: l.kick,
+            redact: l.redact,
+            other: BTreeMap::new(),
+        };
+        // The engine below MLS treats the maker as 100 unless levels say otherwise.
+        out.owners.retain(|o| !out.users.contains_key(o) || out.users[o] >= 100);
+        out
+    }
+    fn levels_in(l: &Levels) -> MLevels {
+        MLevels {
+            users: l.users.iter().filter_map(|(u, v)| UserId::parse(u).ok().map(|u| (Self::name(&u), *v))).collect(),
+            users_default: l.users_default,
+            events: l.events.clone(),
+            events_default: l.events_default,
+            state_default: l.state_default,
+            redact: l.redact,
+            kick: l.kick.max(l.ban),
+            invite: l.invite,
+        }
+    }
+
+    async fn profile_json(&self, user: &str) -> Result<Value> {
+        let p = self.with(async |d| Ok(d.profile(user).await?)).await?;
+        Ok(p.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_else(|| json!({})))
+    }
+    async fn edit_profile(&self, f: impl FnOnce(&mut Value)) -> Result<()> {
+        let me = self.user_id().ok_or_else(|| anyhow!("not logged in"))?;
+        let mut p = self.profile_json(me.localpart()).await?;
+        if !p.is_object() {
+            p = json!({});
+        }
+        f(&mut p);
+        let b = serde_json::to_vec(&p)?;
+        self.with(async |d| Ok(d.set_profile(&b).await?)).await
+    }
+
+    fn not_yet<T>(what: &str) -> Result<T> {
+        bail!("{what}: not available on the MLS server yet")
+    }
+}
+
+impl Transport for MlsTransport {
+    // ----- 1. Opening, account, login ------------------------------------
+    async fn open(server: &str, data_dir: &Path, store_passphrase: &str) -> Result<Self> {
+        // In the browser the "file" is SQLite's own browser storage.
+        #[cfg(not(target_arch = "wasm32"))]
+        std::fs::create_dir_all(data_dir)?;
+        let path = data_dir.join(DB_FILE);
+        let t = MlsTransport(Arc::new(Inner {
+            server: server.trim_end_matches('/').to_string(),
+            host: host_of(server),
+            path: path.clone(),
+            pass: store_passphrase.to_string(),
+            dev: Mutex::new(None),
+            snap: RwLock::new(Snap::default()),
+            typing: std::sync::Mutex::new(BTreeMap::new()),
+            link: Mutex::new(None),
+            #[cfg(target_arch = "wasm32")]
+            saved: std::sync::Mutex::new(0),
+        }));
+        if let Some(db) = t.saved_db().await?
+            && let Some(mut d) = Device::open(here::server_for(&t.0.server).await?, db)?
+        {
+            tune(&mut d, &t.0.server);
+            t.refresh(&d);
+            #[cfg(target_arch = "wasm32")]
+            {
+                *t.0.saved.lock().unwrap() = d.db_changes();
+            }
+            *t.0.dev.lock().await = Some(d);
+        }
+        Ok(t)
+    }
+    async fn register(&self, username: &str, _password: &str, _token: Option<&str>) -> Result<()> {
+        // The password guards the account on the v2 login server (step 5,
+        // not joined yet); this phone's own keys are made here.
+        let mut g = self.0.dev.lock().await;
+        if g.is_some() {
+            bail!("already signed in on this device");
+        }
+        let mut d = Device::create(username, &random_name(), here::server_for(&self.0.server).await?, self.new_db()?).await?;
+        tune(&mut d, &self.0.server);
+        self.refresh(&d);
+        self.persist(&d).await;
+        *g = Some(d);
+        Ok(())
+    }
+    async fn login(&self, _username: &str, _password: &str, _device_name: &str) -> Result<()> {
+        bail!("on the MLS server a new device is added from your phone (QR link), not by password")
+    }
+    async fn login_token(&self, _token: &str, _device_name: &str) -> Result<()> {
+        bail!("QR log-in for MLS goes through link_request / link_finish")
+    }
+    async fn link_request(&self) -> Result<String> {
+        if self.0.dev.lock().await.is_some() {
+            bail!("already signed in on this device");
+        }
+        let r = Dev::link_request(&here::server_for(&self.0.server).await?).await?;
+        let qr = r.qr.clone();
+        *self.0.link.lock().await = Some(r);
+        Ok(qr)
+    }
+    async fn link_finish(&self) -> Result<bool> {
+        let mut g = self.0.dev.lock().await;
+        if g.is_some() {
+            return Ok(true);
+        }
+        let mut l = self.0.link.lock().await;
+        let Some(req) = l.as_mut() else { bail!("no QR shown") };
+        let Ok(mut d) = Dev::finish_link(req, here::server_for(&self.0.server).await?, self.new_db()?).await? else {
+            return Ok(false);
+        };
+        *l = None;
+        tune(&mut d, &self.0.server);
+        self.refresh(&d);
+        self.persist(&d).await;
+        *g = Some(d);
+        Ok(true)
+    }
+    async fn link_send(&self, qr: &str, device_name: &str) -> Result<()> {
+        self.with(async |d| Ok(d.send_link(qr, device_name).await?)).await
+    }
+    async fn link_send_skipping(&self, qr: &str, device_name: &str, skip: &[RoomId]) -> Result<()> {
+        let skip: Vec<String> = skip.iter().filter_map(|r| self.hex(r).ok()).collect();
+        self.with(async |d| Ok(d.send_link_skipping(qr, device_name, skip.clone()).await?)).await
+    }
+    async fn prepare_keys(&self, _password: &str) -> Result<()> {
+        Ok(())
+    }
+    fn session_json(&self) -> Result<String> {
+        let s = self.0.snap.read().unwrap();
+        Ok(json!({ "user": s.user, "device": s.device, "mls": true }).to_string())
+    }
+    async fn restore(&self, _session_json: &str) -> Result<()> {
+        let mut g = self.0.dev.lock().await;
+        if g.is_none() {
+            let db = self.saved_db().await?.ok_or_else(|| anyhow!("no saved device"))?;
+            let mut d = Device::open(here::server_for(&self.0.server).await?, db)?.ok_or_else(|| anyhow!("no saved device"))?;
+            tune(&mut d, &self.0.server);
+            self.refresh(&d);
+            *g = Some(d);
+        }
+        Ok(())
+    }
+    fn is_logged_in(&self) -> bool {
+        self.0.snap.read().unwrap().user.is_some()
+    }
+    fn user_id(&self) -> Option<UserId> {
+        self.0.snap.read().unwrap().user.as_deref().map(|u| self.uid(u))
+    }
+    fn device_id(&self) -> Option<DeviceId> {
+        self.0.snap.read().unwrap().device.clone()
+    }
+    async fn identity_token(&self) -> Result<String> {
+        // Signed with my identity key; the services check it at our
+        // server's /_matrix/federation/v1/openid/userinfo (same shape).
+        self.with(async |d| Ok(d.identity_token().await?)).await
+    }
+
+    // ----- 2. Live updates -------------------------------------------------
+    async fn next_batch(&self, timeout_ms: u64) -> Result<Batch> {
+        // Phones and computers wait here for news; the browser asks once
+        // (the web app already polls on its own timer).
+        #[cfg(not(target_arch = "wasm32"))]
+        let evs = {
+            let start = Instant::now();
+            loop {
+                let evs = self.with(async |d| Ok(d.sync().await?)).await?;
+                let left = Duration::from_millis(timeout_ms).saturating_sub(start.elapsed());
+                if !evs.is_empty() || left.is_zero() {
+                    break evs;
+                }
+                tokio::time::sleep(left.min(Duration::from_millis(1000))).await;
+            }
+        };
+        #[cfg(target_arch = "wasm32")]
+        let evs = {
+            let _ = timeout_ms;
+            self.with(async |d| Ok(d.sync().await?)).await?
+        };
+        let mut b = Batch::default();
+        let mut typing_changed = BTreeSet::new();
+        let g = self.0.dev.lock().await;
+        for e in evs {
+            match e {
+                MEvent::Message { chat, id, .. } => {
+                    let room = self.rid(&chat);
+                    let m = g.as_ref().and_then(|d| d.message(&chat, &id).ok().flatten());
+                    if let Some(m) = m {
+                        b.rooms.entry(room).or_default().push(self.event(&chat, &m));
+                    }
+                }
+                MEvent::Joined { chat } | MEvent::MembersChanged { chat } | MEvent::HistoryArrived { chat, .. } => {
+                    b.rooms.entry(self.rid(&chat)).or_default();
+                }
+                MEvent::Removed { chat } => b.left.push(self.rid(&chat)),
+                MEvent::Typing { chat, from, on } => {
+                    let room = self.rid(&chat);
+                    let user = self.uid(burumy_mls::user_of(&from));
+                    let mut t = self.0.typing.lock().unwrap();
+                    let set = t.entry(room.clone()).or_default();
+                    if on {
+                        set.insert(user);
+                    } else {
+                        set.remove(&user);
+                    }
+                    typing_changed.insert(room);
+                }
+                MEvent::ToDevice { from, kind, body, .. } => {
+                    let (user, device) = from.split_once('/').unwrap_or((from.as_str(), ""));
+                    let sender = self.uid(user);
+                    let content = content_of(&body);
+                    b.to_device.push(DeviceMessage {
+                        json: json!({ "sender": sender.to_string(), "type": kind, "content": content }),
+                        sender,
+                        sender_device: Some(device.to_string()),
+                        kind,
+                        content,
+                        encrypted: true,
+                    });
+                }
+                // Redactions also come as their own m.room.redaction message.
+                MEvent::Redacted { .. }
+                | MEvent::ReadMark { .. }
+                | MEvent::MyDataChanged { .. }
+                | MEvent::ChannelPost { .. }
+                | MEvent::IdentityChanged { .. }
+                | MEvent::IdentityProblem { .. }
+                | MEvent::JoinRefused { .. }
+                | MEvent::RuleBroken { .. } => {}
+            }
+        }
+        let t = self.0.typing.lock().unwrap();
+        for room in typing_changed {
+            b.typing.insert(room.clone(), t.get(&room).map(|s| s.iter().cloned().collect()).unwrap_or_default());
+        }
+        Ok(b)
+    }
+
+    // ----- 3. Rooms (local reads) ------------------------------------------
+    fn rooms(&self, membership: Membership) -> Vec<RoomId> {
+        self.0.snap.read().unwrap().rooms.iter().filter(|(_, i)| i.membership == Some(membership)).map(|(r, _)| r.clone()).collect()
+    }
+    fn has_room(&self, room: &RoomId) -> bool {
+        self.0.snap.read().unwrap().rooms.contains_key(room)
+    }
+    fn room_info(&self, room: &RoomId) -> Option<RoomInfo> {
+        self.0.snap.read().unwrap().rooms.get(room).cloned()
+    }
+    async fn room_display_name(&self, room: &RoomId) -> Option<String> {
+        let info = self.room_info(room)?;
+        if info.name.is_some() {
+            return info.name;
+        }
+        let hex = self.hex(room).ok()?;
+        let me = self.user_id()?;
+        // The others' own names (their sealed profiles), else their ids.
+        let others: Vec<String> = self
+            .with(async |d| {
+                let users: BTreeSet<String> = d.members(&hex)?.iter().map(|m| burumy_mls::user_of(m).to_string()).filter(|u| *u != me.localpart()).collect();
+                let mut out = vec![];
+                for u in users {
+                    let p = d.profile(&u).await.ok().flatten().and_then(|b| serde_json::from_slice::<Value>(&b).ok());
+                    out.push(p.and_then(|v| v["name"].as_str().map(str::to_string)).unwrap_or(u));
+                }
+                Ok(out)
+            })
+            .await
+            .ok()?;
+        Some(others.join(", "))
+    }
+    async fn inviter(&self, room: &RoomId) -> Option<UserId> {
+        let hex = self.hex(room).ok()?;
+        let who = self.with(async |d| Ok(d.invites())).await.ok()?.into_iter().find(|(c, _)| *c == hex)?.1;
+        Some(self.uid(&who))
+    }
+    async fn is_direct(&self, room: &RoomId) -> Result<bool> {
+        Ok(self.room_info(room).is_some_and(|i| !i.direct_targets.is_empty()))
+    }
+    async fn is_encrypted(&self, _room: &RoomId) -> Result<bool> {
+        Ok(true)
+    }
+    async fn members(&self, room: &RoomId, which: &[Membership]) -> Result<Vec<MemberInfo>> {
+        let hex = self.hex(room)?;
+        let mut knocked = if which.contains(&Membership::Knocked) { self.knocked(&hex).await? } else { vec![] };
+        if !which.contains(&Membership::Joined) {
+            return Ok(knocked);
+        }
+        let (users, levels, creator) = self
+            .with(async |d| {
+                let users: BTreeSet<String> = d.members(&hex)?.iter().map(|m| burumy_mls::user_of(m).to_string()).collect();
+                // Names from each person's own (sealed) profile.
+                let mut named = BTreeMap::new();
+                for u in users {
+                    let p = d.profile(&u).await.ok().flatten().and_then(|b| serde_json::from_slice::<Value>(&b).ok());
+                    named.insert(u, p.and_then(|v| v["name"].as_str().map(str::to_string)));
+                }
+                Ok((named, d.levels(&hex)?, d.creator(&hex)?))
+            })
+            .await?;
+        let lv = self.levels_out(&levels, &creator);
+        Ok(users
+            .into_iter()
+            .map(|(u, name)| {
+                let id = self.uid(&u);
+                MemberInfo {
+                    level: lv.for_user(id.as_str()),
+                    user: id,
+                    display_name: name,
+                    avatar_url: None,
+                    membership: Membership::Joined,
+                    since: 0,
+                    reason: None,
+                }
+            })
+            .chain(knocked.drain(..))
+            .collect())
+    }
+    async fn member(&self, room: &RoomId, user: &UserId) -> Result<Option<MemberInfo>> {
+        Ok(self.members(room, &[Membership::Joined, Membership::Knocked]).await?.into_iter().find(|m| m.user == *user))
+    }
+    async fn levels(&self, room: &RoomId) -> Result<Levels> {
+        let hex = self.hex(room)?;
+        let (l, c) = self.with(async |d| Ok((d.levels(&hex)?, d.creator(&hex)?))).await?;
+        Ok(self.levels_out(&l, &c))
+    }
+    async fn state(&self, room: &RoomId, kind: &str, key: &str) -> Result<Option<Value>> {
+        let hex = self.hex(room)?;
+        let key = if kind == kinds::MEMBER { UserId::parse(key).map(|u| Self::name(&u)).unwrap_or(key.to_string()) } else { key.to_string() };
+        let m = self.with(async |d| Ok(d.state(&hex, kind, &key)?)).await?;
+        let mut v = m.map(|m| self.state_json(&hex, &m));
+        if let Some(v) = &mut v {
+            self.add_link_uses(&hex, kind, &key, v).await;
+            // Levels read the way they are written back (user IDs, not the
+            // bare names kept inside): a read-change-write keeps everyone.
+            if kind == kinds::LEVELS {
+                v["content"] = serde_json::to_value(self.levels(room).await?)?;
+            }
+        }
+        Ok(v)
+    }
+    async fn state_all(&self, room: &RoomId, kind: &str) -> Result<Vec<Value>> {
+        let hex = self.hex(room)?;
+        let all = self.with(async |d| Ok(d.state_all(&hex)?)).await?;
+        let mut out: Vec<Value> = all.iter().filter(|m| m.kind == kind).map(|m| self.state_json(&hex, m)).collect();
+        // A leave line gets the leaver's own reason (and is shown as theirs).
+        if kind == kinds::MEMBER {
+            for m in all.iter().filter(|m| m.kind == burumy_mls::room::LEAVE_REASON && !m.redacted) {
+                let who = burumy_mls::user_of(&m.from);
+                if m.state_key.as_deref() != Some(who) {
+                    continue;
+                }
+                let uid = self.uid(who).to_string();
+                let reason = content_of(&m.body)["reason"].clone();
+                for v in out.iter_mut().filter(|v| v["state_key"] == uid.as_str() && v["content"]["membership"] == "leave") {
+                    v["content"]["reason"] = reason.clone();
+                    v["sender"] = uid.clone().into();
+                }
+            }
+        }
+        for v in &mut out {
+            let key = v["state_key"].as_str().unwrap_or_default().to_string();
+            self.add_link_uses(&hex, kind, &key, v).await;
+        }
+        Ok(out)
+    }
+    async fn state_fresh(&self, room: &RoomId, kind: &str, key: &str) -> Result<Option<Value>> {
+        Ok(self.state(room, kind, key).await?.map(|j| j["content"].clone()))
+    }
+    async fn state_all_fresh(&self, room: &RoomId, kind: &str) -> Result<Vec<Value>> {
+        self.state_all(room, kind).await
+    }
+    async fn cached_events(&self, room: &RoomId) -> Result<Vec<Event>> {
+        let hex = self.hex(room)?;
+        let h = self.with(async |d| Ok(d.history(&hex, 0, 1000)?)).await?;
+        Ok(h.iter().map(|m| self.event(&hex, m)).collect())
+    }
+    async fn event(&self, room: &RoomId, id: &EventId) -> Result<Event> {
+        let hex = self.hex(room)?;
+        let mid = id.as_str().trim_start_matches('$').to_string();
+        let m = self.with(async |d| Ok(d.message(&hex, &mid)?)).await?.ok_or_else(|| anyhow!("no such event"))?;
+        Ok(self.event(&hex, &m))
+    }
+    async fn latest_from_server(&self, room: &RoomId, limit: u32) -> Result<Vec<Event>> {
+        let hex = self.hex(room)?;
+        let h = self.with(async |d| Ok(d.history(&hex, 0, limit)?)).await?;
+        Ok(h.iter().rev().map(|m| self.event(&hex, m)).collect())
+    }
+    async fn load_older(&self, _room: &RoomId, _limit: u16) -> Result<bool> {
+        // Everything kept is local already; nothing older on any server.
+        Ok(true)
+    }
+    async fn read_mark(&self, room: &RoomId, user: &UserId) -> Result<Option<(EventId, u64)>> {
+        let hex = self.hex(room)?;
+        let marks = self.with(async |d| Ok(d.read_marks(&hex)?)).await?;
+        Ok(marks.get(user.localpart()).map(|(id, ts)| (EventId::from_trusted(&format!("${id}")), ts * 1000)))
+    }
+
+    // ----- 4. Sending into a room -------------------------------------------
+    async fn send(&self, room: &RoomId, kind: &str, content: Value) -> Result<EventId> {
+        let hex = self.hex(room)?;
+        let b = serde_json::to_vec(&content)?;
+        let id = self.with(async |d| Ok(d.send(&hex, kind, &b).await?)).await?;
+        Ok(EventId::from_trusted(&format!("${id}")))
+    }
+    async fn send_state(&self, room: &RoomId, kind: &str, key: &str, content: Value) -> Result<EventId> {
+        let hex = self.hex(room)?;
+        let (kind, b) = if kind == kinds::LEVELS {
+            let l: Levels = serde_json::from_value(content)?;
+            (kind, serde_json::to_vec(&Self::levels_in(&l))?)
+        } else {
+            (kind, serde_json::to_vec(&content)?)
+        };
+        let id = self
+            .with(async |d| {
+                let id = d.send_state(&hex, kind, key, &b).await?;
+                // Join links and the public listing follow the room's state
+                // (best effort: the state change itself went out).
+                let _ = self.after_state(d, &hex, kind, key).await;
+                Ok(id)
+            })
+            .await?;
+        Ok(EventId::from_trusted(&format!("${id}")))
+    }
+    async fn redact(&self, room: &RoomId, id: &EventId, _reason: Option<&str>) -> Result<()> {
+        let hex = self.hex(room)?;
+        let mid = id.as_str().trim_start_matches('$').to_string();
+        self.with(async |d| Ok(d.redact(&hex, &mid).await.map(|_| ())?)).await
+    }
+    async fn mark_read(&self, room: &RoomId, id: &EventId, public: bool) -> Result<()> {
+        let hex = self.hex(room)?;
+        let mid = id.as_str().trim_start_matches('$').to_string();
+        if public {
+            self.with(async |d| Ok(d.mark_read(&hex, &mid).await?)).await
+        } else {
+            self.with(async |d| Ok(d.set_my_chat_data(&hex, "read", mid.as_bytes()).await?)).await
+        }
+    }
+    async fn typing(&self, room: &RoomId, on: bool) -> Result<()> {
+        let hex = self.hex(room)?;
+        self.with(async |d| Ok(d.typing(&hex, on).await?)).await
+    }
+
+    // ----- 5. Changing a room -------------------------------------------------
+    async fn create_room(&self, new: NewRoom) -> Result<RoomId> {
+        let me = self.user_id().ok_or_else(|| anyhow!("not logged in"))?;
+        let invite: Vec<String> = new.invite.iter().map(Self::name).collect();
+        let hex = self
+            .with(async |d| {
+                let hex = d.create_chat().await?;
+                if let Some(c) = &new.create_content {
+                    d.send_state(&hex, kinds::CREATE, "", &serde_json::to_vec(c)?).await?;
+                }
+                if let Some(n) = &new.name {
+                    d.send_state(&hex, kinds::NAME, "", &serde_json::to_vec(&json!({ "name": n }))?).await?;
+                }
+                let mut lv = d.levels(&hex)?;
+                if let Some(o) = &new.levels_override {
+                    let l: Levels = serde_json::from_value(o.clone())?;
+                    lv = Self::levels_in(&l);
+                    lv.users.insert(me.localpart().to_string(), 100);
+                }
+                if new.preset == Preset::TrustedPrivate {
+                    for u in &invite {
+                        lv.users.insert(u.clone(), 100);
+                    }
+                }
+                if new.levels_override.is_some() || new.preset == Preset::TrustedPrivate {
+                    d.send_state(&hex, kinds::LEVELS, "", &serde_json::to_vec(&lv)?).await?;
+                }
+                if new.direct {
+                    let mut users = invite.clone();
+                    users.push(me.localpart().to_string());
+                    d.send_state(&hex, DIRECT, "", &serde_json::to_vec(&json!({ "users": users }))?).await?;
+                }
+                if !invite.is_empty() {
+                    let refs: Vec<&str> = invite.iter().map(String::as_str).collect();
+                    d.add(&hex, &refs).await?;
+                }
+                Ok(hex)
+            })
+            .await?;
+        Ok(self.rid(&hex))
+    }
+    async fn create_dm(&self, with: &UserId) -> Result<RoomId> {
+        self.create_room(NewRoom { invite: vec![with.clone()], direct: true, preset: Preset::TrustedPrivate, encrypted: true, ..Default::default() })
+            .await
+    }
+    async fn join(&self, room: &RoomId) -> Result<()> {
+        if self.room_info(room).is_some_and(|i| i.membership == Some(Membership::Invited)) {
+            let hex = self.hex(room)?;
+            return self.with(async |d| Ok(d.accept_invite(&hex).await?)).await;
+        }
+        if self.has_room(room) {
+            return Ok(());
+        }
+        bail!("on the MLS server you join when a member adds you")
+    }
+    async fn leave(&self, room: &RoomId, reason: Option<&str>) -> Result<()> {
+        let hex = self.hex(room)?;
+        // The reason goes first as my own small state (best effort): MLS
+        // join/leave lines come from the change itself and carry no words.
+        if let Some(r) = reason {
+            let me = self.0.snap.read().unwrap().user.clone().unwrap_or_default();
+            let _ = self.send_state(room, burumy_mls::room::LEAVE_REASON, &me, json!({ "reason": r })).await;
+        }
+        self.with(async |d| Ok(d.leave(&hex).await?)).await
+    }
+    async fn forget(&self, _room: &RoomId) -> Result<()> {
+        Ok(())
+    }
+    async fn invite(&self, room: &RoomId, user: &UserId) -> Result<()> {
+        let hex = self.hex(room)?;
+        let u = Self::name(user);
+        self.with(async |d| {
+            // Someone who asked through a link: this is the admin's yes.
+            if d.join_request(&hex, &u)?.is_some() {
+                return Ok(d.answer_join(&hex, &u, true).await?);
+            }
+            Ok(d.add(&hex, &[&u]).await?)
+        })
+        .await
+    }
+    async fn kick(&self, room: &RoomId, user: &UserId, _reason: Option<&str>) -> Result<()> {
+        let hex = self.hex(room)?;
+        let u = Self::name(user);
+        self.with(async |d| {
+            if d.join_request(&hex, &u)?.is_some() {
+                return Ok(d.answer_join(&hex, &u, false).await?);
+            }
+            Ok(d.remove(&hex, &u).await?)
+        })
+        .await
+    }
+    async fn ban(&self, room: &RoomId, user: &UserId, reason: Option<&str>) -> Result<()> {
+        self.kick(room, user, reason).await?;
+        let hex = self.hex(room)?;
+        let u = Self::name(user);
+        self.with(async |d| Ok(d.send_state(&hex, BANNED, &u, br#"{"banned":true}"#).await.map(|_| ())?)).await
+    }
+    async fn unban(&self, room: &RoomId, user: &UserId) -> Result<()> {
+        let hex = self.hex(room)?;
+        let u = Self::name(user);
+        self.with(async |d| Ok(d.send_state(&hex, BANNED, &u, br#"{"banned":false}"#).await.map(|_| ())?)).await
+    }
+    async fn set_level(&self, room: &RoomId, user: &UserId, level: i64) -> Result<()> {
+        let hex = self.hex(room)?;
+        let u = Self::name(user);
+        self.with(async |d| {
+            let mut lv = d.levels(&hex)?;
+            lv.users.insert(u, level);
+            d.send_state(&hex, kinds::LEVELS, "", &serde_json::to_vec(&lv)?).await?;
+            Ok(())
+        })
+        .await
+    }
+    async fn set_name(&self, room: &RoomId, name: &str) -> Result<()> {
+        self.send_state(room, kinds::NAME, "", json!({ "name": name })).await.map(|_| ())
+    }
+    async fn set_topic(&self, room: &RoomId, topic: &str) -> Result<()> {
+        self.send_state(room, kinds::TOPIC, "", json!({ "topic": topic })).await.map(|_| ())
+    }
+    async fn set_room_photo(&self, room: &RoomId, photo: Option<(&str, Vec<u8>)>) -> Result<()> {
+        let content = match photo {
+            Some((mime, data)) => json!({ "url": self.upload_plain(mime, data).await?, "info": { "mimetype": mime } }),
+            None => json!({}),
+        };
+        self.send_state(room, kinds::AVATAR, "", content).await.map(|_| ())
+    }
+    async fn pin(&self, room: &RoomId, id: &EventId, on: bool) -> Result<()> {
+        let mut pinned: Vec<String> = self
+            .state(room, kinds::PINNED, "")
+            .await?
+            .and_then(|j| j["content"]["pinned"].as_array().cloned())
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|v| v.as_str().map(str::to_string))
+            .collect();
+        pinned.retain(|p| p != id.as_str());
+        if on {
+            pinned.push(id.to_string());
+        }
+        self.send_state(room, kinds::PINNED, "", json!({ "pinned": pinned })).await.map(|_| ())
+    }
+
+    // ----- 7. My account and devices -----------------------------------------
+    async fn devices(&self) -> Result<Vec<DeviceInfo>> {
+        let ds = self.with(async |d| Ok(d.my_devices())).await?;
+        Ok(ds.into_iter().map(|id| DeviceInfo { name: id.clone(), id, last_seen_ms: 0, verified: true }).collect())
+    }
+    async fn log_out_devices(&self, ids: &[DeviceId], _password: &str) -> Result<()> {
+        for id in ids {
+            self.with(async |d| Ok(d.remove_my_phone(id).await?)).await?;
+        }
+        Ok(())
+    }
+    async fn change_password(&self, _old: &str, _new: &str) -> Result<()> {
+        Self::not_yet("password change")
+    }
+    async fn logout(&self) -> Result<()> {
+        *self.0.dev.lock().await = None;
+        *self.0.snap.write().unwrap() = Snap::default();
+        Ok(())
+    }
+    async fn blocked(&self) -> Vec<String> {
+        self.my_data(BLOCKED)
+            .await
+            .ok()
+            .flatten()
+            .and_then(|v| v.as_array().cloned())
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|u| u.as_str().map(str::to_string))
+            .collect()
+    }
+    async fn block(&self, user: &UserId, on: bool) -> Result<()> {
+        let mut b = self.blocked().await;
+        b.retain(|u| u != user.as_str());
+        if on {
+            b.push(user.to_string());
+        }
+        self.set_my_data(BLOCKED, json!(b)).await
+    }
+    async fn my_data(&self, kind: &str) -> Result<Option<Value>> {
+        let v = self.with(async |d| Ok(d.my_data(kind))).await?;
+        Ok(v.and_then(|b| serde_json::from_slice(&b).ok()))
+    }
+    async fn my_data_fresh(&self, kind: &str) -> Result<Option<Value>> {
+        self.my_data(kind).await
+    }
+    fn my_data_private(&self) -> bool {
+        true
+    }
+    async fn set_my_data(&self, kind: &str, content: Value) -> Result<()> {
+        let b = serde_json::to_vec(&content)?;
+        self.with(async |d| Ok(d.set_my_data(kind, &b).await?)).await
+    }
+    async fn set_push(&self, _gateway_url: &str, pushkey: &str, app_id: &str) -> Result<()> {
+        // Opaque to our delivery server; it hands the bytes to the push
+        // gateway it is configured with (BURUMY_PUSH_GATEWAY_ADDR).
+        let wake = serde_json::to_vec(&json!({ "notification": { "devices": [{ "app_id": app_id, "pushkey": pushkey }] } }))?;
+        // Build setting BURUMY_WAKE_PUB (hex, from `burumy-wake-opener
+        // keygen`): the push token is then sealed to the wake opener and our
+        // delivery server only stores ciphertext.
+        let key: Vec<u8> = option_env!("BURUMY_WAKE_PUB")
+            .map(|h| (0..h.len() / 2).filter_map(|i| u8::from_str_radix(h.get(2 * i..2 * i + 2)?, 16).ok()).collect())
+            .unwrap_or_default();
+        self.with(async |d| {
+            d.set_wake_key(&key).await?;
+            Ok(d.set_wake(&wake).await?)
+        })
+        .await
+    }
+    async fn room_muted(&self, room: &RoomId) -> bool {
+        let Ok(hex) = self.hex(room) else { return false };
+        self.with(async |d| Ok(d.my_chat_data(&hex, "muted"))).await.ok().flatten().is_some_and(|b| b == b"true")
+    }
+    async fn set_room_muted(&self, room: &RoomId, on: bool) -> Result<()> {
+        let hex = self.hex(room)?;
+        let v: &[u8] = if on { b"true" } else { b"false" };
+        self.with(async |d| Ok(d.set_my_chat_data(&hex, "muted", v).await?)).await
+    }
+    async fn report(&self, room: &RoomId, id: &EventId, text: &str) -> Result<()> {
+        // Build setting BURUMY_REPORT_PUB (hex, from `burumy-reports keygen`).
+        let key: Vec<u8> = option_env!("BURUMY_REPORT_PUB")
+            .map(|h| (0..h.len() / 2).filter_map(|i| u8::from_str_radix(h.get(2 * i..2 * i + 2)?, 16).ok()).collect())
+            .unwrap_or_default();
+        let hex = self.hex(room)?;
+        let mid = id.as_str().trim_start_matches('$').to_string();
+        self.with(async |d| Ok(d.report(&hex, &mid, text, &key).await?)).await
+    }
+
+    // ----- 8. Profile, people, public names -----------------------------------
+    async fn my_display_name(&self) -> Result<Option<String>> {
+        let me = self.user_id().ok_or_else(|| anyhow!("not logged in"))?;
+        Ok(self.profile_json(me.localpart()).await?["name"].as_str().map(str::to_string))
+    }
+    async fn set_display_name(&self, name: Option<&str>) -> Result<()> {
+        self.edit_profile(|p| match name {
+            Some(n) => p["name"] = json!(n),
+            None => {
+                p.as_object_mut().map(|o| o.remove("name"));
+            }
+        })
+        .await
+    }
+    async fn my_avatar(&self) -> Result<Option<Vec<u8>>> {
+        let Some(me) = self.user_id() else { return Ok(None) };
+        let Some(url) = self.avatar_url_of(&me).await? else { return Ok(None) };
+        Ok(Some(self.download(&MediaRef::Plain(url), false).await?))
+    }
+    async fn set_my_avatar(&self, photo: Option<(&str, Vec<u8>)>) -> Result<()> {
+        let url = match photo {
+            Some((mime, data)) => Some(self.upload_plain(mime, data).await?),
+            None => None,
+        };
+        self.edit_profile(|p| match url {
+            Some(u) => p["avatar_url"] = json!(u),
+            None => {
+                p.as_object_mut().map(|o| o.remove("avatar_url"));
+            }
+        })
+        .await
+    }
+    async fn avatar_url_of(&self, user: &UserId) -> Result<Option<String>> {
+        Ok(self.profile_json(user.localpart()).await?["avatar_url"].as_str().map(str::to_string))
+    }
+    async fn profile_field_of(&self, user: &UserId, key: &str) -> Result<Option<Value>> {
+        let v = self.profile_json(user.localpart()).await?["fields"][key].clone();
+        Ok((!v.is_null()).then_some(v))
+    }
+    async fn set_profile_field(&self, key: &str, value: Option<Value>) -> Result<()> {
+        self.edit_profile(|p| {
+            if !p["fields"].is_object() {
+                p["fields"] = json!({});
+            }
+            match value {
+                Some(v) => p["fields"][key] = v,
+                None => {
+                    p["fields"].as_object_mut().map(|o| o.remove(key));
+                }
+            }
+        })
+        .await
+    }
+    async fn search_users(&self, term: &str, _limit: u32) -> Result<Vec<(UserId, Option<String>)>> {
+        // No people directory on our server (by design): only an exact id
+        // ("bob", "@bob" or "@bob:server") finds someone.
+        let user = term.trim().trim_start_matches('@').split(':').next().unwrap_or_default().to_string();
+        if user.is_empty() || user.contains(char::is_whitespace) {
+            return Ok(vec![]);
+        }
+        if !self.with(async |d| Ok(d.user_exists(&user).await?)).await? {
+            return Ok(vec![]);
+        }
+        let name = self.profile_json(&user).await.ok().and_then(|v| v["name"].as_str().map(str::to_string));
+        Ok(vec![(self.uid(&user), name)])
+    }
+    async fn alias_available(&self, alias: &str) -> Result<bool> {
+        let code = addr::alias_name(alias)?;
+        Ok(!self.with(async |d| Ok(d.address_taken(&code).await?)).await?)
+    }
+    async fn resolve_alias(&self, alias: &str) -> Result<RoomId> {
+        let code = addr::alias_name(alias)?;
+        let chat = self.with(async |d| Ok(d.address_chat(&code).await?)).await?;
+        Ok(self.rid(&chat))
+    }
+    async fn create_alias(&self, alias: &str, room: &RoomId) -> Result<()> {
+        self.addr_create(alias, room).await
+    }
+    async fn remove_alias(&self, alias: &str) -> Result<()> {
+        self.addr_remove(alias).await
+    }
+    async fn set_listed(&self, room: &RoomId, listed: bool) -> Result<()> {
+        self.addr_set_listed(room, listed).await
+    }
+    async fn public_rooms(&self, term: &str, limit: u32) -> Result<Vec<PublicRoom>> {
+        self.addr_search(term, limit).await
+    }
+    async fn join_alias(&self, _alias: &str) -> Result<RoomId> {
+        // On MLS nobody joins by themselves: an admin's phone lets people
+        // in. "Forbidden" makes the engine ask (knock) instead.
+        bail!("M_FORBIDDEN: ask to join (an admin's phone lets you in)")
+    }
+    async fn knock(&self, room_or_alias: &str, reason: Option<String>) -> Result<RoomId> {
+        self.addr_knock(room_or_alias, reason).await
+    }
+
+    // ----- 10. Files ----------------------------------------------------------
+    async fn upload_encrypted(&self, data: Vec<u8>) -> Result<Value> {
+        let r = self.with(async |d| Ok(d.upload(&data).await?)).await?;
+        let id: String = r.id.iter().map(|b| format!("{b:02x}")).collect();
+        // The message format's file shape wants `hashes`: the MLS file
+        // ref carries its own check (sealed chunks), so it stays empty.
+        Ok(json!({ "url": format!("mls://{}/{id}", self.0.host), "mls": serde_json::to_value(&r)?, "v": "mls0", "hashes": {} }))
+    }
+    async fn upload_plain(&self, _mime: &str, data: Vec<u8>) -> Result<String> {
+        // Our server keeps no plain files: "public" = the link holds the key.
+        let r = self.with(async |d| Ok(d.upload(&data).await?)).await?;
+        media_link(&r)
+    }
+    async fn download(&self, file: &MediaRef, _cache: bool) -> Result<Vec<u8>> {
+        let r: MMedia = match file {
+            MediaRef::Encrypted(v) => serde_json::from_value(v["mls"].clone()).map_err(|_| anyhow!("not an MLS file"))?,
+            // A public listing's photo came inside the search answer.
+            MediaRef::Plain(u) if u.starts_with("data:") => return addr::photo_from_link(u).ok_or_else(|| anyhow!("bad photo link")),
+            MediaRef::Plain(u) => media_from_link(u).ok_or_else(|| anyhow!("not an MLS file link"))?,
+        };
+        self.with(async |d| Ok(d.download(&r).await?)).await
+    }
+    async fn forget_download(&self, _file: &MediaRef) -> Result<()> {
+        Ok(())
+    }
+    async fn set_media_keep(&self, _max_file: Option<u64>, _keep_secs: Option<u64>) -> Result<()> {
+        Ok(())
+    }
+
+    // ----- 11. This device only -------------------------------------------------
+    async fn local_get(&self, key: &[u8]) -> Result<Option<Vec<u8>>> {
+        self.with(async |d| Ok(d.local_get(key)?)).await
+    }
+    async fn local_set(&self, key: &[u8], value: Vec<u8>) -> Result<()> {
+        self.with(async |d| Ok(d.local_set(key, &value)?)).await
+    }
+    async fn local_remove(&self, key: &[u8]) -> Result<()> {
+        self.with(async |d| Ok(d.local_remove(key)?)).await
+    }
+    async fn clear_local_room(&self, room: &RoomId) -> Result<()> {
+        let hex = self.hex(room)?;
+        self.with(async |d| Ok(d.clear_history(&hex)?)).await
+    }
+    async fn key_backup_id(&self) -> Option<String> {
+        self.0.snap.read().unwrap().recovery.then(|| "mls".to_string())
+    }
+    async fn drop_room_backup(&self, _room: &RoomId, _backup_id: &str) -> Result<()> {
+        // The MLS backup holds no per-chat message keys.
+        Ok(())
+    }
+
+    // ----- 9. Keys, trust, recovery -----------------------------------------
+    async fn my_keys(&self) -> (String, String) {
+        let b64 = |b: &[u8]| base64::engine::general_purpose::STANDARD.encode(b);
+        self.with(async |d| Ok((b64(&d.identity_key()), b64(&d.device_key())))).await.unwrap_or_default()
+    }
+    async fn this_device_verified(&self) -> bool {
+        // Every device of mine holds my identity key (given over the QR link).
+        self.is_logged_in()
+    }
+    async fn user_verified(&self, user: &UserId) -> Result<bool> {
+        let u = Self::name(user);
+        self.with(async |d| Ok(d.is_verified(&u)?)).await
+    }
+    async fn peer_devices(&self, user: &UserId) -> Result<Vec<PeerDeviceInfo>> {
+        let u = Self::name(user);
+        let (phones, verified) = self.with(async |d| Ok((d.phones_of(&u), d.is_verified(&u)?))).await?;
+        let set: BTreeSet<String> = phones.into_iter().flat_map(|(_, p)| p).collect();
+        Ok(set
+            .into_iter()
+            .map(|p| {
+                let id = p.split_once('/').map(|(_, d)| d.to_string()).unwrap_or(p);
+                PeerDeviceInfo { name: id.clone(), id, key: String::new(), verified }
+            })
+            .collect())
+    }
+    // The emoji check is a comparison of both identity keys (no live flow
+    // needed): both phones show the same 7 emoji from the safety number.
+    async fn request_check(&self, _user: &UserId) -> Result<String> {
+        Ok("safety".into())
+    }
+    async fn accept_check(&self, _user: &UserId, _flow: &str) -> Result<()> {
+        Ok(())
+    }
+    async fn start_emoji(&self, _user: &UserId, _flow: &str) -> Result<()> {
+        Ok(())
+    }
+    async fn check_emoji(&self, user: &UserId, _flow: &str) -> Result<Option<Vec<String>>> {
+        let u = Self::name(user);
+        let (_, emoji) = self.with(async |d| Ok(d.safety_number(&u)?)).await?;
+        Ok(Some(emoji.into_iter().map(str::to_string).collect()))
+    }
+    async fn confirm_check(&self, user: &UserId, _flow: &str) -> Result<bool> {
+        let u = Self::name(user);
+        self.with(async |d| Ok(d.mark_verified(&u)?)).await?;
+        Ok(true)
+    }
+    async fn check_state(&self, user: &UserId, _flow: &str) -> Result<String> {
+        Ok(if self.user_verified(user).await? { "done" } else { "emoji" }.into())
+    }
+    async fn cancel_check(&self, _user: &UserId, _flow: &str) -> Result<()> {
+        Ok(())
+    }
+    async fn enable_recovery(&self) -> Result<String> {
+        self.with(async |d| Ok(d.enable_recovery().await?)).await
+    }
+    async fn recover(&self, key: &str) -> Result<()> {
+        let mut g = self.0.dev.lock().await;
+        if g.is_some() {
+            bail!("this device is already signed in");
+        }
+        let db = Db::open(&self.0.path, &self.0.pass)?;
+        let mut d = Device::recover(key, &random_name(), here::server_for(&self.0.server).await?, db).await?;
+        tune(&mut d, &self.0.server);
+        self.refresh(&d);
+        *g = Some(d);
+        Ok(())
+    }
+    fn has_recovery(&self) -> bool {
+        self.0.snap.read().unwrap().recovery
+    }
+    async fn download_room_keys(&self, _room: &RoomId) -> Result<()> {
+        // No old-message keys come back with an MLS recovery (by design).
+        Ok(())
+    }
+    async fn send_to_devices(&self, user: &UserId, kind: &str, content: &Value) -> Result<(usize, usize)> {
+        let u = Self::name(user);
+        let b = serde_json::to_vec(content)?;
+        self.with(async |d| {
+            let mut done = BTreeSet::new();
+            let mut failed = 0;
+            for (chat, phones) in d.phones_of(&u) {
+                for p in phones {
+                    if done.contains(&p) {
+                        continue;
+                    }
+                    match d.send_to_device(&chat, &p, kind, &b).await {
+                        Ok(()) => {
+                            done.insert(p);
+                        }
+                        Err(_) => failed += 1,
+                    }
+                }
+            }
+            Ok((done.len(), failed))
+        })
+        .await
+    }
+}

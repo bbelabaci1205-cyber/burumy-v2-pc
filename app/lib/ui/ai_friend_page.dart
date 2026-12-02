@@ -18,6 +18,7 @@ import 'chat_row_actions.dart' show showInfoBanner;
 import 'common.dart';
 import 'glass.dart';
 import 'ios_route.dart';
+import 'keep_keyboard.dart';
 import 'wide.dart';
 
 Future<void> openAiFriend(BuildContext context, {String ask = ''}) => paneNav(context).push(IosPageRoute<void>(builder: (_) => AiFriendPage(ask: ask)));
@@ -420,7 +421,7 @@ class _AiFriendPageState extends State<AiFriendPage> {
                   ),
                 ),
                 SizedBox(width: Tokens.space[1]),
-                TextFieldTapRegion(
+                KeepKeyboard(
                   child: GestureDetector(
                     key: const Key('ai-friend-send'),
                     onTap: input.text.trim().isEmpty || thinking ? null : send,

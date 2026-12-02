@@ -1,0 +1,19 @@
+# Empty stand-in for openmls_sqlite_storage (an OPTIONAL dependency of openmls
+# we never turn on). Why: Cargo puts optional dependencies in the lock file
+# anyway, and the real crate pins rusqlite 0.37 (libsqlite3-sys 0.35), which
+# can't sit next to matrix-sdk's rusqlite 0.40 in one build (only one copy of
+# SQLite may be linked). We keep our own encrypted store (core/src/store).
+[package]
+name = "openmls_sqlite_storage"
+version = "0.3.0"
+edition = "2021"
+license = "LicenseRef-Burumy-Proprietary"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+draft-ietf-mls-pq-ciphersuites = []
+extensions-draft = []
+virtual-clients-draft = []

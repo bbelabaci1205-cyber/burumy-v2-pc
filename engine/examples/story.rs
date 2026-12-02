@@ -3,8 +3,9 @@
 //! a long video in parts from one upload, changing a posted story, keeping
 //! it on the profile, narrowing who sees it, and a group's admin story.
 //! Usage: story <homeserver> <token>
+#![recursion_limit = "512"]
 use anyhow::{Result, bail, ensure};
-use burumy_engine::{Engine, matrix_sdk::ruma::RoomId};
+use burumy_engine::{Engine, RoomId};
 
 async fn friend_of(a: &Engine, b: &Engine) -> Result<String> {
     let room = a.create_dm(&b.user_id().unwrap()).await?;

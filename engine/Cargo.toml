@@ -8,6 +8,7 @@ publish = false
 [dependencies]
 anyhow = "1.0.105"
 argon2 = "0.5"
+unicode-normalization = "0.1.26"
 mime = "0.3.18"
 rand = "0.8"
 sha2 = "0.10"
@@ -15,6 +16,46 @@ base64 = "0.22"
 chacha20poly1305 = "0.11"
 # Same crate matrix-sdk is built on; only for the CollectStrategy type.
 matrix-sdk-base = { version = "0.19.1", default-features = false, features = ["e2e-encryption"] }
+# Message data format only (the JSON inside each message: text, photo,
+# reply, edit …), see src/format.rs. Not the network: that is
+# src/transport/. Same version and switches matrix-sdk uses, so the JSON
+# stays byte-for-byte the same with any transport.
+ruma = { version = "0.17.2", default-features = false, features = [
+    "events",
+    "compat-arbitrary-length-ids",
+    "compat-encrypted-stickers",
+    "compat-lax-room-create-deser",
+    "compat-lax-room-topic-deser",
+    "compat-tag-info",
+    "compat-unset-avatar",
+    "compat-upload-signatures",
+    "unstable-msc1763",
+    "unstable-msc2448",
+    "unstable-msc2867",
+    "unstable-msc3230",
+    "unstable-msc3245-v1-compat",
+    "unstable-msc3381",
+    "unstable-msc3401",
+    "unstable-msc3417",
+    "unstable-msc3488",
+    "unstable-msc3489",
+    "unstable-msc3814",
+    "unstable-msc3930",
+    "unstable-msc4075",
+    "unstable-msc4108",
+    "unstable-msc4140",
+    "unstable-msc4143",
+    "unstable-msc4171",
+    "unstable-msc4186",
+    "unstable-msc4195",
+    "unstable-msc4262",
+    "unstable-msc4278",
+    "unstable-msc4286",
+    "unstable-msc4306",
+    "unstable-msc4308",
+    "unstable-msc4310",
+    "unstable-msc4388",
+] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 zeroize = "1.9.2"
@@ -23,17 +64,47 @@ futures-util = "0.3.34"
 # 대화 가져오기: gzip parts (already pulled in by matrix-sdk; MIT/Apache).
 flate2 = "1.1"
 
+# Our own server + MLS (mls/core), only with the `mls` feature (phones,
+# computers and the web preview). Matrix stays the active transport until the
+# switch (`mls-active`).
+burumy_mls = { path = "../mls/core", optional = true }
+burumy_mls_proto = { path = "../mls/proto", optional = true }
+# Test only (`mls-local`): our delivery server code inside the page.
+burumy_ds = { path = "../mls/ds", default-features = false, optional = true }
+tokio = { version = "1.54.1", features = ["sync"], optional = true }
+# MLS public address listing: a small photo for strangers' search results
+# (decode the admin's own room photo, shrink, JPEG). MIT/Apache.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"], optional = true }
+
 # Phones and computers: encrypted SQLite store.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 matrix-sdk = { version = "0.19.1", default-features = false, features = ["e2e-encryption", "sqlite", "bundled-sqlite", "automatic-room-key-forwarding", "rustls-aws-lc-rs", "experimental-send-custom-to-device"] }
 # Link previews: same HTTP client matrix-sdk already uses (no new code pulled in).
 reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
+tokio = { version = "1.54.1", features = ["sync", "time"], optional = true }
 
 # Web: encrypted IndexedDB store in the browser.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+# MLS switch in the browser: keep the (sealed) phone database in IndexedDB.
+wasm-bindgen = { version = "=0.2.130", optional = true }
+wasm-bindgen-futures = { version = "0.4.80", optional = true }
+js-sys = { version = "0.3.107", optional = true }
+web-sys = { version = "0.3.107", optional = true, features = ["Window", "Event", "EventTarget", "IdbFactory", "IdbDatabase", "IdbOpenDbRequest", "IdbRequest", "IdbTransaction", "IdbTransactionMode", "IdbObjectStore", "DomStringList"] }
 matrix-sdk = { version = "0.19.1", default-features = false, features = ["e2e-encryption", "indexeddb", "js", "automatic-room-key-forwarding", "experimental-send-custom-to-device"] }
+
+[features]
+mls = ["dep:burumy_mls", "dep:burumy_mls_proto", "dep:tokio", "dep:image", "dep:wasm-bindgen", "dep:wasm-bindgen-futures", "dep:js-sys", "dep:web-sys"]
+# Try the whole engine on the MLS transport (not for release yet).
+mls-active = ["mls"]
+# Test only: server address "local" = the delivery server inside the page,
+# with friends who answer (web preview of the new engine). Never in release.
+mls-local = ["mls", "dep:burumy_ds", "burumy_mls/test-clock"]
 
 [dev-dependencies]
 futures-util = "0.3.34"
 hmac = "0.12"
 tokio = { version = "1.54.1", features = ["full"] }
+
+# MLS transport tests run against our delivery server on a local port.
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+burumy_ds = { path = "../mls/ds" }

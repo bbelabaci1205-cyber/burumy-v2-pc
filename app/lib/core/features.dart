@@ -143,6 +143,12 @@ class Features {
   /// 채널 글 in one place). Built, off in real builds until its release
   /// drop; the web demo shows it. --dart-define=BURUMY_OWN_WAY=true.
   static bool ownWay = const bool.fromEnvironment('BURUMY_OWN_WAY');
+
+  /// 대화 테이블 (Eric 2026-11-28, stage 1): long-press a chat → "대화
+  /// 테이블에 올리기"; up to two chats sit over the list with their own
+  /// writing bar. Built, off in real builds until its release drop; the web
+  /// demo shows it. --dart-define=BURUMY_CHAT_TABLES=true.
+  static bool chatTables = const bool.fromEnvironment('BURUMY_CHAT_TABLES');
 }
 
 /// Where an AI job may run. Everything is [onDevice] while

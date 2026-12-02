@@ -32,7 +32,21 @@ import FoundationModels
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    keepOutOfPhoneBackup()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  // 검수 L1: chats, keys and settings never go into the phone's own
+  // iCloud / computer backup (부루미's own backup is separate and opt-in).
+  private func keepOutOfPhoneBackup() {
+    let fm = FileManager.default
+    for dir in [FileManager.SearchPathDirectory.applicationSupportDirectory, .documentDirectory, .libraryDirectory] {
+      guard var url = fm.urls(for: dir, in: .userDomainMask).first else { continue }
+      try? fm.createDirectory(at: url, withIntermediateDirectories: true)
+      var v = URLResourceValues()
+      v.isExcludedFromBackup = true
+      try? url.setResourceValues(v)
+    }
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {

@@ -105,7 +105,7 @@ void addStorageSample(FakeBackend b, bool ko, {required List<int> tone, required
     'include': hobby,
     'exclude': <String>[],
     'skip': <String>[],
-    'emoji': '🏡',
+    'emoji': '', // no icon (Eric 2026-11-28)
     'color': -1,
   });
   b.prefs['folders'] = jsonEncode(folders);

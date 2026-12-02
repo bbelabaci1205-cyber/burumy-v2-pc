@@ -670,7 +670,8 @@ class FakeBackend implements Backend {
   @override
   Future<List<bool>> extrasSet(String normal) async {
     if (normal != normalPw) throw StateError('wrong');
-    return [hidePw != null, deletePw != null, accountPw != null];
+    // Like the real lock: the normal password never tells about the hide one.
+    return [false, deletePw != null, accountPw != null];
   }
 
   @override
@@ -2406,6 +2407,8 @@ class FakeBackend implements Backend {
   bool pcReady = true;
   @override
   bool get pcLinkReady => pcReady;
+  @override
+  Future<String?> pcLinkQr() async => null;
   @override
   Future<void> approvePcLogin(String rid) async {
     if (!loggedIn) throw StateError('not logged in');

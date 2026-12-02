@@ -5,6 +5,7 @@
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/scheduler.dart';
 
 import '../core/app_state.dart';
@@ -16,6 +17,7 @@ import 'call_page.dart';
 import 'calls_page.dart';
 import 'chat_list_page.dart';
 import 'chat_page.dart';
+import 'chat_tables.dart';
 import 'contacts_page.dart';
 import 'glass.dart';
 import 'in_app_notice.dart';
@@ -56,6 +58,10 @@ class _HomeTabsState extends State<HomeTabs> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState st) {
     if (st == AppLifecycleState.resumed && Features.shareLinks) unawaited(ShareInbox.check());
+    // iPhone web (Eric 2026-11-28, 대화 테이블): leaving the app with the
+    // keyboard up made the page come back the wrong size (Flutter web keeps
+    // the old size while typing). Put the keyboard away when we go.
+    if (kIsWeb && (st == AppLifecycleState.hidden || st == AppLifecycleState.paused)) FocusManager.instance.primaryFocus?.unfocus();
   }
 
   void shared() {
@@ -113,6 +119,8 @@ class _HomeTabsState extends State<HomeTabs> with WidgetsBindingObserver {
       GlassTab(CupertinoIcons.gear, CupertinoIcons.gear_solid, l.tabSettings, key: const Key('tab-settings')),
     ];
     const pages = [ContactsPage(), CallsPage(), ChatListPage(), SettingsPage()];
+    // Writing on a 대화 테이블: the tab bar steps aside for the keyboard.
+    final typingOnTable = index == 2 && MediaQuery.viewInsetsOf(context).bottom > 0 && ChatTables.shown(AppScope.of(context)).isNotEmpty;
     return CallWatcher(
       child: InAppNotices(
         onOpen: (id, name) {
@@ -134,6 +142,25 @@ class _HomeTabsState extends State<HomeTabs> with WidgetsBindingObserver {
                       : CupertinoTabView(navigatorKey: keys[i], navigatorObservers: [observers[i]], builder: (_) => pages[i]),
               ],
             ),
+            // 대화 테이블: over the chat list only, while no page is open
+            // on top of it (phones; the two-pane window has room already).
+            if (!widget.wide && index == 2 && ChatTables.any(AppScope.of(context)))
+              Positioned.fill(
+                child: ListenableBuilder(
+                  listenable: Listenable.merge([depth[2], HomeTabs.hideBar]),
+                  builder: (_, child) => Offstage(offstage: depth[2].value > 1 || HomeTabs.hideBar.value, child: child),
+                  child: ChatTablesLayer(
+                    onOpen: (id, name) {
+                      final c = keys[2].currentContext;
+                      if (c != null) unawaited(openChat(c, id, name));
+                    },
+                    onInfo: (chat) {
+                      final c = keys[2].currentContext;
+                      if (c != null) unawaited(openChatInfo(c, chat));
+                    },
+                  ),
+                ),
+              ),
             Positioned(
               left: 0,
               right: 0,
@@ -141,9 +168,9 @@ class _HomeTabsState extends State<HomeTabs> with WidgetsBindingObserver {
               child: ListenableBuilder(
                 listenable: Listenable.merge([depth[index], HomeTabs.hideBar]),
                 builder: (_, _) => IgnorePointer(
-                  ignoring: depth[index].value > 1 || HomeTabs.hideBar.value,
+                  ignoring: depth[index].value > 1 || HomeTabs.hideBar.value || typingOnTable,
                   child: AnimatedOpacity(
-                    opacity: depth[index].value > 1 || HomeTabs.hideBar.value ? 0 : 1,
+                    opacity: depth[index].value > 1 || HomeTabs.hideBar.value || typingOnTable ? 0 : 1,
                     duration: const Duration(milliseconds: 180),
                     child: FloatingTabBar(tabs: tabs, index: index, onTap: tap, onHold: (i) => i == 3 ? showAccountsMenu(context) : null),
                   ),

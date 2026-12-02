@@ -15,6 +15,10 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'backend.dart';
 
+/// iPhone keychain: this phone only, never copied into an iCloud or
+/// computer backup or to a new phone (검수 L1).
+const burumyKeychain = IOSOptions(accessibility: KeychainAccessibility.first_unlock_this_device);
+
 /// Small values that must be readable before the app is unlocked (the
 /// lock screen never loads an account). Phones: the system keychain.
 abstract class VaultStore {
@@ -23,7 +27,7 @@ abstract class VaultStore {
 }
 
 class KeychainVault implements VaultStore {
-  static const _s = FlutterSecureStorage();
+  static const _s = FlutterSecureStorage(iOptions: burumyKeychain);
   @override
   Future<String?> read(String key) => _s.read(key: 'burumy.$key');
   @override

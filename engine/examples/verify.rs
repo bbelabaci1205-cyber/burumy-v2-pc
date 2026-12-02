@@ -8,7 +8,7 @@ use std::{future::Future, time::Duration};
 
 use anyhow::{Result, bail};
 use burumy_engine::Engine;
-use matrix_sdk::ruma::OwnedRoomId;
+use burumy_engine::OwnedRoomId;
 
 async fn wait_for<F, Fut>(what: &str, engines: &[&Engine], mut check: F) -> Result<()>
 where
@@ -60,7 +60,7 @@ async fn main() -> Result<()> {
     println!("1) alice asks (the 암호화 page's 확인 시작)");
     let flow = alice.request_user_verification(&b_id).await?;
     println!("  flow {flow}");
-    let st = |e: Engine, u: matrix_sdk::ruma::OwnedUserId, f: String, want: &'static str| async move {
+    let st = |e: Engine, u: burumy_engine::OwnedUserId, f: String, want: &'static str| async move {
         let s = e.verify_state(&u, &f).await?;
         if s != want && std::env::var("VDEBUG").is_ok() {
             println!("    ({want}? now {s})");
@@ -390,7 +390,7 @@ trait WaitBackup {
 }
 impl WaitBackup for Engine {
     async fn enable_recovery_wait(&self) -> Result<()> {
-        self.client()
+        self.matrix_client()
             .encryption()
             .backups()
             .wait_for_steady_state()

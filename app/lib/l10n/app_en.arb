@@ -25,6 +25,9 @@
   "fieldRequired": "Enter your ID and password",
   "passwordRule": "Use 8 or more characters with letters and numbers",
   "somethingWrong": "Something went wrong. Try again in a moment.",
+  "idRule": "IDs use lowercase letters, digits, dot, underscore and dash, 2 to 32 long.",
+  "signupTooMany": "Too many sign-ups right now. Try again in about an hour.",
+  "loginUseQr": "On the new engine you sign in with a QR code, not a password: tap \"QR log-in\" below and scan it from Settings > Devices > Link a computer on your phone.",
   "newChat": "New Chat",
   "newChatHint": "Their ID",
   "start": "Start",
@@ -4711,5 +4714,11 @@
   "suspendUntilLifted": "Paused until the team lifts it",
   "suspendReasonEdit": "A try to edit someone else's message",
   "suspendReasonApp": "Several tries to break the rules with a changed app or a script",
-  "notSuspended": "Your account isn't paused."
+  "notSuspended": "Your account isn't paused.",
+  "chatTableAdd": "Put on chat table",
+  "chatTableRemove": "Take off chat table",
+  "chatTableNew": "NEW",
+  "chatTableReplaced": "Took {name} off the table",
+  "chatTableClosed": "Closed the {name} table",
+  "hideResetNote": "A forgotten hide password cannot be recovered. If you set the hide password here, any chats hidden now are erased from this phone. Change it after opening with the hide password to keep them."
 }

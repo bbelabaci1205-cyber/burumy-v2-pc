@@ -1,0 +1,12 @@
+[package]
+name = "burumy_mls_proto"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Wire types shared by the app engine (core) and the delivery server (ds).
+# No crypto here: the server only stores and forwards opaque bytes.
+[dependencies]
+serde.workspace = true
+base64.workspace = true

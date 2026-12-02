@@ -1,0 +1,193 @@
+// SPDX-License-Identifier: LicenseRef-Burumy-Proprietary
+//! How the engine talks to the delivery server. `HttpDs` is the real one;
+//! tests plug the server code in directly.
+use burumy_mls_proto::*;
+
+/// A refused request: HTTP-like code (409 = someone else's change won).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("delivery server said {code}")]
+pub struct DsErr {
+    pub code: u16,
+    pub epoch: Option<u64>,
+}
+
+#[allow(async_fn_in_trait)]
+pub trait DsApi {
+    async fn create_queue(&self, r: CreateQueue) -> Result<CreateQueueOk, DsErr>;
+    async fn send(&self, r: Send) -> Result<(), DsErr>;
+    async fn fetch(&self, r: Fetch) -> Result<FetchOk, DsErr>;
+    async fn ack(&self, r: Ack) -> Result<(), DsErr>;
+    async fn publish(&self, r: Publish) -> Result<(), DsErr>;
+    async fn claim(&self, r: Claim) -> Result<ClaimOk, DsErr>;
+    async fn unpublish(&self, r: Unpublish) -> Result<(), DsErr>;
+    async fn backup_put(&self, r: BackupPut) -> Result<(), DsErr>;
+    async fn backup_get(&self, r: BackupGet) -> Result<BackupGetOk, DsErr>;
+    async fn backup_delete(&self, r: BackupDelete) -> Result<(), DsErr>;
+    async fn seq_init(&self, r: SeqInit) -> Result<SeqOk, DsErr>;
+    async fn seq_commit(&self, r: SeqCommit) -> Result<SeqOk, DsErr>;
+    async fn blob_create(&self, r: BlobCreate) -> Result<(), DsErr>;
+    async fn blob_put(&self, r: BlobPut) -> Result<(), DsErr>;
+    async fn blob_get(&self, r: BlobGet) -> Result<BlobGetOk, DsErr>;
+    async fn blob_have(&self, r: BlobHave) -> Result<BlobHaveOk, DsErr>;
+    async fn set_wake(&self, r: QueueWake) -> Result<(), DsErr>;
+    async fn profile_put(&self, r: ProfilePut) -> Result<(), DsErr>;
+    async fn profile_get(&self, r: ProfileGet) -> Result<ProfileGetOk, DsErr>;
+    async fn feed_create(&self, r: FeedCreate) -> Result<(), DsErr>;
+    async fn feed_post(&self, r: FeedPost) -> Result<(), DsErr>;
+    async fn feed_read(&self, r: FeedRead) -> Result<FetchOk, DsErr>;
+    async fn feed_view(&self, r: FeedView) -> Result<(), DsErr>;
+    async fn feed_react(&self, r: FeedReact) -> Result<(), DsErr>;
+    async fn feed_stats(&self, r: FeedStats) -> Result<FeedStatsOk, DsErr>;
+    async fn uik_get(&self, r: UikGet) -> Result<UikGetOk, DsErr>;
+    async fn report_put(&self, r: ReportPut) -> Result<(), DsErr>;
+    async fn id_token(&self, r: IdToken) -> Result<IdTokenOk, DsErr>;
+    async fn addr_put(&self, r: AddrPut) -> Result<(), DsErr>;
+    async fn addr_get(&self, r: AddrGet) -> Result<AddrGetOk, DsErr>;
+    async fn addr_del(&self, r: AddrDel) -> Result<(), DsErr>;
+    async fn addr_search(&self, r: AddrSearch) -> Result<AddrSearchOk, DsErr>;
+    async fn feed_comment(&self, r: FeedComment) -> Result<FeedCommentOk, DsErr>;
+    async fn feed_uncomment(&self, r: FeedUncomment) -> Result<(), DsErr>;
+    async fn feed_comments(&self, r: FeedComments) -> Result<FetchOk, DsErr>;
+}
+
+#[cfg(feature = "http")]
+pub struct HttpDs {
+    base: String,
+    http: reqwest::Client,
+}
+
+#[cfg(feature = "http")]
+impl HttpDs {
+    /// `base` like "https://ds.example" (no trailing slash).
+    pub fn new(base: &str) -> Self {
+        Self { base: base.trim_end_matches('/').into(), http: reqwest::Client::new() }
+    }
+    async fn call<Q: serde::Serialize, A: serde::de::DeserializeOwned>(&self, path: &str, q: &Q) -> Result<A, DsErr> {
+        let r = self
+            .http
+            .post(format!("{}{path}", self.base))
+            .json(q)
+            .send()
+            .await
+            .map_err(|_| DsErr { code: 0, epoch: None })?;
+        let code = r.status().as_u16();
+        if !(200..300).contains(&code) {
+            let v: serde_json::Value = r.json().await.unwrap_or_default();
+            return Err(DsErr { code, epoch: v.get("epoch").and_then(|e| e.as_u64()) });
+        }
+        r.json().await.map_err(|_| DsErr { code: 0, epoch: None })
+    }
+}
+
+#[cfg(feature = "http")]
+#[derive(serde::Deserialize)]
+struct Empty {}
+
+#[cfg(feature = "http")]
+impl DsApi for HttpDs {
+    async fn create_queue(&self, r: CreateQueue) -> Result<CreateQueueOk, DsErr> {
+        self.call("/v0/queue/create", &r).await
+    }
+    async fn send(&self, r: Send) -> Result<(), DsErr> {
+        self.call::<_, Empty>("/v0/send", &r).await.map(|_| ())
+    }
+    async fn fetch(&self, r: Fetch) -> Result<FetchOk, DsErr> {
+        self.call("/v0/queue/fetch", &r).await
+    }
+    async fn ack(&self, r: Ack) -> Result<(), DsErr> {
+        self.call::<_, Empty>("/v0/queue/ack", &r).await.map(|_| ())
+    }
+    async fn publish(&self, r: Publish) -> Result<(), DsErr> {
+        self.call::<_, Empty>("/v0/dir/publish", &r).await.map(|_| ())
+    }
+    async fn claim(&self, r: Claim) -> Result<ClaimOk, DsErr> {
+        self.call("/v0/dir/claim", &r).await
+    }
+    async fn unpublish(&self, r: Unpublish) -> Result<(), DsErr> {
+        self.call::<_, Empty>("/v0/dir/unpublish", &r).await.map(|_| ())
+    }
+    async fn backup_put(&self, r: BackupPut) -> Result<(), DsErr> {
+        self.call::<_, Empty>("/v0/backup/put", &r).await.map(|_| ())
+    }
+    async fn backup_get(&self, r: BackupGet) -> Result<BackupGetOk, DsErr> {
+        self.call("/v0/backup/get", &r).await
+    }
+    async fn backup_delete(&self, r: BackupDelete) -> Result<(), DsErr> {
+        self.call::<_, Empty>("/v0/backup/delete", &r).await.map(|_| ())
+    }
+    async fn seq_init(&self, r: SeqInit) -> Result<SeqOk, DsErr> {
+        self.call("/v0/seq/init", &r).await
+    }
+    async fn seq_commit(&self, r: SeqCommit) -> Result<SeqOk, DsErr> {
+        self.call("/v0/seq/commit", &r).await
+    }
+    async fn blob_create(&self, r: BlobCreate) -> Result<(), DsErr> {
+        self.call::<_, Empty>("/v0/blob/create", &r).await.map(|_| ())
+    }
+    async fn blob_put(&self, r: BlobPut) -> Result<(), DsErr> {
+        self.call::<_, Empty>("/v0/blob/put", &r).await.map(|_| ())
+    }
+    async fn blob_get(&self, r: BlobGet) -> Result<BlobGetOk, DsErr> {
+        self.call("/v0/blob/get", &r).await
+    }
+    async fn blob_have(&self, r: BlobHave) -> Result<BlobHaveOk, DsErr> {
+        self.call("/v0/blob/have", &r).await
+    }
+    async fn set_wake(&self, r: QueueWake) -> Result<(), DsErr> {
+        self.call::<_, Empty>("/v0/queue/wake", &r).await.map(|_| ())
+    }
+    async fn profile_put(&self, r: ProfilePut) -> Result<(), DsErr> {
+        self.call::<_, Empty>("/v0/profile/put", &r).await.map(|_| ())
+    }
+    async fn profile_get(&self, r: ProfileGet) -> Result<ProfileGetOk, DsErr> {
+        self.call("/v0/profile/get", &r).await
+    }
+    async fn feed_create(&self, r: FeedCreate) -> Result<(), DsErr> {
+        self.call::<_, Empty>("/v0/feed/create", &r).await.map(|_| ())
+    }
+    async fn feed_post(&self, r: FeedPost) -> Result<(), DsErr> {
+        self.call::<_, serde_json::Value>("/v0/feed/post", &r).await.map(|_| ())
+    }
+    async fn feed_read(&self, r: FeedRead) -> Result<FetchOk, DsErr> {
+        self.call("/v0/feed/read", &r).await
+    }
+    async fn feed_view(&self, r: FeedView) -> Result<(), DsErr> {
+        self.call::<_, Empty>("/v0/feed/view", &r).await.map(|_| ())
+    }
+    async fn feed_react(&self, r: FeedReact) -> Result<(), DsErr> {
+        self.call::<_, Empty>("/v0/feed/react", &r).await.map(|_| ())
+    }
+    async fn feed_stats(&self, r: FeedStats) -> Result<FeedStatsOk, DsErr> {
+        self.call("/v0/feed/stats", &r).await
+    }
+    async fn uik_get(&self, r: UikGet) -> Result<UikGetOk, DsErr> {
+        self.call("/v0/dir/uik", &r).await
+    }
+    async fn report_put(&self, r: ReportPut) -> Result<(), DsErr> {
+        self.call::<_, Empty>("/v0/report", &r).await.map(|_| ())
+    }
+    async fn id_token(&self, r: IdToken) -> Result<IdTokenOk, DsErr> {
+        self.call("/v0/id/token", &r).await
+    }
+    async fn addr_put(&self, r: AddrPut) -> Result<(), DsErr> {
+        self.call::<_, Empty>("/v0/addr/put", &r).await.map(|_| ())
+    }
+    async fn addr_get(&self, r: AddrGet) -> Result<AddrGetOk, DsErr> {
+        self.call("/v0/addr/get", &r).await
+    }
+    async fn addr_del(&self, r: AddrDel) -> Result<(), DsErr> {
+        self.call::<_, Empty>("/v0/addr/del", &r).await.map(|_| ())
+    }
+    async fn addr_search(&self, r: AddrSearch) -> Result<AddrSearchOk, DsErr> {
+        self.call("/v0/addr/search", &r).await
+    }
+    async fn feed_comment(&self, r: FeedComment) -> Result<FeedCommentOk, DsErr> {
+        self.call("/v0/feed/comment", &r).await
+    }
+    async fn feed_uncomment(&self, r: FeedUncomment) -> Result<(), DsErr> {
+        self.call::<_, Empty>("/v0/feed/uncomment", &r).await.map(|_| ())
+    }
+    async fn feed_comments(&self, r: FeedComments) -> Result<FetchOk, DsErr> {
+        self.call("/v0/feed/comments", &r).await
+    }
+}

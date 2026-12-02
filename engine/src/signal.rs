@@ -5,7 +5,8 @@
 //! engine only carries them and keeps the ones that arrived since the last
 //! look. Plain-text (unencrypted) copies are ignored.
 use anyhow::{Context, Result};
-use matrix_sdk::ruma::RoomId;
+use crate::transport::Transport as _;
+use crate::RoomId;
 
 use crate::{to_err, Engine};
 
@@ -74,8 +75,8 @@ impl Engine {
         anyhow::ensure!(kind_ok(kind), "bad kind");
         let data: serde_json::Value = serde_json::from_str(data).context("bad data")?;
         anyhow::ensure!(data.to_string().len() <= MAX_DATA, "too big");
-        let room = self.client.get_room(room_id).context("unknown room")?;
-        anyhow::ensure!(room.encryption_state().is_encrypted(), "not encrypted");
+        let room = self.room_or_err(room_id)?;
+        anyhow::ensure!(room.is_encrypted().await.unwrap_or(false), "not encrypted");
         room.send_raw(SIGNAL_TYPE, serde_json::json!({ "kind": kind, "data": data }))
             .await
             .map_err(to_err)?;
@@ -87,33 +88,17 @@ impl Engine {
     /// keeps only ciphertext and never sees the key.
     pub async fn upload_secret(&self, bytes: Vec<u8>) -> Result<String> {
         anyhow::ensure!(!bytes.is_empty() && bytes.len() <= MAX_SECRET_FILE, "bad size");
-        let mut cursor = std::io::Cursor::new(bytes);
-        let file = self
-            .client
-            .upload_encrypted_file(&mut cursor)
-            .await
-            .map_err(to_err)?;
+        let file = self.t.upload_encrypted(bytes).await?;
         Ok(serde_json::to_string(&file)?)
     }
 
     /// Downloads and decrypts a file from [Engine::upload_secret].
     pub async fn download_secret(&self, file: &str) -> Result<Vec<u8>> {
-        use matrix_sdk::{
-            media::{MediaFormat, MediaRequestParameters},
-            ruma::events::room::{EncryptedFile, MediaSource},
-        };
+        use crate::format::events::room::EncryptedFile;
         let file: EncryptedFile = serde_json::from_str(file).context("bad file")?;
-        self.client
-            .media()
-            .get_media_content(
-                &MediaRequestParameters {
-                    source: MediaSource::Encrypted(Box::new(file)),
-                    format: MediaFormat::File,
-                },
-                true,
-            )
+        self.t
+            .download(&crate::transport::MediaRef::Encrypted(serde_json::to_value(&file)?), true)
             .await
-            .map_err(to_err)
     }
 
     /// Signals that arrived since the last call (oldest first).
@@ -121,17 +106,20 @@ impl Engine {
         std::mem::take(&mut *self.signals.lock().unwrap())
     }
 
-    pub(crate) fn on_signals(&self, rooms: &matrix_sdk::sync::RoomUpdates) {
-        let Some(me) = self.client.user_id().map(|u| u.to_string()) else {
+    pub(crate) fn on_signals(
+        &self,
+        rooms: &std::collections::BTreeMap<RoomId, Vec<crate::transport::Event>>,
+    ) {
+        let Some(me) = self.t.user_id().map(|u| u.to_string()) else {
             return;
         };
         let mut got = vec![];
-        for (room_id, upd) in &rooms.joined {
-            for ev in &upd.timeline.events {
-                if matches!(ev.kind, crate::TimelineEventKind::PlainText { .. }) {
+        for (room_id, evs) in rooms {
+            for ev in evs {
+                if !ev.encrypted {
                     continue;
                 }
-                if let Some(s) = parse(room_id.as_str(), ev.raw().json().get(), &me) {
+                if let Some(s) = parse(room_id.as_str(), &ev.json.to_string(), &me) {
                     got.push(s);
                 }
             }

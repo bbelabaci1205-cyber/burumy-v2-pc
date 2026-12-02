@@ -14,7 +14,7 @@ import 'glass.dart';
 import 'ios_route.dart';
 
 /// Shared look for one or two password fields.
-Widget passwordField(BuildContext context, TextEditingController c, String hint, {Key? key, bool autofocus = false}) {
+Widget passwordField(BuildContext context, TextEditingController c, String hint, {Key? key, bool autofocus = false, ValueChanged<String>? onSubmitted}) {
   final p = paletteOf(context);
   return Padding(
     padding: EdgeInsets.symmetric(horizontal: Tokens.space[1]),
@@ -22,7 +22,13 @@ Widget passwordField(BuildContext context, TextEditingController c, String hint,
       key: key,
       controller: c,
       obscureText: true,
+      // The keyboard never learns or suggests it (검수 D4).
+      autocorrect: false,
+      enableSuggestions: false,
+      enableIMEPersonalizedLearning: false,
+      keyboardType: TextInputType.visiblePassword,
       autofocus: autofocus,
+      onSubmitted: onSubmitted,
       placeholder: hint,
       decoration: null,
       style: Tokens.body.style.copyWith(color: p.label),
@@ -67,7 +73,9 @@ class _AppLockPageState extends State<AppLockPage> {
       setState(() {
         isSet = s;
         lists = l;
-        extras = e;
+        // The normal password is never told whether a hide password is
+        // set (검수 A5); inside a hide session it plainly is.
+        extras = [b.sessionRole == 'hide', ...e.skip(1)];
         hideSession = b.sessionRole == 'hide';
         hideOn = on;
         wipeN = w;
@@ -79,9 +87,12 @@ class _AppLockPageState extends State<AppLockPage> {
     final b = AppScope.of(context).backend;
     try {
       final e = await b.extrasSet(gate.text);
+      // The keyboard goes away: on phones a focused field left behind ate the
+      // next tap (검수: 숨김 비밀번호 row did nothing on the first touch).
+      FocusManager.instance.primaryFocus?.unfocus();
       setState(() {
         normal = gate.text;
-        extras = e;
+        extras = [b.sessionRole == 'hide', ...e.skip(1)];
         error = null;
       });
       gate.clear();
@@ -130,7 +141,7 @@ class _AppLockPageState extends State<AppLockPage> {
       body = [
         IosSection(
           footer: sectionFooter(context, error ?? l.enterToManage, error: error != null),
-          children: [passwordField(context, gate, l.currentPassword, key: const Key('lock-gate'), autofocus: true)],
+          children: [passwordField(context, gate, l.currentPassword, key: const Key('lock-gate'), autofocus: true, onSubmitted: (_) => enter())],
         ),
         Padding(
           padding: EdgeInsets.symmetric(horizontal: Tokens.space[3]),
@@ -148,7 +159,7 @@ class _AppLockPageState extends State<AppLockPage> {
         onTap: () => push(
           PasswordPage(
             title: title,
-            info: info,
+            info: role == 'hide' && !hideSession ? '$info\n\n${l.hideResetNote}' : info,
             onSave: (pw) => b.setExtraPassword(n, role, pw),
             onRemove: extras.length > i && extras[i] ? () => b.setExtraPassword(n, role, null) : null,
           ),

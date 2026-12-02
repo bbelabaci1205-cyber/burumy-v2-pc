@@ -1723,7 +1723,13 @@ abstract class Backend {
   /// The QR sign-in service is set up in this build.
   bool get pcLinkReady;
 
+  /// New engine (MLS): the PC's own link QR (my phone sends my keys to it
+  /// sealed; no QR service in between). A new one each call. Null = this
+  /// build makes the QR here from a secret (the QR service way).
+  Future<String?> pcLinkQr();
+
   /// Phone: vouch for the PC whose QR holds [rid] (sha256 of its secret).
+  /// New engine: [rid] is the whole scanned link QR.
   Future<void> approvePcLogin(String rid);
 
   /// PC (signed out): signs in when my phone vouched for [secret]'s QR.

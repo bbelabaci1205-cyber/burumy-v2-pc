@@ -18,7 +18,8 @@
 //! newcomer can't keep what the others only saw once or for a while.
 
 use anyhow::{Context, Result, ensure};
-use matrix_sdk::ruma::{RoomId, UserId};
+use crate::transport::Transport as _;
+use crate::{RoomId, UserId};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
@@ -115,7 +116,7 @@ impl Engine {
     /// Sends the last [count] messages of this room to [user]'s phones.
     /// Returns how many went.
     pub async fn send_history(&self, room_id: &RoomId, user: &UserId, count: usize) -> Result<usize> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         let msgs = self.timeline(room_id, 200).await?;
         let mut list: Vec<EarlierMessage> = Vec::new();
         for m in msgs {
@@ -140,9 +141,9 @@ impl Engine {
             }
             // A photo / video / voice / file: its encrypted reference from
             // the event this phone already decrypted.
-            let Ok(eid) = <&matrix_sdk::ruma::EventId>::try_from(m.event_id.as_str()) else { continue };
-            let Ok(ev) = room.event(eid, None).await else { continue };
-            let Ok(v) = ev.raw().deserialize_as::<serde_json::Value>() else { continue };
+            let Ok(eid) = crate::EventId::parse(m.event_id.as_str()) else { continue };
+            let Ok(ev) = room.event(&eid).await else { continue };
+            let Ok(v) = ev.parsed() else { continue };
             let c = &v["content"];
             let item = clean(EarlierMessage {
                 sender: m.sender,
@@ -168,19 +169,14 @@ impl Engine {
     /// and I am invited to it or in it.
     pub(crate) async fn take_history(&self, sender: &str, content: &serde_json::Value) -> Result<()> {
         let room_id = RoomId::parse(content["room"].as_str().context("no room")?).map_err(to_err)?;
-        let room = self.client.get_room(&room_id).context("unknown room")?;
+        let room = self.room_or_err(&room_id)?;
         let uid = UserId::parse(sender).map_err(to_err)?;
-        let member = room.get_member_no_sync(&uid).await.map_err(to_err)?.context("not a member")?;
-        ensure!(
-            *member.membership() == matrix_sdk::ruma::events::room::member::MembershipState::Join,
-            "sender not in the room"
-        );
+        ensure!(room.is_joined(&uid).await?, "sender not in the room");
         let items: Vec<EarlierMessage> = serde_json::from_value(content["items"].clone())?;
         let items: Vec<EarlierMessage> = items.into_iter().filter_map(clean).collect();
         let items = pack(&items, MAX_ITEMS);
-        self.client
-            .state_store()
-            .set_custom_value_no_read(&store_key(room_id.as_str()), serde_json::to_vec(&items)?)
+        self.t
+            .local_set(&store_key(room_id.as_str()), serde_json::to_vec(&items)?)
             .await
             .map_err(to_err)?;
         Ok(())
@@ -198,9 +194,8 @@ impl Engine {
 
     /// Messages from before I came, if someone sent them (oldest first).
     pub async fn earlier_messages(&self, room_id: &RoomId) -> Vec<EarlierMessage> {
-        self.client
-            .state_store()
-            .get_custom_value(&store_key(room_id.as_str()))
+        self.t
+            .local_get(&store_key(room_id.as_str()))
             .await
             .ok()
             .flatten()

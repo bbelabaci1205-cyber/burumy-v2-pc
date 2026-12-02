@@ -23,7 +23,7 @@ async fn main() -> Result<()> {
         people.push(e);
     }
     let (a, b) = (&people[0], &people[1]);
-    let join = |room: matrix_sdk::ruma::OwnedRoomId| async move {
+    let join = |room: burumy_engine::OwnedRoomId| async move {
         for _ in 0..40 {
             b.sync_once().await?;
             if b.invited_rooms().contains(&room) {
@@ -93,7 +93,7 @@ async fn main() -> Result<()> {
         bail!("app swapped a photo in a public group")
     }
     // A modified app sends the swap anyway (any file link): ignored.
-    let room_a = a.client().get_room(&g).unwrap();
+    let room_a = a.matrix_room(&g).unwrap();
     room_a
         .send_raw(
             "m.room.message",

@@ -21,6 +21,7 @@ import 'channel_dm.dart';
 import 'downloads.dart';
 import 'open_docs.dart';
 import 'draft_sync.dart';
+import 'search.dart';
 import 'error_log.dart';
 import 'gifs.dart';
 import 'custom_emoji.dart';
@@ -257,9 +258,25 @@ class AppState extends ChangeNotifier {
     }
     locked = false;
     await afterLogin();
+    if (role == 'delete') await _dropQuietTraces();
     unawaited(backend.runDueLeaves().then((_) {}, onError: (_) {}));
     return true;
   }
+
+  /// Delete password: what this phone kept around the erased chats goes
+  /// too: their drafts and the recent searches (검수 F9, U13).
+  Future<void> _dropQuietTraces() async {
+    final shown = chats.map((c) => c.roomId).toSet();
+    for (final k in settings.keys.toList()) {
+      final m = RegExp(r'^draft(?:_at|_from)?:(.+)$').firstMatch(k);
+      if (m != null && !shown.contains(m.group(1))) await setPref(k, '');
+    }
+    await setPref(recentSearchPref, '');
+  }
+
+  /// In a hide-password session nothing typed is kept for later: no
+  /// drafts, no recent searches (they would show in a normal session).
+  bool get keepsNoTraces => backend.sessionRole == 'hide';
 
   void setFamily(BrandFamily f) {
     family = f;

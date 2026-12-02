@@ -89,6 +89,18 @@ class LEn extends L {
   String get somethingWrong => 'Something went wrong. Try again in a moment.';
 
   @override
+  String get idRule =>
+      'IDs use lowercase letters, digits, dot, underscore and dash, 2 to 32 long.';
+
+  @override
+  String get signupTooMany =>
+      'Too many sign-ups right now. Try again in about an hour.';
+
+  @override
+  String get loginUseQr =>
+      'On the new engine you sign in with a QR code, not a password: tap \"QR log-in\" below and scan it from Settings > Devices > Link a computer on your phone.';
+
+  @override
   String get newChat => 'New Chat';
 
   @override
@@ -12316,4 +12328,27 @@ class LEn extends L {
 
   @override
   String get notSuspended => 'Your account isn\'t paused.';
+
+  @override
+  String get chatTableAdd => 'Put on chat table';
+
+  @override
+  String get chatTableRemove => 'Take off chat table';
+
+  @override
+  String get chatTableNew => 'NEW';
+
+  @override
+  String chatTableReplaced(String name) {
+    return 'Took $name off the table';
+  }
+
+  @override
+  String chatTableClosed(String name) {
+    return 'Closed the $name table';
+  }
+
+  @override
+  String get hideResetNote =>
+      'A forgotten hide password cannot be recovered. If you set the hide password here, any chats hidden now are erased from this phone. Change it after opening with the hide password to keep them.';
 }

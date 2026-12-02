@@ -45,6 +45,7 @@ import 'ui/theme_fade.dart';
 import 'ui/bubbles.dart';
 import 'ui/auth_page.dart';
 import 'ui/home.dart';
+import 'ui/switcher_cover.dart';
 import 'ui/wide.dart';
 import 'ui/lock_page.dart';
 
@@ -53,7 +54,7 @@ const _server = String.fromEnvironment('BURUMY_SERVER', defaultValue: 'http://12
 
 /// Keeps the login in the iPhone Keychain / Android Keystore.
 class KeychainLock implements LockStore {
-  static const _s = FlutterSecureStorage();
+  static const _s = FlutterSecureStorage(iOptions: burumyKeychain);
   static const _k = 'burumy.lock';
   @override
   Future<String?> read() => _s.read(key: _k);
@@ -65,7 +66,7 @@ class KeychainLock implements LockStore {
 class KeychainStore implements SessionStore {
   KeychainStore([this.slot = 0]);
   final int slot;
-  static const _s = FlutterSecureStorage();
+  static const _s = FlutterSecureStorage(iOptions: burumyKeychain);
   String get _k => slot == 0 ? 'burumy.session' : 'burumy.session.$slot';
   @override
   Future<String?> read() => _s.read(key: _k);
@@ -75,7 +76,7 @@ class KeychainStore implements SessionStore {
 
 /// The list of accounts on this phone.
 class KeychainBook implements AccountBookStore {
-  static const _s = FlutterSecureStorage();
+  static const _s = FlutterSecureStorage(iOptions: burumyKeychain);
   static const _k = 'burumy.accounts';
   @override
   Future<String?> read() => _s.read(key: _k);
@@ -91,7 +92,7 @@ Future<String> _dataDir(int slot) async => '${(await getApplicationSupportDirect
 /// error).
 Future<RustBackend> openBackend({bool background = false, int slot = 0}) async {
   // The local store passphrase is made once and kept in the keychain.
-  const keychain = FlutterSecureStorage();
+  const keychain = FlutterSecureStorage(iOptions: burumyKeychain);
   var pass = await keychain.read(key: _storeKey(slot));
   if (pass == null) {
     // 32 random bytes from the phone's secure random source (보안검수
@@ -113,7 +114,7 @@ Future<RustBackend> openBackend({bool background = false, int slot = 0}) async {
 /// Forgets one account on this phone: its login, its store key (so what
 /// is left on disk can't be read) and, where possible, its files.
 Future<void> eraseSlot(int slot) async {
-  const keychain = FlutterSecureStorage();
+  const keychain = FlutterSecureStorage(iOptions: burumyKeychain);
   await keychain.delete(key: slot == 0 ? 'burumy.session' : 'burumy.session.$slot');
   await keychain.delete(key: _storeKey(slot));
   try {
@@ -314,7 +315,7 @@ class BurumyApp extends StatelessWidget {
                 ),
                 child: PanicListener(
                   onPanic: s.panicLock,
-                  child: ThemeFade(child: ScrollEdgeListener(child: child!)),
+                  child: SwitcherCover(child: ThemeFade(child: ScrollEdgeListener(child: child!))),
                 ),
               );
             },

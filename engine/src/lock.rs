@@ -105,8 +105,19 @@ fn unhex(s: &str) -> Vec<u8> {
         .collect()
 }
 
+/// The same letters on screen are the same password: Korean typed as
+/// separate jamo (some keyboards) becomes whole syllables (NFC; 검수 S3).
+fn nfc(pw: &str) -> String {
+    use unicode_normalization::UnicodeNormalization;
+    pw.nfc().collect()
+}
+
 /// 64 bytes: [0..32] = what we compare, [32..64] = mask key.
 fn derive(pw: &str, salt: &[u8]) -> [u8; 64] {
+    derive_as_typed(&nfc(pw), salt)
+}
+
+fn derive_as_typed(pw: &str, salt: &[u8]) -> [u8; 64] {
     let params = Params::new(19 * 1024, 2, 1, Some(64)).expect("argon2 params");
     let mut out = [0u8; 64];
     Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
@@ -155,7 +166,10 @@ impl LockFile {
         let mut slots: Vec<Slot> = (0..SLOTS).map(|_| decoy()).collect();
         let (s, mut k) = make(normal, Role::Normal);
         slots[at] = s;
-        let map = hex(&[UNSET ^ k[33], UNSET ^ k[34], UNSET ^ k[35]]);
+        // The hide slot is chosen now, set or not: the normal password
+        // alone never tells whether a hide password exists (검수 A5).
+        let hide_at = ((at + 1 + random::<1>()[0] as usize % (SLOTS - 1)) % SLOTS) as u8;
+        let map = hex(&[hide_at ^ k[33], UNSET ^ k[34], UNSET ^ k[35]]);
         k.zeroize();
         Ok(LockFile {
             slots,
@@ -195,6 +209,26 @@ impl LockFile {
     /// Tries every slot (always all of them). Returns the role and the
     /// slot's key, or None (and counts a failure).
     fn open(&mut self, pw: &str) -> Option<(Role, usize, [u8; 64])> {
+        // Files made before NFC: a password set as typed (only differs
+        // when it was typed in another form).
+        let hit = self.find_any(pw);
+        match hit {
+            Some(_) => self.fails = 0,
+            None => self.fails += 1,
+        }
+        hit
+    }
+
+    /// Like `open`, but counts nothing.
+    fn find_any(&self, pw: &str) -> Option<(Role, usize, [u8; 64])> {
+        let hit = self.find(pw, derive);
+        if hit.is_none() && nfc(pw) != pw {
+            return self.find(pw, derive_as_typed);
+        }
+        hit
+    }
+
+    fn find(&self, pw: &str, derive: fn(&str, &[u8]) -> [u8; 64]) -> Option<(Role, usize, [u8; 64])> {
         let mut hit = None;
         for (i, s) in self.slots.iter().enumerate() {
             let k = derive(pw, &unhex(&s.salt));
@@ -203,10 +237,6 @@ impl LockFile {
                     hit = Some((r, i, k));
                 }
             }
-        }
-        match hit {
-            Some(_) => self.fails = 0,
-            None => self.fails += 1,
         }
         hit
     }
@@ -242,7 +272,10 @@ impl LockFile {
     }
 
     /// Sets (or replaces) the hide or delete password. Needs the normal one.
-    /// `pw` = None removes that password.
+    /// `pw` = None removes that password. For the hide password the normal
+    /// password cannot tell whether one was set before; the app then
+    /// erases whatever was hidden (Engine::reset_hidden), so the normal
+    /// password alone never opens the hidden chats (검수 A4).
     pub fn set_extra(&mut self, normal: &str, role: Role, pw: Option<&str>) -> Result<()> {
         if role == Role::Normal {
             bail!("use change_normal");
@@ -254,11 +287,24 @@ impl LockFile {
             if !password_ok(p) {
                 bail!("password rule");
             }
-            if self.clone().unlock(p).is_some() {
-                bail!("password already used");
-            }
         }
         let mut map = self.roles(&nk);
+        if let Some(p) = pw {
+            // The same as the normal or delete (or account) password: refused.
+            // The same as the hide password: no error (that would tell the
+            // hide password exists, and give free guesses past the wrong-try
+            // count); that hide password just stops working (검수 A4).
+            if let Some((r, i, mut k)) = self.clone().find_any(p) {
+                k.zeroize();
+                if r != Role::Hide || map[0] as usize != i {
+                    nk.zeroize();
+                    bail!("password already used");
+                }
+                if role != Role::Hide {
+                    self.slots[i] = decoy();
+                }
+            }
+        }
         let idx = role as usize - 1;
         let slot = if map[idx] < UNSET {
             map[idx] as usize
@@ -277,7 +323,11 @@ impl LockFile {
             }
             None => {
                 self.slots[slot] = decoy();
-                map[idx] = UNSET;
+                // The hide slot stays where it is: "never set" and "removed"
+                // look the same (검수 A5).
+                if role != Role::Hide {
+                    map[idx] = UNSET;
+                }
             }
         }
         self.set_roles(map, &nk);
@@ -293,7 +343,27 @@ impl LockFile {
         };
         let m = self.roles(&nk);
         nk.zeroize();
-        Ok([m[0] < UNSET, m[1] < UNSET, m[2] < UNSET])
+        // Hide: never told to the normal password (검수 A5).
+        Ok([false, m[1] < UNSET, m[2] < UNSET])
+    }
+
+    /// Changes the hide password from inside a hide session (needs the
+    /// current hide password; the hidden chats stay).
+    pub fn change_hide(&mut self, old: &str, new: &str) -> Result<()> {
+        if !password_ok(new) {
+            bail!("password rule");
+        }
+        let Some((Role::Hide, hi, mut ok)) = self.open(old) else {
+            bail!("wrong password")
+        };
+        ok.zeroize();
+        if self.clone().unlock(new).is_some_and(|r| r != Role::Hide) {
+            bail!("password already used");
+        }
+        let (s, mut k) = make(new, Role::Hide);
+        k.zeroize();
+        self.slots[hi] = s;
+        Ok(())
     }
 
     pub fn change_normal(&mut self, old: &str, new: &str) -> Result<()> {
@@ -334,7 +404,7 @@ mod tests {
         f.set_extra("normal-pass1", Role::Delete, Some("delete-pass3"))
             .unwrap();
         assert!(
-            f.set_extra("normal-pass1", Role::Delete, Some("hide-pass22"))
+            f.set_extra("normal-pass1", Role::Delete, Some("normal-pass1"))
                 .is_err()
         );
         assert_eq!(f.fails, 0);
@@ -356,7 +426,7 @@ mod tests {
         assert_eq!(g.unlock("hide-pass22"), Some(Role::Hide));
         assert_eq!(g.unlock("delete-pass3"), Some(Role::Delete));
         assert_eq!(g.unlock("normal-pass1"), Some(Role::Normal));
-        assert_eq!(g.extras("normal-pass1").unwrap(), [true, true, false]);
+        assert_eq!(g.extras("normal-pass1").unwrap(), [false, true, false]);
         g.change_normal("normal-pass1", "normal-pass9").unwrap();
         assert_eq!(g.unlock("normal-pass1"), None);
         assert_eq!(g.unlock("normal-pass9"), Some(Role::Normal));
@@ -368,13 +438,33 @@ mod tests {
         // Fourth: the account password, alongside the other three.
         g.set_extra("normal-pass9", Role::Hide, Some("hide-pass22")).unwrap();
         g.set_extra("normal-pass9", Role::Account, Some("account-pass4")).unwrap();
-        assert_eq!(g.extras("normal-pass9").unwrap(), [true, true, true]);
+        assert_eq!(g.extras("normal-pass9").unwrap(), [false, true, true]);
         let mut h = LockFile::from_json(&g.to_json()).unwrap();
         assert_eq!(empty.len(), h.to_json().len());
         assert_eq!(h.unlock("account-pass4"), Some(Role::Account));
         assert_eq!(h.unlock("hide-pass22"), Some(Role::Hide));
         assert_eq!(h.unlock("delete-pass3"), Some(Role::Delete));
         assert_eq!(h.unlock("normal-pass9"), Some(Role::Normal));
+    }
+
+    #[test]
+    fn hide_password_stays_secret_to_the_normal_one() {
+        let mut f = LockFile::new("normal-pass1").unwrap();
+        let none = f.extras("normal-pass1").unwrap();
+        f.set_extra("normal-pass1", Role::Hide, Some("hide-pass22")).unwrap();
+        // The normal password sees no difference.
+        assert_eq!(f.extras("normal-pass1").unwrap(), none);
+        // Inside the hide session: change it, the hidden chats stay.
+        assert!(f.change_hide("normal-pass1", "hide-pass33").is_err());
+        f.change_hide("hide-pass22", "hide-pass33").unwrap();
+        assert_eq!(f.unlock("hide-pass22"), None);
+        assert_eq!(f.unlock("hide-pass33"), Some(Role::Hide));
+        // A delete password equal to the hide one: no "already used" (no
+        // free guesses); the hide password stops working.
+        f.set_extra("normal-pass1", Role::Delete, Some("hide-pass33")).unwrap();
+        assert_eq!(f.unlock("hide-pass33"), Some(Role::Delete));
+        // Still four slots, same shape.
+        assert_eq!(f.slots.len(), SLOTS);
     }
 
     #[test]
@@ -393,7 +483,7 @@ mod tests {
         assert_eq!(f.extras("normal-pass1").unwrap(), [false, false, false]);
         f.set_extra("normal-pass1", Role::Account, Some("account-pass4")).unwrap();
         f.set_extra("normal-pass1", Role::Hide, Some("hide-pass22")).unwrap();
-        assert_eq!(f.extras("normal-pass1").unwrap(), [true, false, true]);
+        assert_eq!(f.extras("normal-pass1").unwrap(), [false, false, true]);
         assert_eq!(f.unlock("account-pass4"), Some(Role::Account));
         assert_eq!(f.unlock("hide-pass22"), Some(Role::Hide));
         assert_eq!(f.unlock("normal-pass1"), Some(Role::Normal));

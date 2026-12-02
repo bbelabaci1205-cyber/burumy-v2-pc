@@ -85,6 +85,16 @@ class LKo extends L {
   String get somethingWrong => '잠시 후 다시 해 볼까요?';
 
   @override
+  String get idRule => '아이디는 영어 소문자, 숫자, 점(.), 밑줄(_), 빼기(-)로 2~32자예요.';
+
+  @override
+  String get signupTooMany => '지금은 가입이 많아요. 1시간쯤 뒤에 다시 해 주세요.';
+
+  @override
+  String get loginUseQr =>
+      '새 엔진에서는 비밀번호 대신 QR로 로그인해요. 아래 \"QR로 로그인\"을 누르고, 쓰던 휴대폰의 설정 > 기기 > QR로 PC 연결로 찍어 주세요.';
+
+  @override
   String get newChat => '새 대화';
 
   @override
@@ -11866,4 +11876,27 @@ class LKo extends L {
 
   @override
   String get notSuspended => '지금은 정지되어 있지 않아요.';
+
+  @override
+  String get chatTableAdd => '대화 테이블에 올리기';
+
+  @override
+  String get chatTableRemove => '대화 테이블에서 내리기';
+
+  @override
+  String get chatTableNew => '새로';
+
+  @override
+  String chatTableReplaced(String name) {
+    return '$name 테이블을 내려놨어요';
+  }
+
+  @override
+  String chatTableClosed(String name) {
+    return '$name 테이블을 닫았어요';
+  }
+
+  @override
+  String get hideResetNote =>
+      '숨김 비밀번호는 잊으면 되찾을 수 없어요. 숨김 비밀번호를 여기서 새로 정하면, 지금 숨겨 둔 대화가 있을 경우 이 휴대폰에서 지워져요. 숨김 비밀번호로 연 상태에서 바꾸면 그대로 남아요.';
 }

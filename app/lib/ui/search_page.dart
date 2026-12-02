@@ -204,7 +204,7 @@ class _SearchPageState extends State<SearchPage> {
       if ((!scoped || inScope(chatOf(f.roomId), scope)) && inDates(f.msg.time)) f,
   ];
 
-  Future<void> remember(String item) => app.setPref(recentSearchPref, addRecentSearch(app.pref(recentSearchPref, ''), item));
+  Future<void> remember(String item) async => app.keepsNoTraces ? null : app.setPref(recentSearchPref, addRecentSearch(app.pref(recentSearchPref, ''), item));
 
   Future<void> openFound(Found f) async {
     final c = chatOf(f.roomId);

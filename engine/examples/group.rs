@@ -2,17 +2,15 @@
 //! Group / channel check: one owner, N members, encrypted room. Measures how
 //! long the first and the next encrypted post take, and whether every
 //! member can open them. Usage: group <homeserver> <token> <members> [channel]
+#![recursion_limit = "512"]
 use std::time::{Duration, Instant};
 
 use anyhow::{Result, bail};
-use burumy_engine::{
-    Engine,
-    matrix_sdk::ruma::{
-        OwnedRoomId,
+use burumy_engine::{Engine, OwnedRoomId};
+use matrix_sdk::ruma::{
         api::client::room::create_room::v3::Request as CreateRoom,
         events::{InitialStateEvent, room::encryption::RoomEncryptionEventContent},
         serde::Raw,
-    },
 };
 use futures_util::future::join_all;
 
@@ -55,7 +53,7 @@ async fn main() -> Result<()> {
         }
         .into(),
     );
-    req.invite = members.iter().map(|m| m.user_id().unwrap()).collect();
+    req.invite = members.iter().map(|m| matrix_sdk::ruma::UserId::parse(m.user_id().unwrap().as_str()).unwrap()).collect();
     let state = vec![
         Raw::new(&InitialStateEvent::new(
             Default::default(),
@@ -76,7 +74,7 @@ async fn main() -> Result<()> {
         )?);
     }
     req.initial_state = state;
-    let room: OwnedRoomId = owner.client().create_room(req).await?.room_id().to_owned();
+    let room = OwnedRoomId::parse(owner.matrix_client().create_room(req).await?.room_id().as_str())?;
 
     let t = Instant::now();
     join_all(members.iter().map(|m| {
@@ -148,7 +146,7 @@ async fn main() -> Result<()> {
         if ids != want {
             bail!("a subscriber sees other subscribers: {ids:?}");
         }
-        let count = sub.client().get_room(&room).map(|r| r.joined_members_count()).unwrap_or(0);
+        let count = sub.matrix_room(&room).map(|r| r.joined_members_count()).unwrap_or(0);
         if count != n as u64 + 1 {
             bail!("subscriber count {count}, want {}", n + 1);
         }

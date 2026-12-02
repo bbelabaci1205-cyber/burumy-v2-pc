@@ -9,6 +9,12 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `invite_row`, `msg`, `person`
 
+/// Test page only (new engine with its server inside the page): the world
+/// the people living in the page bring (the v2 preview's chats, as a
+/// script + one media blob). Call before anyone signs up. Other builds:
+/// does nothing.
+Future<void> localWorld({required String script, required List<int> media}) => RustLib.instance.api.crateApiDeviceLocalWorld(script: script, media: media);
+
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<BurumyDevice>>
 abstract class BurumyDevice implements RustOpaqueInterface {
   Future<void> acceptVerification({required String userId, required String flowId});
@@ -267,7 +273,16 @@ abstract class BurumyDevice implements RustOpaqueInterface {
 
   Future<void> leaveCommunity({required String id});
 
+  /// New PC (MLS): true once my phone answered the QR (now signed in).
+  Future<bool> linkFinish();
+
   Future<bool> linkPreviewsEnabled();
+
+  /// New PC (MLS): the QR to show (a new one each call).
+  Future<String> linkRequest();
+
+  /// My phone (MLS): let the PC that shows `qr` in as my device `device_name`.
+  Future<void> linkSend({required String qr, required String deviceName});
 
   /// The decrypted clip of a 움직이는 사진 (its bytes; always MP4/MOV).
   Future<Uint8List> liveVideo({required String roomId, required String eventId});
@@ -422,6 +437,10 @@ abstract class BurumyDevice implements RustOpaqueInterface {
 
   /// Emoji check with another person: ask (returns the check's id).
   Future<String> requestUserVerification({required String userId});
+
+  /// After the hide password was set again outside a hide session:
+  /// erases what was hidden (검수 A4).
+  Future<void> resetHidden();
 
   /// An admin's phone sends the photo again for people who joined later.
   Future<bool> reshareRoomPhoto({required String roomId});
@@ -717,6 +736,10 @@ abstract class BurumyDevice implements RustOpaqueInterface {
   Future<String> uploadSecret({required List<int> bytes});
 
   String? userId();
+
+  /// True on the new engine (our own server + MLS): QR로 PC 연결 goes
+  /// phone to PC directly (link_request / link_send / link_finish).
+  bool usesMls();
 
   /// "incoming", "waiting", "starting", "emoji", "confirmed", "done", "cancelled" or "gone".
   Future<String> verifyState({required String userId, required String flowId});

@@ -11,9 +11,9 @@ use burumy_engine::Engine;
 use serde_json::{Value, json};
 
 async fn server_copy(e: &Engine, url: &str) -> Result<Vec<u8>> {
-    let mxc: &burumy_engine::matrix_sdk::ruma::MxcUri = url.into();
-    let req = burumy_engine::matrix_sdk::ruma::api::client::authenticated_media::get_content::v1::Request::from_uri(mxc)?;
-    Ok(e.client().send(req).await?.file)
+    let mxc: &matrix_sdk::ruma::MxcUri = url.into();
+    let req = matrix_sdk::ruma::api::client::authenticated_media::get_content::v1::Request::from_uri(mxc)?;
+    Ok(e.matrix_client().send(req).await?.file)
 }
 
 #[tokio::main]
@@ -57,8 +57,7 @@ async fn main() -> Result<()> {
 
     // 3. A forged card straight into the room (someone's modified app).
     let forged = alice
-        .client()
-        .get_room(&room)
+        .matrix_room(&room)
         .unwrap()
         .send_raw(
             "app.burumy.card",

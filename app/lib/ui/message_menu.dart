@@ -19,12 +19,18 @@ import 'wide.dart';
 
 /// One menu row. [group] starts a new block (iOS thick separator above).
 class MenuItem {
-  const MenuItem(this.id, this.label, this.icon, {this.danger = false, this.group = false});
+  const MenuItem(this.id, this.label, this.icon, {this.danger = false, this.group = false, this.accent = false, this.badge});
   final String id;
   final String label;
   final IconData icon;
   final bool danger;
   final bool group;
+
+  /// Drawn in the theme colour (대화 테이블에 올리기, the menu's lead row).
+  final bool accent;
+
+  /// Small capsule after the words ("새로").
+  final String? badge;
 }
 
 /// Tip 341: how many reactions one person may put on one message.
@@ -142,7 +148,7 @@ class _MessageMenu extends StatefulWidget {
   final List<String> more;
   final List<MenuItem> items;
 
-  static const width = 250.0, row = 44.0, emoji = 32.0;
+  static const width = 250.0, wideWidth = 272.0, row = 44.0, emoji = 32.0;
 
   @override
   State<_MessageMenu> createState() => _MessageMenuState();
@@ -314,7 +320,9 @@ class _MessageMenuState extends State<_MessageMenu> {
   Widget menu(Palette p) {
     final items = widget.items;
     return SizedBox(
-      width: _MessageMenu.width,
+      // A row with a "새로" capsule needs a little more (iOS 27 menus grow
+      // to fit; 272 for 대화 테이블에 올리기).
+      width: items.any((x) => x.badge != null) ? _MessageMenu.wideWidth : _MessageMenu.width,
       child: LiquidGlass(
         radius: Tokens.radius[3],
         child: Padding(
@@ -465,7 +473,7 @@ class _RowState extends State<_Row> {
   Widget build(BuildContext context) {
     final p = paletteOf(context);
     final it = widget.item;
-    final c = it.danger ? Palette.tileRed : p.label;
+    final c = it.danger ? Palette.tileRed : (it.accent ? p.accent : p.label);
     return GestureDetector(
       key: Key('menu-${it.id}'),
       behavior: HitTestBehavior.opaque,
@@ -480,7 +488,11 @@ class _RowState extends State<_Row> {
         child: Row(
           children: [
             if (widget.iconFirst) ...[Icon(it.icon, size: Tokens.listIcon, color: c), SizedBox(width: Tokens.space[3])],
-            Expanded(
+            Flexible(
+              // With a capsule: the words take what they need (the spacer
+              // after the capsule only gets what is left).
+              flex: 100,
+              fit: it.badge == null ? FlexFit.tight : FlexFit.loose,
               child: Text(
                 it.label,
                 maxLines: 1,
@@ -488,6 +500,18 @@ class _RowState extends State<_Row> {
                 style: Tokens.body.style.copyWith(color: c),
               ),
             ),
+            if (it.badge case final b?) ...[
+              SizedBox(width: Tokens.space[1]),
+              Container(
+                padding: EdgeInsets.symmetric(horizontal: Tokens.space[1] - 2, vertical: 1),
+                decoration: BoxDecoration(color: p.accent, borderRadius: BorderRadius.circular(Tokens.capsule)),
+                child: Text(
+                  b,
+                  style: Tokens.bubbleMeta.style.copyWith(color: p.onAccent, fontWeight: Tokens.semi),
+                ),
+              ),
+              const Spacer(flex: 1),
+            ],
             if (!widget.iconFirst) ...[SizedBox(width: Tokens.space[2]), Icon(it.icon, size: Tokens.listIcon, color: c)],
           ],
         ),

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Burumy-Proprietary
 // Backend on top of our Rust engine (through our own bindings).
 import 'dart:convert';
+import 'dart:math' show Random;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show PlatformInt64Util;
@@ -261,12 +262,24 @@ class RustBackend implements Backend {
   }
 
   @override
-  Future<String> createDirectChat(String userId, {String idKey = ''}) => idKey.trim().isEmpty
-      ? _d.createDm(userId: userId)
-      : _d.createDmKeyed(
-          userId: userId,
-          proof: IdKey.proof(idKey, from: this.userId ?? '', to: userId),
-        );
+  Future<String> createDirectChat(String userId, {String idKey = ''}) {
+    final to = _fullId(userId);
+    return idKey.trim().isEmpty
+        ? _d.createDm(userId: to)
+        : _d.createDmKeyed(
+            userId: to,
+            proof: IdKey.proof(idKey, from: this.userId ?? '', to: to),
+          );
+  }
+
+  /// What people type ("minji", "@minji") as a whole ID on my own server.
+  String _fullId(String id) {
+    var u = id.trim();
+    if (!u.startsWith('@')) u = '@$u';
+    final me = userId ?? '';
+    if (!u.contains(':') && me.contains(':')) u = '$u:${me.substring(me.indexOf(':') + 1)}';
+    return u;
+  }
 
   @override
   Future<String> makeRecoveryKey() => _d.enableRecovery();
@@ -418,6 +431,10 @@ class RustBackend implements Backend {
   Future<void> setExtraPassword(String normal, String role, String? password) async {
     final f = (await _lock.read())!;
     await _lock.write(await lockSetExtra(file: f, normal: normal, role: role, pw: password));
+    // The normal password cannot tell whether a hide password was set
+    // before: outside a hide session whatever was hidden is erased, so a
+    // new hide password never opens it (검수 A4).
+    if (role == 'hide' && sessionRole != 'hide') await _d.resetHidden();
   }
 
   @override
@@ -1482,11 +1499,22 @@ class RustBackend implements Backend {
   @override
   Future<void> setAccountPrivacy(String key, Object? value) => _d.setPrivacyValue(key: key, valueJson: jsonEncode(value));
 
+  bool get _mls => _d.usesMls();
+
   @override
-  bool get pcLinkReady => _qrLogin.isNotEmpty;
+  bool get pcLinkReady => _qrLogin.isNotEmpty || _mls;
+
+  @override
+  Future<String?> pcLinkQr() async => _mls ? _d.linkRequest() : null;
 
   @override
   Future<void> approvePcLogin(String rid) async {
+    if (_mls) {
+      // My keys go to the PC sealed to it; it becomes one of my devices.
+      final rnd = Random.secure();
+      final name = 'pc${List.generate(3, (_) => rnd.nextInt(256).toRadixString(16).padLeft(2, '0')).join()}';
+      return _d.linkSend(qr: rid, deviceName: name);
+    }
     if (_qrLogin.isEmpty) throw StateError('QR sign-in is not set up in this build');
     final r = await http
         .post(
@@ -1500,6 +1528,11 @@ class RustBackend implements Backend {
 
   @override
   Future<bool> takePcLogin(String secret) async {
+    if (_mls) {
+      if (!await _d.linkFinish()) return false;
+      await _save();
+      return true;
+    }
     if (_qrLogin.isEmpty) return false;
     final r = await http
         .post(Uri.parse('$_qrLogin/_burumy/v1/qr/take'), headers: {'content-type': 'application/json'}, body: jsonEncode({'s': secret}))

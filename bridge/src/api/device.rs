@@ -4,10 +4,7 @@
 use std::path::PathBuf;
 
 use anyhow::Result;
-use burumy_engine::{
-    Engine,
-    matrix_sdk::ruma::{RoomId, UserId},
-};
+use burumy_engine::{Engine, RoomId, UserId};
 use flutter_rust_bridge::frb;
 
 /// One message as the chat screen shows it.
@@ -723,6 +720,28 @@ impl BurumyDevice {
             .unwrap_or_default())
     }
 
+    /// True on the new engine (our own server + MLS): QR로 PC 연결 goes
+    /// phone to PC directly (link_request / link_send / link_finish).
+    #[frb(sync)]
+    pub fn uses_mls(&self) -> bool {
+        cfg!(feature = "mls-active")
+    }
+
+    /// New PC (MLS): the QR to show (a new one each call).
+    pub async fn link_request(&self) -> Result<String> {
+        self.engine.link_request().await
+    }
+
+    /// New PC (MLS): true once my phone answered the QR (now signed in).
+    pub async fn link_finish(&self) -> Result<bool> {
+        self.engine.link_finish().await
+    }
+
+    /// My phone (MLS): let the PC that shows `qr` in as my device `device_name`.
+    pub async fn link_send(&self, qr: String, device_name: String) -> Result<()> {
+        self.engine.link_send(&qr, &device_name).await
+    }
+
     pub async fn sync_once(&self) -> Result<()> {
         self.engine.sync_once().await
     }
@@ -1100,8 +1119,8 @@ impl BurumyDevice {
     /// New device: opens old chats with the 대화 복구 키.
     pub async fn recover_all(&self, recovery_key: String) -> Result<()> {
         self.engine.recover(&recovery_key).await?;
-        for r in self.engine.client().joined_rooms() {
-            let _ = self.engine.download_keys_for(r.room_id()).await;
+        for r in self.engine.joined_room_ids() {
+            let _ = self.engine.download_keys_for(&r).await;
         }
         Ok(())
     }
@@ -1293,10 +1312,16 @@ impl BurumyDevice {
         super::lock::role_name(self.engine.session_role())
     }
 
+    /// After the hide password was set again outside a hide session:
+    /// erases what was hidden (검수 A4).
+    pub async fn reset_hidden(&self) -> Result<()> {
+        self.engine.reset_hidden().await
+    }
+
     /// [hide list, delete list] (user ids and chat ids).
     pub async fn quiet_lists(&self) -> Result<Vec<Vec<String>>> {
-        let q = self.engine.quiet_state().await?;
-        Ok(vec![q.hide, q.delete])
+        let (hide, delete) = self.engine.quiet_lists_shown().await?;
+        Ok(vec![hide, delete])
     }
 
     pub async fn set_quiet_lists(&self, hide: Vec<String>, delete: Vec<String>) -> Result<()> {
@@ -2541,5 +2566,19 @@ pub fn init_app() {
             .with_env_filter(tracing_subscriber::EnvFilter::new("matrix_sdk=debug,info"))
             .with_writer(std::io::stderr)
             .try_init();
+    }
+}
+
+/// Test page only (new engine with its server inside the page): the world
+/// the people living in the page bring (the v2 preview's chats, as a
+/// script + one media blob). Call before anyone signs up. Other builds:
+/// does nothing.
+pub fn local_world(script: String, media: Vec<u8>) -> Result<()> {
+    #[cfg(feature = "mls-local")]
+    return burumy_engine::local_world::set_script(&script, media);
+    #[cfg(not(feature = "mls-local"))]
+    {
+        let _ = (script, media);
+        Ok(())
     }
 }

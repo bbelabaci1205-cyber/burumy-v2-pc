@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Burumy-Proprietary
 //! Forwarding and in-chat search against a real server.
 //! Usage: forward <hs> <token>
+#![recursion_limit = "512"]
 use anyhow::{Result, bail};
 use burumy_engine::Engine;
 

@@ -28,30 +28,30 @@ mod quiet;
 pub mod signal;
 pub mod streak;
 pub mod topic;
+pub mod format;
+pub mod transport;
 pub mod verify;
+#[cfg(all(test, feature = "mls-active", not(target_arch = "wasm32")))]
+mod mls_active_tests;
+#[cfg(all(test, feature = "mls-active", not(target_arch = "wasm32")))]
+mod audit_v3_tests;
+#[cfg(all(test, feature = "mls-active", not(target_arch = "wasm32")))]
+mod audit_pw_tests;
+#[cfg(all(test, feature = "mls-active", not(target_arch = "wasm32")))]
+mod audit_pw2_tests;
+#[cfg(all(test, feature = "mls-active", feature = "mls-local", not(target_arch = "wasm32")))]
+mod mls_local_tests;
+#[cfg(all(feature = "mls-active", feature = "mls-local"))]
+pub mod local_world;
 
-use std::{path::Path, time::Duration};
+use std::path::Path;
 
 use anyhow::{Context, Result, anyhow, bail};
-pub use matrix_sdk;
-use matrix_sdk::{
-    Client,
-    config::SyncSettings,
-    encryption::{BackupDownloadStrategy, EncryptionSettings},
-    room::MessagesOptions,
-    ruma::{
-        OwnedRoomId, OwnedUserId, RoomId, UserId,
-        api::client::{
-            account::register::v3::Request as RegisterRequest,
-            uiaa::{AuthData, Dummy, Password, UserIdentifier},
-        },
-        events::{
-            AnySyncMessageLikeEvent, AnySyncTimelineEvent, SyncMessageLikeEvent,
-            room::message::{MessageType, RoomMessageEventContent},
-        },
-    },
-};
-use matrix_sdk_base_crypto_shim::TimelineEventKind;
+pub use transport::{EventId, OwnedEventId, OwnedRoomId, OwnedUserId, RoomId, UserId};
+use transport::{MediaRef, Room, Transport, kinds};
+use format::events::room::EncryptedFile;
+use format::{AnySyncMessageLikeEvent, AnySyncTimelineEvent, MessageType, RoomMessageEventContent, SyncMessageLikeEvent};
+pub(crate) use transport::matrix::to_err;
 
 /// An invitation waiting on this phone.
 /// Profile field that holds the about-me text.
@@ -425,8 +425,8 @@ pub const STORY_FIELD: &str = "im.securemessenger.story";
 pub const STORY_SECONDS: u64 = 24 * 3600;
 
 /// The story id of an event, if it is a story.
-fn story_of(e: &matrix_sdk::deserialized_responses::TimelineEvent) -> Option<String> {
-    let v = serde_json::from_str::<serde_json::Value>(e.raw().json().get()).ok()?;
+fn story_of(e: &transport::Event) -> Option<String> {
+    let v = e.parsed().ok()?;
     v.get("content")?
         .get(STORY_FIELD)?
         .as_str()
@@ -452,8 +452,8 @@ pub const FEED_FIELD: &str = "im.securemessenger.feed";
 /// poster can count them. Content: {"post": "<story id>"}.
 pub const FEED_LIKE_TYPE: &str = "im.securemessenger.feed_like";
 
-fn is_feed(e: &matrix_sdk::deserialized_responses::TimelineEvent) -> bool {
-    serde_json::from_str::<serde_json::Value>(e.raw().json().get())
+fn is_feed(e: &transport::Event) -> bool {
+    e.parsed()
         .ok()
         .and_then(|v| v.get("content")?.get(FEED_FIELD)?.as_bool())
         .unwrap_or(false)
@@ -467,8 +467,8 @@ pub struct FeedLike {
     pub mine: bool,
 }
 
-fn story_extra_of(e: &matrix_sdk::deserialized_responses::TimelineEvent) -> Option<String> {
-    let v = serde_json::from_str::<serde_json::Value>(e.raw().json().get()).ok()?;
+fn story_extra_of(e: &transport::Event) -> Option<String> {
+    let v = e.parsed().ok()?;
     v.get("content")?
         .get(STORY_EXTRA_FIELD)?
         .as_str()
@@ -492,8 +492,8 @@ pub const MEMBER_STORY_FIELD: &str = "im.securemessenger.member_story";
 /// post_stories(room = "members:!id"): a member story into that group.
 pub const MEMBER_STORY_PREFIX: &str = "members:";
 
-fn content_of(e: &matrix_sdk::deserialized_responses::TimelineEvent) -> Option<serde_json::Value> {
-    let v = serde_json::from_str::<serde_json::Value>(e.raw().json().get()).ok()?;
+fn content_of(e: &transport::Event) -> Option<serde_json::Value> {
+    let v = e.parsed().ok()?;
     v.get("content").cloned()
 }
 
@@ -629,8 +629,8 @@ fn with_caption(t: MessageType, caption: &str) -> Result<MessageType> {
 }
 
 /// Where the file of a message (or of an edit's new content) is on the server.
-fn media_url_of(ev: &matrix_sdk::deserialized_responses::TimelineEvent) -> Option<String> {
-    let v: serde_json::Value = ev.raw().deserialize_as().ok()?;
+fn media_url_of(ev: &transport::Event) -> Option<String> {
+    let v: serde_json::Value = ev.parsed().ok()?;
     let c = v.get("content")?;
     let c = c.get("m.new_content").unwrap_or(c);
     c.get("url")
@@ -805,9 +805,7 @@ fn read_status(c: &serde_json::Value, now: u64) -> (String, u64) {
 }
 
 fn now_ms() -> u64 {
-    matrix_sdk::ruma::MilliSecondsSinceUnixEpoch::now()
-        .get()
-        .into()
+    format::now_ms()
 }
 
 /// Settings that stay on this device.
@@ -856,7 +854,8 @@ static RUNNING_DOWNLOADS: std::sync::LazyLock<
 
 #[derive(Clone)]
 pub struct Engine {
-    client: Client,
+    /// The network + crypto layer (see transport/mod.rs).
+    t: transport::Active,
     /// Who is typing right now, per chat (from sync, never stored).
     typing: std::sync::Arc<std::sync::Mutex<std::collections::HashMap<OwnedRoomId, Vec<String>>>>,
     /// Which password opened the app this time.
@@ -881,57 +880,41 @@ pub struct Engine {
     community_kind: std::sync::Arc<std::sync::Mutex<std::collections::HashMap<String, bool>>>,
     /// 보내는 이름 picked per chat (this phone only, set by the app).
     send_as: std::sync::Arc<std::sync::Mutex<std::collections::HashMap<OwnedRoomId, serde_json::Value>>>,
+    /// Test world inside the page: this is the person (not one of the
+    /// people living in the page), so syncing also lets the world move.
+    #[cfg(all(feature = "mls-active", feature = "mls-local"))]
+    pub(crate) local: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
-/// SDK errors are not thread-safe on the web, so they are turned into
-/// plain text errors at the engine edge (same on every platform).
-fn to_err(e: impl std::fmt::Display) -> anyhow::Error {
-    anyhow!("{e}")
-}
-
-mod matrix_sdk_base_crypto_shim {
-    pub use matrix_sdk::deserialized_responses::TimelineEventKind;
-}
 
 impl Engine {
+    /// A chat known on this device.
+    pub(crate) fn room(&self, id: &RoomId) -> Option<Room> {
+        self.t.has_room(id).then(|| Room { t: self.t.clone(), id: id.clone() })
+    }
+
+    /// A chat known on this device, or an error.
+    pub(crate) fn room_or_err(&self, id: &RoomId) -> Result<Room> {
+        self.room(id).context("unknown room")
+    }
+
+    /// Rooms I am in.
+    pub(crate) fn joined_rooms(&self) -> Vec<Room> {
+        self.t
+            .rooms(transport::Membership::Joined)
+            .into_iter()
+            .map(|id| Room { t: self.t.clone(), id })
+            .collect()
+    }
+
     /// Opens (or creates) the encrypted local store for one device.
     /// On the web `data_dir` is only a name: the store lives in the
     /// browser's IndexedDB, encrypted with the same passphrase.
     pub async fn open(homeserver: &str, data_dir: &Path, store_passphrase: &str) -> Result<Self> {
-        let builder = Client::builder().homeserver_url(homeserver);
-        #[cfg(not(target_arch = "wasm32"))]
-        let builder = builder.sqlite_store(data_dir, Some(store_passphrase));
-        #[cfg(target_arch = "wasm32")]
-        let builder = builder.indexeddb_store(&data_dir.to_string_lossy(), Some(store_passphrase));
-        let client = builder
-            .with_encryption_settings(EncryptionSettings {
-                auto_enable_cross_signing: true,
-                auto_enable_backups: true,
-                backup_download_strategy: BackupDownloadStrategy::AfterDecryptionFailure,
-            })
-            .build()
-            .await
-            .map_err(to_err)?;
-        // Keep a local copy of every chat on this device (offline reading,
-        // fast chat list). It stays inside the encrypted store.
-        client.event_cache().subscribe().map_err(to_err)?;
-        let typing: std::sync::Arc<
-            std::sync::Mutex<std::collections::HashMap<OwnedRoomId, Vec<String>>>,
-        > = Default::default();
-        let t = typing.clone();
-        client.add_event_handler(
-            move |ev: matrix_sdk::ruma::events::typing::SyncTypingEvent, room: matrix_sdk::Room| {
-                let t = t.clone();
-                async move {
-                    let ids = ev.content.user_ids.iter().map(|u| u.to_string()).collect();
-                    if let Ok(mut m) = t.lock() {
-                        m.insert(room.room_id().to_owned(), ids);
-                    }
-                }
-            },
-        );
+        let t = <transport::Active as Transport>::open(homeserver, data_dir, store_passphrase).await?;
+        let typing = Default::default();
         Ok(Self {
-            client,
+            t,
             typing,
             role: std::sync::Arc::new(std::sync::Mutex::new(lock::Role::Normal)),
             tz: Default::default(),
@@ -943,15 +926,17 @@ impl Engine {
             community_rounds: Default::default(),
             community_kind: Default::default(),
             send_as: Default::default(),
+            #[cfg(all(feature = "mls-active", feature = "mls-local"))]
+            local: std::sync::Arc::new(homeserver.trim_end_matches('/').eq(local_world::LOCAL).into()),
         })
     }
 
     pub fn user_id(&self) -> Option<OwnedUserId> {
-        self.client.user_id().map(ToOwned::to_owned)
+        self.t.user_id()
     }
 
     pub fn device_id(&self) -> Option<String> {
-        self.client.device_id().map(|d| d.to_string())
+        self.t.device_id()
     }
 
     /// Creates an account (ID sign-up, no phone or e-mail) and logs in.
@@ -961,53 +946,17 @@ impl Engine {
         password: &str,
         token: Option<&str>,
     ) -> Result<()> {
-        let mut req = RegisterRequest::new();
-        req.username = Some(username.to_owned());
-        req.password = Some(password.to_owned());
-        req.initial_device_display_name = Some("Burumy v2".to_owned());
-        // First try: the server tells us which steps it wants.
-        match self.client.matrix_auth().register(req.clone()).await {
-            Ok(_) => {}
-            Err(e) => {
-                let uiaa = e
-                    .as_uiaa_response()
-                    .ok_or_else(|| anyhow!("register: {e}"))?;
-                let session = uiaa.session.clone();
-                let wants_token = uiaa.flows.iter().any(|f| {
-                    f.stages
-                        .iter()
-                        .any(|s| s.as_str() == "m.login.registration_token")
-                });
-                req.auth = Some(if wants_token {
-                    let mut t = matrix_sdk::ruma::api::client::uiaa::RegistrationToken::new(
-                        token.context("server wants an invite code")?.to_owned(),
-                    );
-                    t.session = session;
-                    AuthData::RegistrationToken(t)
-                } else {
-                    let mut d = Dummy::new();
-                    d.session = session;
-                    AuthData::Dummy(d)
-                });
-                self.client
-                    .matrix_auth()
-                    .register(req)
-                    .await
-                    .map_err(to_err)?;
-            }
+        self.t.register(username, password, token).await?;
+        #[cfg(all(feature = "mls-active", feature = "mls-local"))]
+        if self.local.load(std::sync::atomic::Ordering::SeqCst) {
+            local_world::start(username).await;
         }
         self.after_login(password).await
     }
 
     /// Logs in as a new device of an existing account.
     pub async fn login(&self, username: &str, password: &str, device_name: &str) -> Result<()> {
-        self.client
-            .matrix_auth()
-            .login_username(username, password)
-            .initial_device_display_name(device_name)
-            .send()
-            .await
-            .map_err(to_err)?;
+        self.t.login(username, password, device_name).await?;
         self.after_login(password).await
     }
 
@@ -1015,121 +964,112 @@ impl Engine {
     /// (Matrix `m.login.token`). Past chats open after the emoji check or
     /// the 대화 복구 키, like any other new device.
     pub async fn login_token(&self, token: &str, device_name: &str) -> Result<()> {
-        self.client
-            .matrix_auth()
-            .login_token(token)
-            .initial_device_display_name(device_name)
-            .send()
-            .await
-            .map_err(to_err)?;
+        self.t.login_token(token, device_name).await?;
         self.after_login("").await
     }
 
-    async fn after_login(&self, password: &str) -> Result<()> {
-        self.sync_once().await.map_err(to_err)?;
-        self.client
-            .encryption()
-            .wait_for_e2ee_initialization_tasks()
-            .await;
-        // Some servers ask for the password again before the signing keys
-        // can be uploaded; do it here if the automatic step was refused.
-        // Only a brand-new account makes signing keys. A new device of an
-        // existing account must never replace them (it gets them later
-        // from the 대화 복구 키 or from an emoji check with an old device).
-        {
-            let user = self.client.user_id().context("no user")?.to_owned();
-            if let Err(e) = self
-                .client
-                .encryption()
-                .bootstrap_cross_signing_if_needed(None)
-                .await
-            {
-                let uiaa = e
-                    .as_uiaa_response()
-                    .ok_or_else(|| anyhow!("cross-signing: {e}"))?;
-                let mut p = Password::new(
-                    UserIdentifier::Matrix(
-                        matrix_sdk::ruma::api::client::uiaa::MatrixUserIdentifier::new(
-                            user.to_string(),
-                        ),
-                    ),
-                    password.to_owned(),
-                );
-                p.session = uiaa.session.clone();
-                self.client
-                    .encryption()
-                    .bootstrap_cross_signing_if_needed(Some(AuthData::Password(p)))
-                    .await
-                    .map_err(to_err)?;
-            }
+    /// QR로 PC 연결 (MLS): the QR this new device shows.
+    pub async fn link_request(&self) -> Result<String> {
+        self.t.link_request().await
+    }
+    /// New device: true once my phone answered and I'm signed in.
+    pub async fn link_finish(&self) -> Result<bool> {
+        if !self.t.link_finish().await? {
+            return Ok(false);
         }
-        Ok(())
+        self.after_login("").await?;
+        Ok(true)
+    }
+    /// My phone: let the device that shows `qr` in as mine.
+    pub async fn link_send(&self, qr: &str, device_name: &str) -> Result<()> {
+        // Hidden chats (outside a hide session) and erased ones never go to
+        // the new device (검수 K3: a robber linking his laptop after the
+        // delete password).
+        let skip = self.link_skip().await;
+        self.t.link_send_skipping(qr, device_name, &skip).await
+    }
+
+    async fn after_login(&self, password: &str) -> Result<()> {
+        self.sync_once().await?;
+        self.t.prepare_keys(password).await
     }
 
     /// The login to keep in the phone's keychain (never in plain files).
     pub fn session_json(&self) -> Result<String> {
-        let s = self
-            .client
-            .matrix_auth()
-            .session()
-            .context("not logged in")?;
-        Ok(serde_json::to_string(&s)?)
+        self.t.session_json()
     }
 
     /// Logs this device back in after the app restarts.
     pub async fn restore(&self, session_json: &str) -> Result<()> {
-        let s: matrix_sdk::authentication::matrix::MatrixSession =
-            serde_json::from_str(session_json)?;
-        self.client.restore_session(s).await.map_err(to_err)?;
-        Ok(())
+        self.t.restore(session_json).await
     }
 
     pub fn is_logged_in(&self) -> bool {
-        self.client.matrix_auth().logged_in()
+        self.t.is_logged_in()
     }
 
     /// Waits up to `timeout_ms` for anything new (live updates).
     pub async fn sync_wait(&self, timeout_ms: u64) -> Result<()> {
-        let r = self
-            .client
-            .sync_once(SyncSettings::default().timeout(Duration::from_millis(timeout_ms)))
-            .await
-            .map_err(to_err)?;
-        Box::pin(self.on_device_messages(&r.to_device)).await;
-        Box::pin(self.on_erase_requests(&r.rooms)).await;
-        self.on_signals(&r.rooms);
-        Box::pin(self.community_duty(&self.community_rounds.clone())).await;
+        #[cfg(all(feature = "mls-active", feature = "mls-local"))]
+        local_world::tick(self).await;
+        let b = self.t.next_batch(timeout_ms).await?;
+        self.on_batch(b).await;
         Ok(())
     }
 
     pub async fn sync_once(&self) -> Result<()> {
-        let r = self
-            .client
-            .sync_once(SyncSettings::default().timeout(Duration::from_millis(300)))
-            .await
-            .map_err(to_err)?;
-        Box::pin(self.on_device_messages(&r.to_device)).await;
-        Box::pin(self.on_erase_requests(&r.rooms)).await;
-        self.on_signals(&r.rooms);
-        Box::pin(self.community_duty(&self.community_rounds.clone())).await;
+        #[cfg(all(feature = "mls-active", feature = "mls-local"))]
+        local_world::tick(self).await;
+        self.sync_quiet().await
+    }
+
+    /// One sync, nothing else (the test world uses it inside its turn).
+    pub(crate) async fn sync_quiet(&self) -> Result<()> {
+        let b = self.t.next_batch(300).await?;
+        self.on_batch(b).await;
         Ok(())
+    }
+
+    /// What the engine does with each batch of news (same order as always).
+    async fn on_batch(&self, b: transport::Batch) {
+        if let Ok(mut m) = self.typing.lock() {
+            for (room, who) in &b.typing {
+                m.insert(room.clone(), who.iter().map(|u| u.to_string()).collect());
+            }
+        }
+        Box::pin(self.on_device_messages(&b.to_device)).await;
+        Box::pin(self.on_erase_requests(&b.rooms)).await;
+        Box::pin(self.drop_erased_news(&b.rooms)).await;
+        Box::pin(self.follow_quiet()).await;
+        self.on_signals(&b.rooms);
+        Box::pin(self.community_duty(&self.community_rounds.clone())).await;
+    }
+
+    /// News for a chat erased by the delete password (a group not left yet,
+    /// 14 days) is not kept on the phone (검수 N4).
+    async fn drop_erased_news(&self, rooms: &std::collections::BTreeMap<transport::RoomId, Vec<transport::Event>>) {
+        if rooms.is_empty() {
+            return;
+        }
+        let Ok(q) = self.quiet_state().await else {
+            return;
+        };
+        for room in rooms.keys() {
+            if q.erased.contains(&room.to_string()) {
+                let _ = self.t.clear_local_room(room).await;
+            }
+        }
     }
 
     /// Encrypted device-to-device messages: anonymous poll votes for polls
     /// I made.
-    async fn on_device_messages(
-        &self,
-        list: &[matrix_sdk::deserialized_responses::ProcessedToDeviceEvent],
-    ) {
-        use matrix_sdk::deserialized_responses::ProcessedToDeviceEvent;
+    async fn on_device_messages(&self, list: &[transport::DeviceMessage]) {
         for e in list {
             // Only votes that came end-to-end encrypted count.
-            let ProcessedToDeviceEvent::Decrypted { raw, .. } = e else {
+            if !e.encrypted {
                 continue;
-            };
-            let Ok(v) = serde_json::from_str::<serde_json::Value>(raw.json().get()) else {
-                continue;
-            };
+            }
+            let v = &e.json;
             if v["type"].as_str() == Some(community::KEY_MSG) {
                 if let Some(sender) = v["sender"].as_str() {
                     if let Err(err) = Box::pin(self.take_community_key(sender, &v["content"])).await {
@@ -1212,11 +1152,8 @@ impl Engine {
         sender: &str,
         mut choices: Vec<String>,
     ) -> Result<()> {
-        let room = self
-            .client
-            .get_room(&RoomId::parse(room).map_err(to_err)?)
-            .context("unknown room")?;
-        let me = self.client.user_id().context("not logged in")?.to_string();
+        let room = self.room_or_err(&RoomId::parse(room).map_err(to_err)?)?;
+        let me = self.t.user_id().context("not logged in")?.to_string();
         let start = self.poll_start(&room, pid).await?;
         anyhow::ensure!(start["sender"].as_str() == Some(me.as_str()), "not my poll");
         anyhow::ensure!(
@@ -1224,13 +1161,9 @@ impl Engine {
             "not anonymous"
         );
         // The voter must be in the chat.
-        let uid = <&UserId>::try_from(sender).map_err(to_err)?;
+        let uid = &UserId::parse(sender)?;
         anyhow::ensure!(
-            room.get_member_no_sync(uid)
-                .await
-                .map_err(to_err)?
-                .is_some_and(|m| *m.membership()
-                    == matrix_sdk::ruma::events::room::member::MembershipState::Join),
+            room.is_joined(uid).await?,
             "voter not in chat"
         );
         // The maker's answers plus the ones members added in time.
@@ -1270,9 +1203,8 @@ impl Engine {
         let hidden = start["content"]["hide_results"].as_bool() == Some(true);
         let key = format!("burumy.pollbook.{pid}");
         let mut book: poll::MakerBook = self
-            .client
-            .state_store()
-            .get_custom_value(key.as_bytes())
+            .t
+            .local_get(key.as_bytes())
             .await
             .map_err(to_err)?
             .and_then(|b| serde_json::from_slice(&b).ok())
@@ -1289,9 +1221,8 @@ impl Engine {
             return Ok(());
         }
         book.votes.insert(f, choices);
-        self.client
-            .state_store()
-            .set_custom_value_no_read(key.as_bytes(), serde_json::to_vec(&book)?)
+        self.t
+            .local_set(key.as_bytes(), serde_json::to_vec(&book)?)
             .await
             .map_err(to_err)?;
         // Results hidden until the end: no numbers leave this phone yet.
@@ -1303,7 +1234,7 @@ impl Engine {
 
     async fn post_tally(
         &self,
-        room: &matrix_sdk::Room,
+        room: &Room,
         pid: &str,
         book: &poll::MakerBook,
     ) -> Result<()> {
@@ -1319,7 +1250,7 @@ impl Engine {
 
     /// Anonymous polls with hidden results: once a poll of mine has ended,
     /// my phone posts the final numbers (once).
-    async fn post_final_tallies(&self, room: &matrix_sdk::Room, msgs: &[Message]) {
+    async fn post_final_tallies(&self, room: &Room, msgs: &[Message]) {
         let now = now_ms();
         for m in msgs.iter().filter(|m| m.mine) {
             let Some(p) = &m.poll else { continue };
@@ -1327,33 +1258,33 @@ impl Engine {
                 continue;
             }
             let done = format!("burumy.pollfinal.{}", m.event_id);
-            let store = self.client.state_store();
-            if store.get_custom_value(done.as_bytes()).await.ok().flatten().is_some() {
+            let store = &self.t;
+            if store.local_get(done.as_bytes()).await.ok().flatten().is_some() {
                 continue;
             }
             let book: poll::MakerBook = store
-                .get_custom_value(format!("burumy.pollbook.{}", m.event_id).as_bytes())
+                .local_get(format!("burumy.pollbook.{}", m.event_id).as_bytes())
                 .await
                 .ok()
                 .flatten()
                 .and_then(|b| serde_json::from_slice(&b).ok())
                 .unwrap_or_default();
             if self.post_tally(room, &m.event_id, &book).await.is_ok() {
-                let _ = store.set_custom_value_no_read(done.as_bytes(), vec![1]).await;
+                let _ = store.local_set(done.as_bytes(), vec![1]).await;
             }
         }
     }
 
     /// The raw start event of a poll (decrypted).
-    async fn poll_start(&self, room: &matrix_sdk::Room, pid: &str) -> Result<serde_json::Value> {
-        let eid = <&matrix_sdk::ruma::EventId>::try_from(pid).map_err(to_err)?;
-        let ev = room.event(eid, None).await.map_err(to_err)?;
+    async fn poll_start(&self, room: &Room, pid: &str) -> Result<serde_json::Value> {
+        let eid = &crate::EventId::parse(pid)?;
+        let ev = room.event(eid).await.map_err(to_err)?;
         let v = trusted_json(&ev).context("poll was not end-to-end encrypted")?;
         anyhow::ensure!(v["type"].as_str() == Some(poll::START), "not a poll");
         Ok(v)
     }
 
-    async fn poll_closed(&self, room: &matrix_sdk::Room, pid: &str) -> bool {
+    async fn poll_closed(&self, room: &Room, pid: &str) -> bool {
         let Ok((cache, _drop)) = room.event_cache().await else {
             return false;
         };
@@ -1374,12 +1305,9 @@ impl Engine {
     /// check-in). The data is checked and trimmed first.
     pub async fn create_card(&self, room_id: &RoomId, kind: &str, data: &str) -> Result<String> {
         let data: serde_json::Value = serde_json::from_str(data)?;
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         anyhow::ensure!(
-            room.latest_encryption_state()
-                .await
-                .map_err(to_err)?
-                .is_encrypted(),
+            room.is_encrypted().await?,
             "refusing to send into a room without encryption"
         );
         let data = card::sanitize(kind, &data, now_ms())?;
@@ -1393,12 +1321,12 @@ impl Engine {
             .send_raw(card::START, { let mut c = content; topic::stamp(room_id.as_str(), &mut c); c })
             .await
             .map_err(to_err)?;
-        Ok(r.response.event_id.to_string())
+        Ok(r.to_string())
     }
 
-    async fn card_start(&self, room: &matrix_sdk::Room, cid: &str) -> Result<serde_json::Value> {
-        let eid = <&matrix_sdk::ruma::EventId>::try_from(cid).map_err(to_err)?;
-        let ev = room.event(eid, None).await.map_err(to_err)?;
+    async fn card_start(&self, room: &Room, cid: &str) -> Result<serde_json::Value> {
+        let eid = &crate::EventId::parse(cid)?;
+        let ev = room.event(eid).await.map_err(to_err)?;
         let v = trusted_json(&ev).context("card was not end-to-end encrypted")?;
         anyhow::ensure!(v["type"].as_str() == Some(card::START), "not a card");
         Ok(v)
@@ -1410,9 +1338,8 @@ impl Engine {
     ) -> Result<std::collections::HashMap<String, serde_json::Value>> {
         let key = format!("burumy.cardbook.{cid}");
         Ok(self
-            .client
-            .state_store()
-            .get_custom_value(key.as_bytes())
+            .t
+            .local_get(key.as_bytes())
             .await
             .map_err(to_err)?
             .and_then(|b| serde_json::from_slice(&b).ok())
@@ -1425,9 +1352,8 @@ impl Engine {
         book: &std::collections::HashMap<String, serde_json::Value>,
     ) -> Result<()> {
         let key = format!("burumy.cardbook.{cid}");
-        self.client
-            .state_store()
-            .set_custom_value_no_read(key.as_bytes(), serde_json::to_vec(book)?)
+        self.t
+            .local_set(key.as_bytes(), serde_json::to_vec(book)?)
             .await
             .map_err(to_err)?;
         Ok(())
@@ -1442,11 +1368,8 @@ impl Engine {
         sender: &str,
         answer: serde_json::Value,
     ) -> Result<()> {
-        let room = self
-            .client
-            .get_room(&RoomId::parse(room).map_err(to_err)?)
-            .context("unknown room")?;
-        let me = self.client.user_id().context("not logged in")?.to_string();
+        let room = self.room_or_err(&RoomId::parse(room).map_err(to_err)?)?;
+        let me = self.t.user_id().context("not logged in")?.to_string();
         let start = self.card_start(&room, cid).await?;
         anyhow::ensure!(start["sender"].as_str() == Some(me.as_str()), "not my card");
         let kind = start["content"]["kind"]
@@ -1456,13 +1379,9 @@ impl Engine {
         anyhow::ensure!(card::answered(&kind), "this card takes no answers");
         let data = card::sanitize(&kind, &start["content"]["data"], 0)?;
         anyhow::ensure!(!card::past(&data, now_ms()), "closed");
-        let uid = <&UserId>::try_from(sender).map_err(to_err)?;
+        let uid = &UserId::parse(sender)?;
         anyhow::ensure!(
-            room.get_member_no_sync(uid)
-                .await
-                .map_err(to_err)?
-                .is_some_and(|m| *m.membership()
-                    == matrix_sdk::ruma::events::room::member::MembershipState::Join),
+            room.is_joined(uid).await?,
             "not in chat"
         );
         let clean = card::clean_reply(&kind, &data, &answer).context("bad answer")?;
@@ -1491,7 +1410,7 @@ impl Engine {
     /// Answers a card: only to the maker's phone(s), end-to-end encrypted.
     pub async fn answer_card(&self, room_id: &RoomId, cid: &str, answer: &str) -> Result<()> {
         let answer: serde_json::Value = serde_json::from_str(answer)?;
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         let start = self.card_start(&room, cid).await?;
         let kind = start["content"]["kind"].as_str().unwrap_or_default();
         anyhow::ensure!(card::answered(kind), "this card takes no answers");
@@ -1499,7 +1418,7 @@ impl Engine {
         anyhow::ensure!(!card::past(&data, now_ms()), "closed");
         let clean = card::clean_reply(kind, &data, &answer).context("bad answer")?;
         let maker = start["sender"].as_str().context("no maker")?.to_owned();
-        let me = self.client.user_id().context("not logged in")?.to_string();
+        let me = self.t.user_id().context("not logged in")?.to_string();
         if maker == me {
             Box::pin(self.take_card_answer(room_id.as_str(), cid, &me, clean.clone())).await?;
         } else {
@@ -1512,28 +1431,10 @@ impl Engine {
 
     /// Encrypted device message to all of one person's phones.
     async fn send_private(&self, user: &str, ty: &str, content: &serde_json::Value) -> Result<()> {
-        let uid = <&UserId>::try_from(user).map_err(to_err)?;
-        let devices = self
-            .client
-            .encryption()
-            .get_user_devices(uid)
-            .await
-            .map_err(to_err)?;
-        let list: Vec<_> = devices.devices().collect();
-        anyhow::ensure!(!list.is_empty(), "no devices");
-        let raw = matrix_sdk::ruma::serde::Raw::new(content)?.cast_unchecked();
-        let failed = self
-            .client
-            .encryption()
-            .encrypt_and_send_raw_to_device(
-                list.iter().collect(),
-                ty,
-                raw,
-                matrix_sdk_base::crypto::CollectStrategy::AllDevices,
-            )
-            .await
-            .map_err(to_err)?;
-        anyhow::ensure!(failed.len() < list.len(), "could not be delivered");
+        let uid = &UserId::parse(user)?;
+        let (devices, failed) = self.t.send_to_devices(uid, ty, content).await?;
+        anyhow::ensure!(devices > 0, "no devices");
+        anyhow::ensure!(failed < devices, "could not be delivered");
         Ok(())
     }
 
@@ -1542,9 +1443,8 @@ impl Engine {
     async fn remember_card(&self, key: String, v: serde_json::Value) -> Result<()> {
         let mut mine = self.my_card_answers().await;
         mine.insert(key, v);
-        self.client
-            .state_store()
-            .set_custom_value_no_read(b"burumy.mycards.v1", serde_json::to_vec(&mine)?)
+        self.t
+            .local_set(b"burumy.mycards.v1", serde_json::to_vec(&mine)?)
             .await
             .map_err(to_err)?;
         if let Ok(mut g) = self.my_cards.lock() {
@@ -1555,10 +1455,7 @@ impl Engine {
 
     /// A "you won" message: only from the giveaway's maker counts.
     async fn take_card_win(&self, room: &str, cid: &str, sender: &str) -> Result<()> {
-        let room = self
-            .client
-            .get_room(&RoomId::parse(room).map_err(to_err)?)
-            .context("unknown room")?;
+        let room = self.room_or_err(&RoomId::parse(room).map_err(to_err)?)?;
         let start = self.card_start(&room, cid).await?;
         anyhow::ensure!(
             start["sender"].as_str() == Some(sender),
@@ -1574,9 +1471,8 @@ impl Engine {
 
     async fn my_card_answers(&self) -> std::collections::HashMap<String, serde_json::Value> {
         let m: std::collections::HashMap<String, serde_json::Value> = self
-            .client
-            .state_store()
-            .get_custom_value(b"burumy.mycards.v1")
+            .t
+            .local_get(b"burumy.mycards.v1")
             .await
             .ok()
             .flatten()
@@ -1590,9 +1486,9 @@ impl Engine {
 
     /// Maker only: who answered and what (person, answer as JSON).
     pub async fn card_answers(&self, room_id: &RoomId, cid: &str) -> Result<Vec<(String, String)>> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         let start = self.card_start(&room, cid).await?;
-        let me = self.client.user_id().context("not logged in")?.to_string();
+        let me = self.t.user_id().context("not logged in")?.to_string();
         anyhow::ensure!(start["sender"].as_str() == Some(me.as_str()), "not my card");
         // Choice flows show numbers only; there are no names to list.
         anyhow::ensure!(
@@ -1611,9 +1507,9 @@ impl Engine {
 
     /// Maker only: closes a card; a giveaway draws its winners now.
     pub async fn close_card(&self, room_id: &RoomId, cid: &str) -> Result<Vec<String>> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         let start = self.card_start(&room, cid).await?;
-        let me = self.client.user_id().context("not logged in")?.to_string();
+        let me = self.t.user_id().context("not logged in")?.to_string();
         anyhow::ensure!(start["sender"].as_str() == Some(me.as_str()), "not my card");
         let kind = start["content"]["kind"].as_str().unwrap_or_default();
         let data = card::sanitize(kind, &start["content"]["data"], 0)?;
@@ -1628,17 +1524,12 @@ impl Engine {
             return Ok(vec![]);
         }
         // Admins (and I) can never win my own giveaway.
-        let pl = room.power_levels().await.map_err(to_err)?;
+        let pl = room.levels().await?;
         let entrants: std::collections::HashMap<String, serde_json::Value> = book
             .iter()
             .filter(|(u, _)| {
                 u.as_str() != me
-                    && <&UserId>::try_from(u.as_str()).is_ok_and(|uid| {
-                        matches!(
-                            pl.for_user(uid),
-                            matrix_sdk::ruma::events::room::power_levels::UserPowerLevel::Int(i) if i64::from(i) < 50
-                        )
-                    })
+                    && UserId::parse(u.as_str()).is_ok_and(|uid| !pl.is_owner(uid.as_str()) && pl.for_user(uid.as_str()) < 50)
             })
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect();
@@ -1677,9 +1568,8 @@ impl Engine {
             return;
         }
         if let Ok(Some(b)) = self
-            .client
-            .state_store()
-            .get_custom_value(b"burumy.myvotes.v1")
+            .t
+            .local_get(b"burumy.myvotes.v1")
             .await
         {
             if let (Ok(m), Ok(mut g)) = (
@@ -1715,7 +1605,7 @@ impl Engine {
             )
             .await
             .map_err(to_err)?;
-        Ok(r.response.event_id.to_string())
+        Ok(r.to_string())
     }
 
     /// Ticks or unticks one item (ignored by everyone if I may not).
@@ -1783,7 +1673,7 @@ impl Engine {
             )
             .await
             .map_err(to_err)?;
-        Ok(r.response.event_id.to_string())
+        Ok(r.to_string())
     }
 
     /// "yes" (or "yes+N" with N guests), "no" or "maybe" ("" takes my
@@ -1831,7 +1721,7 @@ impl Engine {
             )
             .await
             .map_err(to_err)?;
-        Ok(r.response.event_id.to_string())
+        Ok(r.to_string())
     }
 
     /// Sends where I am (one point, encrypted). Nothing else about the
@@ -1843,14 +1733,14 @@ impl Engine {
         lon: f64,
         accuracy: Option<f64>,
     ) -> Result<String> {
-        use matrix_sdk::ruma::events::room::message::LocationMessageEventContent;
+        use format::events::room::message::LocationMessageEventContent;
         let geo = location::geo_uri(lat, lon, accuracy).context("not a place on Earth")?;
         let room = self.encrypted_room(room_id).await?;
         let content = RoomMessageEventContent::new(MessageType::Location(
             LocationMessageEventContent::new("📍".into(), geo),
         ));
         let r = room.send(content).await.map_err(to_err)?;
-        Ok(r.response.event_id.to_string())
+        Ok(r.to_string())
     }
 
     /// 실시간 위치 (v1): a location message that my phone moves (by editing
@@ -1864,7 +1754,7 @@ impl Engine {
         accuracy: Option<f64>,
         until_ms: u64,
     ) -> Result<String> {
-        use matrix_sdk::ruma::events::room::message::LocationMessageEventContent;
+        use format::events::room::message::LocationMessageEventContent;
         let geo = location::geo_uri(lat, lon, accuracy).context("not a place on Earth")?;
         anyhow::ensure!(until_ms <= now_ms() + 8 * 3_600_000 + 60_000, "8 hours at most");
         let room = self.encrypted_room(room_id).await?;
@@ -1872,7 +1762,7 @@ impl Engine {
             LocationMessageEventContent::new(format!("{LIVE_MARK}{until_ms}"), geo),
         ));
         let r = room.send(content).await.map_err(to_err)?;
-        Ok(r.response.event_id.to_string())
+        Ok(r.to_string())
     }
 
     /// Moves my live location (or ends it with `until_ms` = now).
@@ -1885,34 +1775,31 @@ impl Engine {
         accuracy: Option<f64>,
         until_ms: u64,
     ) -> Result<()> {
-        use matrix_sdk::ruma::events::room::message::{
+        use format::events::room::message::{
             LocationMessageEventContent, ReplacementMetadata,
         };
         let geo = location::geo_uri(lat, lon, accuracy).context("not a place on Earth")?;
         let room = self.encrypted_room(room_id).await?;
-        let eid = matrix_sdk::ruma::EventId::parse(event_id)?;
-        let original = room.event(&eid, None).await.map_err(to_err)?;
-        let parsed = original.raw().deserialize().map_err(to_err)?;
+        let eid = crate::EventId::parse(event_id)?;
+        let original = room.event(&eid).await.map_err(to_err)?;
+        let parsed = original.typed().map_err(to_err)?;
         anyhow::ensure!(
-            Some(parsed.sender()) == self.client.user_id(),
+            Some(parsed.sender().as_str()) == self.t.user_id().as_deref(),
             "only your own messages"
         );
         let content = RoomMessageEventContent::new(MessageType::Location(
             LocationMessageEventContent::new(format!("{LIVE_MARK}{until_ms}"), geo),
         ))
-        .make_replacement(ReplacementMetadata::new(eid, None));
+        .make_replacement(ReplacementMetadata::new(format::event_id(&eid)?, None));
         room.send(content).await.map_err(to_err)?;
         Ok(())
     }
 
     /// The room, only if it is end-to-end encrypted.
-    async fn encrypted_room(&self, room_id: &RoomId) -> Result<matrix_sdk::Room> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+    async fn encrypted_room(&self, room_id: &RoomId) -> Result<Room> {
+        let room = self.room_or_err(room_id)?;
         if !room
-            .latest_encryption_state()
-            .await
-            .map_err(to_err)?
-            .is_encrypted()
+            .is_encrypted().await?
         {
             bail!("refusing to send into a room without encryption");
         }
@@ -1933,12 +1820,9 @@ impl Engine {
         extra: &str,
         photos: Vec<(String, String, Vec<u8>)>,
     ) -> Result<String> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         if !room
-            .latest_encryption_state()
-            .await
-            .map_err(to_err)?
-            .is_encrypted()
+            .is_encrypted().await?
         {
             bail!("refusing to send into a room without encryption");
         }
@@ -2017,12 +1901,7 @@ impl Engine {
                 let at = sent.iter().position(|i| *i == n).context("photo for a blank answer")?;
                 Some(at)
             };
-            let mut cursor = std::io::Cursor::new(data);
-            let file = self
-                .client
-                .upload_encrypted_file(&mut cursor)
-                .await
-                .map_err(to_err)?;
+            let file = self.t.upload_encrypted(data).await?;
             let media = serde_json::json!({ "file": file, "mimetype": mime });
             match target {
                 None => content["media"] = media,
@@ -2041,12 +1920,12 @@ impl Engine {
             .send_raw(poll::START, { let mut c = content; topic::stamp(room_id.as_str(), &mut c); c })
             .await
             .map_err(to_err)?;
-        Ok(r.response.event_id.to_string())
+        Ok(r.to_string())
     }
 
     /// A member adds an answer to a poll that allows it.
     pub async fn add_poll_option(&self, room_id: &RoomId, poll_id: &str, text: &str) -> Result<String> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         let start = self.poll_start(&room, poll_id).await?;
         anyhow::ensure!(start["content"]["add_options"].as_bool() == Some(true), "adding answers is off");
         anyhow::ensure!(!self.poll_closed(&room, poll_id).await, "poll closed");
@@ -2075,17 +1954,14 @@ impl Engine {
             .send_raw(poll::OPTION, serde_json::json!({ "poll": poll_id, "text": text }))
             .await
             .map_err(to_err)?;
-        Ok(r.response.event_id.to_string())
+        Ok(r.to_string())
     }
 
     /// The decrypted photo of a poll: `slot` "" = under the question, else
     /// an answer id.
     pub async fn poll_photo(&self, room_id: &RoomId, poll_id: &str, slot: &str) -> Result<Vec<u8>> {
-        use matrix_sdk::{
-            media::{MediaFormat, MediaRequestParameters},
-            ruma::events::room::{EncryptedFile, MediaSource},
-        };
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        use crate::format::events::room::EncryptedFile;
+        let room = self.room_or_err(room_id)?;
         let start = self.poll_start(&room, poll_id).await?;
         let c = &start["content"];
         let media = if slot.is_empty() {
@@ -2098,22 +1974,12 @@ impl Engine {
                 .unwrap_or_default()
         };
         let file: EncryptedFile = serde_json::from_value(media["file"].clone()).context("no photo")?;
-        self.client
-            .media()
-            .get_media_content(
-                &MediaRequestParameters {
-                    source: MediaSource::Encrypted(Box::new(file)),
-                    format: MediaFormat::File,
-                },
-                true,
-            )
-            .await
-            .map_err(to_err)
+        self.t.download(&MediaRef::Encrypted(serde_json::to_value(&file)?), true).await
     }
 
     /// Votes (or changes my vote; an empty list takes it back).
     pub async fn vote(&self, room_id: &RoomId, poll_id: &str, choices: &[String]) -> Result<()> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         let start = self.poll_start(&room, poll_id).await?;
         anyhow::ensure!(!self.poll_closed(&room, poll_id).await, "poll closed");
         anyhow::ensure!(
@@ -2131,34 +1997,16 @@ impl Engine {
             return Ok(());
         }
         // Anonymous: only to the maker's phone(s), end-to-end encrypted.
-        let me = self.client.user_id().context("not logged in")?.to_string();
+        let me = self.t.user_id().context("not logged in")?.to_string();
         if maker == me {
             Box::pin(self.count_anonymous_vote(room_id.as_str(), poll_id, &me, choices.to_vec()))
                 .await?;
         } else {
-            let uid = <&UserId>::try_from(maker.as_str()).map_err(to_err)?;
-            let devices = self
-                .client
-                .encryption()
-                .get_user_devices(uid)
-                .await
-                .map_err(to_err)?;
-            let list: Vec<_> = devices.devices().collect();
-            anyhow::ensure!(!list.is_empty(), "the poll maker has no devices");
+            let uid = UserId::parse(maker.as_str())?;
             let content = serde_json::json!({ "room": room_id.as_str(), "poll": poll_id, "choices": choices });
-            let raw = matrix_sdk::ruma::serde::Raw::new(&content)?.cast_unchecked();
-            let failed = self
-                .client
-                .encryption()
-                .encrypt_and_send_raw_to_device(
-                    list.iter().collect(),
-                    poll::VOTE,
-                    raw,
-                    matrix_sdk_base::crypto::CollectStrategy::AllDevices,
-                )
-                .await
-                .map_err(to_err)?;
-            anyhow::ensure!(failed.len() < list.len(), "vote could not be delivered");
+            let (devices, failed) = self.t.send_to_devices(&uid, poll::VOTE, &content).await?;
+            anyhow::ensure!(devices > 0, "the poll maker has no devices");
+            anyhow::ensure!(failed < devices, "vote could not be delivered");
         }
         self.load_my_votes().await;
         let snapshot = {
@@ -2166,9 +2014,8 @@ impl Engine {
             g.insert(poll_id.to_owned(), choices.to_vec());
             g.clone()
         };
-        self.client
-            .state_store()
-            .set_custom_value_no_read(b"burumy.myvotes.v1", serde_json::to_vec(&snapshot)?)
+        self.t
+            .local_set(b"burumy.myvotes.v1", serde_json::to_vec(&snapshot)?)
             .await
             .map_err(to_err)?;
         Ok(())
@@ -2177,12 +2024,9 @@ impl Engine {
     /// Rings the other side(s): a small encrypted event with a random call
     /// id and a fresh media key. Returns the call id.
     pub async fn start_call(&self, room_id: &RoomId, video: bool) -> Result<String> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         if !room
-            .latest_encryption_state()
-            .await
-            .map_err(to_err)?
-            .is_encrypted()
+            .is_encrypted().await?
         {
             bail!("refusing to call in a room without encryption");
         }
@@ -2200,7 +2044,7 @@ impl Engine {
     }
 
     pub async fn answer_call(&self, room_id: &RoomId, call_id: &str) -> Result<()> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         room.send_raw(call::ANSWER, serde_json::json!({ "call": call_id }))
             .await
             .map_err(to_err)?;
@@ -2209,7 +2053,7 @@ impl Engine {
 
     /// reason: "end", "decline" or "busy".
     pub async fn hangup_call(&self, room_id: &RoomId, call_id: &str, reason: &str) -> Result<()> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         let reason = if ["end", "decline", "busy"].contains(&reason) {
             reason
         } else {
@@ -2227,10 +2071,10 @@ impl Engine {
     /// The invite event of a call (decrypted), from the local copy.
     async fn call_invite(
         &self,
-        room: &matrix_sdk::Room,
+        room: &Room,
         call_id: &str,
     ) -> Result<serde_json::Value> {
-        let find = |events: &[matrix_sdk::deserialized_responses::TimelineEvent]| {
+        let find = |events: &[transport::Event]| {
             events.iter().filter_map(|e| trusted_json(e)).find(|v| {
                 v["type"].as_str() == Some(call::INVITE)
                     && v["content"]["call"].as_str() == Some(call_id)
@@ -2241,15 +2085,13 @@ impl Engine {
             return Ok(v);
         }
         // Not synced yet (e.g. my own call a moment ago): ask the server.
-        let mut opts = MessagesOptions::backward();
-        opts.limit = 50u32.into();
-        let page = room.messages(opts).await.map_err(to_err)?;
-        find(&page.chunk).context("call not found")
+        let page = room.latest_from_server(50).await?;
+        find(&page).context("call not found")
     }
 
     /// Where one call stands now ("ringing", "ongoing", "ended", ...).
     pub async fn call_state(&self, room_id: &RoomId, call_id: &str) -> Result<String> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         let (cache, _drop) = room.event_cache().await.map_err(to_err)?;
         let raws: Vec<serde_json::Value> = cache
             .events()
@@ -2266,10 +2108,15 @@ impl Engine {
 
     /// Calls ringing for me right now (newest first).
     pub async fn ringing_calls(&self) -> Result<Vec<RingingCall>> {
-        let me = self.client.user_id().context("not logged in")?.to_string();
+        let me = self.t.user_id().context("not logged in")?.to_string();
         let now = now_ms();
+        // Hidden / erased chats and people never ring (three passwords; v3 검수 D1, D2).
+        let q = self.quiet_state().await.unwrap_or_default();
         let mut out = vec![];
-        for room in self.client.joined_rooms() {
+        for room in self.joined_rooms() {
+            if self.is_quiet(room.room_id(), &q).await {
+                continue;
+            }
             let Ok((cache, _drop)) = room.event_cache().await else {
                 continue;
             };
@@ -2292,7 +2139,7 @@ impl Engine {
                     .and_then(|v| v["sender"].as_str())
                     .unwrap_or_default()
                     .to_owned();
-                if from == me {
+                if from == me || self.is_quiet_user(&from, &q) || self.is_stranger(&from, &q) {
                     continue;
                 }
                 out.push(RingingCall {
@@ -2333,10 +2180,15 @@ impl Engine {
     /// Every call this phone knows about, newest first (Calls tab). Built
     /// only from the encrypted chat events kept on this phone.
     pub async fn call_log(&self, max: usize) -> Result<Vec<CallLogEntry>> {
-        let me = self.client.user_id().context("not logged in")?.to_string();
+        let me = self.t.user_id().context("not logged in")?.to_string();
         let now = now_ms();
+        // Hidden / erased chats and people stay out of the Calls tab too.
+        let q = self.quiet_state().await.unwrap_or_default();
         let mut out = vec![];
-        for room in self.client.joined_rooms() {
+        for room in self.joined_rooms() {
+            if self.is_quiet(room.room_id(), &q).await {
+                continue;
+            }
             let Ok((cache, _drop)) = room.event_cache().await else {
                 continue;
             };
@@ -2350,6 +2202,9 @@ impl Engine {
                     .and_then(|v| v["sender"].as_str())
                     .unwrap_or_default()
                     .to_owned();
+                if from != me && (self.is_quiet_user(&from, &q) || self.is_stranger(&from, &q)) {
+                    continue;
+                }
                 out.push(CallLogEntry {
                     room_id: room.room_id().to_string(),
                     call_id: c.call_id,
@@ -2371,10 +2226,7 @@ impl Engine {
     /// A short-lived Matrix OpenID token: proves who I am to our own small
     /// services (call pass, trust list) without giving them my login token.
     pub async fn openid_token(&self) -> Result<String> {
-        use matrix_sdk::ruma::api::client::account::request_openid_token::v3::Request;
-        let me = self.client.user_id().context("not logged in")?.to_owned();
-        let t = self.client.send(Request::new(me)).await.map_err(to_err)?;
-        Ok(t.access_token)
+        self.t.identity_token().await
     }
 
     /// What the app needs to ask for a call pass itself (used on the web):
@@ -2384,17 +2236,14 @@ impl Engine {
         room_id: &RoomId,
         call_id: &str,
     ) -> Result<(String, String, bool)> {
-        use matrix_sdk::ruma::api::client::account::request_openid_token::v3::Request;
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         let invite = self.call_invite(&room, call_id).await?;
         let key = invite["content"]["key"]
             .as_str()
             .context("no media key")?
             .to_owned();
         let video = invite["content"]["video"].as_bool().unwrap_or(false);
-        let me = self.client.user_id().context("not logged in")?.to_owned();
-        let t = self.client.send(Request::new(me)).await.map_err(to_err)?;
-        Ok((t.access_token, key, video))
+        Ok((self.t.identity_token().await?, key, video))
     }
 
     /// Asks our call-pass service for a ticket into the call. Proves who I
@@ -2429,28 +2278,26 @@ impl Engine {
 
     /// The maker closes the poll; numbers stay, no more votes.
     pub async fn close_poll(&self, room_id: &RoomId, poll_id: &str) -> Result<()> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         let start = self.poll_start(&room, poll_id).await?;
         anyhow::ensure!(
-            start["sender"].as_str() == self.client.user_id().map(|u| u.as_str()),
+            start["sender"].as_str() == self.t.user_id().as_deref(),
             "only the maker can close"
         );
         if start["content"]["anonymous"].as_bool() == Some(true)
             && start["content"]["hide_results"].as_bool() == Some(true)
         {
             let book: poll::MakerBook = self
-                .client
-                .state_store()
-                .get_custom_value(format!("burumy.pollbook.{poll_id}").as_bytes())
+                .t
+                .local_get(format!("burumy.pollbook.{poll_id}").as_bytes())
                 .await
                 .map_err(to_err)?
                 .and_then(|b| serde_json::from_slice(&b).ok())
                 .unwrap_or_default();
             self.post_tally(&room, poll_id, &book).await?;
             let _ = self
-                .client
-                .state_store()
-                .set_custom_value_no_read(format!("burumy.pollfinal.{poll_id}").as_bytes(), vec![1])
+                .t
+                .local_set(format!("burumy.pollfinal.{poll_id}").as_bytes(), vec![1])
                 .await;
         }
         room.send_raw(poll::END, serde_json::json!({ "poll": poll_id }))
@@ -2461,42 +2308,21 @@ impl Engine {
 
     /// Turns on the 대화 복구 키: key backup + secret storage. Returns the key.
     pub async fn enable_recovery(&self) -> Result<String> {
-        let key = self
-            .client
-            .encryption()
-            .recovery()
-            .enable()
-            .wait_for_backups_to_upload()
-            .await
-            .map_err(to_err)?;
-        Ok(key)
+        self.t.enable_recovery().await
     }
 
     /// Opens old messages on a new device with the 대화 복구 키.
     pub async fn recover(&self, recovery_key: &str) -> Result<()> {
-        self.client
-            .encryption()
-            .recovery()
-            .recover(recovery_key)
-            .await
-            .map_err(to_err)?;
-        Ok(())
+        self.t.recover(recovery_key).await
     }
 
     pub async fn download_keys_for(&self, room_id: &RoomId) -> Result<()> {
-        self.client
-            .encryption()
-            .backups()
-            .download_room_keys_for_room(room_id)
-            .await
-            .map_err(to_err)?;
-        Ok(())
+        self.t.download_room_keys(room_id).await
     }
 
     /// New end-to-end encrypted 1:1 chat.
     pub async fn create_dm(&self, other: &UserId) -> Result<OwnedRoomId> {
-        let room = self.client.create_dm(other).await.map_err(to_err)?;
-        Ok(room.room_id().to_owned())
+        self.t.create_dm(other).await
     }
 
     /// New 1:1 chat that carries an 아이디 키 proof (made by the app from the
@@ -2510,39 +2336,29 @@ impl Engine {
         if !proof.starts_with(ID_KEY_PREFIX) || proof.len() > 64 {
             bail!("bad id key proof");
         }
-        use matrix_sdk::ruma::{
-            api::client::room::{Visibility, create_room::v3::{Request as CreateRoom, RoomPreset}},
-            events::{InitialStateEvent, room::encryption::RoomEncryptionEventContent},
-            serde::Raw,
-        };
-        let mut req = CreateRoom::new();
-        req.name = Some(proof.to_owned());
-        req.invite = vec![other.to_owned()];
-        req.is_direct = true;
-        req.preset = Some(RoomPreset::TrustedPrivateChat);
-        req.visibility = Visibility::Private;
-        req.initial_state = vec![
-            Raw::new(&InitialStateEvent::new(
-                Default::default(),
-                RoomEncryptionEventContent::with_recommended_defaults(),
-            ))?
-            .cast(),
-        ];
-        let room = self.client.create_room(req).await.map_err(to_err)?;
-        Ok(room.room_id().to_owned())
+        self.t
+            .create_room(transport::NewRoom {
+                name: Some(proof.to_owned()),
+                invite: vec![other.to_owned()],
+                direct: true,
+                preset: transport::Preset::TrustedPrivate,
+                encrypted: true,
+                ..Default::default()
+            })
+            .await
     }
 
     pub async fn join(&self, room_id: &RoomId) -> Result<()> {
-        self.client.join_room_by_id(room_id).await.map_err(to_err)?;
-        Ok(())
+        self.t.join(room_id).await
+    }
+
+    /// Chats I am in (ids).
+    pub fn joined_room_ids(&self) -> Vec<OwnedRoomId> {
+        self.t.rooms(transport::Membership::Joined)
     }
 
     pub fn invited_rooms(&self) -> Vec<OwnedRoomId> {
-        self.client
-            .invited_rooms()
-            .iter()
-            .map(|r| r.room_id().to_owned())
-            .collect()
+        self.t.rooms(transport::Membership::Invited)
     }
 
     /// Invitations to show (quiet people's invitations are left waiting).
@@ -2563,12 +2379,9 @@ impl Engine {
             vec![]
         };
         let mut out = Vec::new();
-        for r in self.client.invited_rooms() {
-            let inviter = r
-                .invite_details()
-                .await
-                .ok()
-                .map(|d| d.inviter_id.to_string());
+        for id in self.t.rooms(transport::Membership::Invited) {
+            let Some(r) = self.room(&id) else { continue };
+            let inviter = r.inviter().await.map(|u| u.to_string());
             if inviter
                 .as_ref()
                 .is_some_and(|u| self.is_quiet_user(u, &q) || self.is_stranger(u, &q))
@@ -2597,15 +2410,10 @@ impl Engine {
             if self.is_community(&id).await {
                 continue;
             }
-            let Some(r) = self.client.get_room(&id) else {
+            let Some(r) = self.room(&id) else {
                 continue;
             };
-            let inviter = r
-                .invite_details()
-                .await
-                .ok()
-                .map(|d| d.inviter_id.to_string())
-                .unwrap_or_default();
+            let inviter = r.inviter().await.map(|u| u.to_string()).unwrap_or_default();
             let direct = r.is_direct().await.unwrap_or(false);
             // Only a name the room really has; the app shows the sender otherwise.
             // A 1:1 invitation passes on its 아이디 키 proof here (the app checks it).
@@ -2626,7 +2434,7 @@ impl Engine {
 
     /// Says no to an invitation.
     pub async fn decline(&self, room_id: &RoomId) -> Result<()> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         room.leave().await.map_err(to_err)?;
         Ok(())
     }
@@ -2635,33 +2443,25 @@ impl Engine {
     /// my contacts add me. The leave carries a fixed marker (nothing else),
     /// so the room's admins can offer me the invite link instead (tip 385).
     pub async fn decline_blocked(&self, room_id: &RoomId) -> Result<()> {
-        use matrix_sdk::ruma::api::client::membership::leave_room;
-        let mut req = leave_room::v3::Request::new(room_id.to_owned());
-        req.reason = Some(INVITES_BLOCKED.to_owned());
-        self.client.send(req).await.map_err(to_err)?;
+        self.t.leave(room_id, Some(INVITES_BLOCKED)).await?;
         Ok(())
     }
 
     /// People who turned down an invitation to this room because they only
     /// take invitations from contacts (and haven't joined since).
     pub async fn invites_blocked(&self, room_id: &RoomId) -> Vec<String> {
-        let Some(room) = self.client.get_room(room_id) else {
+        let Some(room) = self.room(room_id) else {
             return vec![];
         };
-        let me = self.client.user_id().map(|u| u.to_string()).unwrap_or_default();
+        let me = self.t.user_id().map(|u| u.to_string()).unwrap_or_default();
         let Ok(list) = room
-            .get_state_events(matrix_sdk::ruma::events::StateEventType::RoomMember)
+            .state_all(kinds::MEMBER)
             .await
         else {
             return vec![];
         };
         list.iter()
-            .filter_map(|r| {
-                let s = match r {
-                    matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState::Sync(r) => r.json().get(),
-                    matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState::Stripped(r) => r.json().get(),
-                };
-                let v: serde_json::Value = serde_json::from_str(s).ok()?;
+            .filter_map(|v| {
                 let who = v["state_key"].as_str()?;
                 (v["content"]["membership"].as_str() == Some("leave")
                     && v["content"]["reason"].as_str() == Some(INVITES_BLOCKED)
@@ -2673,12 +2473,9 @@ impl Engine {
     }
 
     pub async fn is_encrypted(&self, room_id: &RoomId) -> Result<bool> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         Ok(room
-            .latest_encryption_state()
-            .await
-            .map_err(to_err)?
-            .is_encrypted())
+            .is_encrypted().await?)
     }
 
     /// 보내는 이름 (tips 472 + 310): from now on my messages in this chat
@@ -2721,12 +2518,9 @@ impl Engine {
         silent: bool,
         link: &LinkChoice,
     ) -> Result<String> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         if !room
-            .latest_encryption_state()
-            .await
-            .map_err(to_err)?
-            .is_encrypted()
+            .is_encrypted().await?
         {
             bail!("refusing to send into a room without encryption");
         }
@@ -2784,8 +2578,7 @@ impl Engine {
         card["site"] = page.site.unwrap_or_else(|| preview::host(&url)).into();
         if let Some(img) = page.image_url.filter(|u| preview::check_web(u).is_ok()) {
             if let Ok((mime, data)) = preview::fetch_image(&img).await {
-                let mut cursor = std::io::Cursor::new(data);
-                if let Ok(file) = self.client.upload_encrypted_file(&mut cursor).await {
+                if let Ok(file) = self.t.upload_encrypted(data).await {
                     card["image"] = serde_json::json!({ "file": file, "mimetype": mime });
                 }
             }
@@ -2795,31 +2588,17 @@ impl Engine {
 
     /// The decrypted picture of a message's link card.
     pub async fn preview_image(&self, room_id: &RoomId, event_id: &str) -> Result<Vec<u8>> {
-        use matrix_sdk::{
-            media::{MediaFormat, MediaRequestParameters},
-            ruma::events::room::{EncryptedFile, MediaSource},
-        };
-        let room = self.client.get_room(room_id).context("unknown room")?;
-        let eid = <&matrix_sdk::ruma::EventId>::try_from(event_id).map_err(to_err)?;
-        let ev = room.event(eid, None).await.map_err(to_err)?;
-        let v: serde_json::Value = ev.raw().deserialize_as().map_err(to_err)?;
+        use crate::format::events::room::EncryptedFile;
+        let room = self.room_or_err(room_id)?;
+        let eid = &crate::EventId::parse(event_id)?;
+        let ev = room.event(eid).await.map_err(to_err)?;
+        let v: serde_json::Value = ev.parsed().map_err(to_err)?;
         let file = v
             .get("content")
             .and_then(|c| c.get(PREVIEW_FIELD)?.get("image")?.get("file"))
             .context("no picture")?;
         let file: EncryptedFile = serde_json::from_value(file.clone())?;
-        let source = MediaSource::Encrypted(Box::new(file));
-        self.client
-            .media()
-            .get_media_content(
-                &MediaRequestParameters {
-                    source,
-                    format: MediaFormat::File,
-                },
-                false,
-            )
-            .await
-            .map_err(to_err)
+        self.t.download(&MediaRef::Encrypted(serde_json::to_value(&file)?), false).await
     }
 
     /// Encrypts bytes on this phone and uploads them; returns the file
@@ -2830,42 +2609,24 @@ impl Engine {
             !data.is_empty() && data.len() <= 50 * 1024 * 1024,
             "file size"
         );
-        let mut cursor = std::io::Cursor::new(data);
-        let file = self
-            .client
-            .upload_encrypted_file(&mut cursor)
-            .await
-            .map_err(to_err)?;
+        let file = self.t.upload_encrypted(data).await?;
         Ok(serde_json::to_string(&file)?)
     }
 
     /// Downloads and decrypts one file reference that came inside an
     /// encrypted message (a long post or one of its photos).
     pub async fn download_encrypted(&self, file: &str) -> Result<Vec<u8>> {
-        use matrix_sdk::{
-            media::{MediaFormat, MediaRequestParameters},
-            ruma::events::room::{EncryptedFile, MediaSource},
-        };
+        use crate::format::events::room::EncryptedFile;
         let v: serde_json::Value = serde_json::from_str(file)?;
         let v = article::clean_file(&v).context("bad file reference")?;
         let file: EncryptedFile = serde_json::from_value(v)?;
-        self.client
-            .media()
-            .get_media_content(
-                &MediaRequestParameters {
-                    source: MediaSource::Encrypted(Box::new(file)),
-                    format: MediaFormat::File,
-                },
-                false,
-            )
-            .await
-            .map_err(to_err)
+        self.t.download(&MediaRef::Encrypted(serde_json::to_value(&file)?), false).await
     }
 
     /// Opens a long post: its document (from the card, or downloaded and
     /// decrypted), checked again on this phone. Returns JSON.
     pub async fn open_article(&self, room_id: &RoomId, event_id: &str) -> Result<String> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         let v = self.card_start(&room, event_id).await?;
         anyhow::ensure!(
             v["content"]["kind"].as_str() == Some("article"),
@@ -2912,7 +2673,7 @@ impl Engine {
     /// encrypted content.
     async fn send_timed(
         &self,
-        room: &matrix_sdk::Room,
+        room: &Room,
         content: RoomMessageEventContent,
     ) -> Result<String> {
         Box::pin(self.send_timed_with(room, content, false)).await
@@ -2920,7 +2681,7 @@ impl Engine {
 
     async fn send_timed_with(
         &self,
-        room: &matrix_sdk::Room,
+        room: &Room,
         content: RoomMessageEventContent,
         view_once: bool,
     ) -> Result<String> {
@@ -2935,7 +2696,7 @@ impl Engine {
 
     async fn send_timed_value(
         &self,
-        room: &matrix_sdk::Room,
+        room: &Room,
         mut v: serde_json::Value,
     ) -> Result<String> {
         let ttl = Box::pin(self.timer(room.room_id())).await;
@@ -2949,7 +2710,7 @@ impl Engine {
             v[AS_FIELD] = a;
         }
         let r = room.send_raw("m.room.message", v).await.map_err(to_err)?;
-        Ok(r.response.event_id.to_string())
+        Ok(r.to_string())
     }
 
     /// Passes a message on to another chat. Photos and files are not
@@ -2958,13 +2719,10 @@ impl Engine {
     /// where it came from or who wrote it. View-once photos can't be
     /// forwarded.
     pub async fn forward(&self, from: &RoomId, event_id: &str, to: &RoomId) -> Result<String> {
-        let src = self.client.get_room(from).context("unknown room")?;
-        let dst = self.client.get_room(to).context("unknown room")?;
+        let src = self.room_or_err(from)?;
+        let dst = self.room_or_err(to)?;
         if !dst
-            .latest_encryption_state()
-            .await
-            .map_err(to_err)?
-            .is_encrypted()
+            .is_encrypted().await?
         {
             bail!("refusing to send into a room without encryption");
         }
@@ -3000,9 +2758,9 @@ impl Engine {
             let mut v = serde_json::to_value(RoomMessageEventContent::text_plain(
                 m.body.clone().unwrap_or_default(),
             ))?;
-            let eid = <&matrix_sdk::ruma::EventId>::try_from(event_id).map_err(to_err)?;
-            if let Ok(ev) = src.event(eid, None).await {
-                let raw: serde_json::Value = ev.raw().deserialize_as().unwrap_or_default();
+            let eid = &crate::EventId::parse(event_id)?;
+            if let Ok(ev) = src.event(eid).await {
+                let raw: serde_json::Value = ev.parsed().unwrap_or_default();
                 if let Some(card) = raw.get("content").and_then(|c| c.get(PREVIEW_FIELD)) {
                     v[PREVIEW_FIELD] = card.clone();
                 }
@@ -3013,9 +2771,9 @@ impl Engine {
                 ["image", "video", "audio", "file", "sticker"].contains(&m.kind.as_str()),
                 "this message can't be forwarded"
             );
-            let eid = <&matrix_sdk::ruma::EventId>::try_from(event_id).map_err(to_err)?;
-            let ev = src.event(eid, None).await.map_err(to_err)?;
-            let v: serde_json::Value = ev.raw().deserialize_as().map_err(to_err)?;
+            let eid = &crate::EventId::parse(event_id)?;
+            let ev = src.event(eid).await.map_err(to_err)?;
+            let v: serde_json::Value = ev.parsed().map_err(to_err)?;
             v.get("content").cloned().context("no content")?
         };
         if let Some(c) = content.as_object_mut() {
@@ -3048,13 +2806,14 @@ impl Engine {
         let mut hits = self
             .search_room(room_id, "text", &term, max_events, &self.unseen(&q))
             .await?;
+        self.drop_unshown(&q, &mut hits);
         hits.reverse();
         Ok(hits)
     }
 
     /// The chat's current timer in seconds (0 = off): the latest timer line.
     pub async fn timer(&self, room_id: &RoomId) -> u64 {
-        let Some(room) = self.client.get_room(room_id) else {
+        let Some(room) = self.room(room_id) else {
             return 0;
         };
         let Ok((cache, _drop)) = room.event_cache().await else {
@@ -3104,66 +2863,33 @@ impl Engine {
 
     /// Turns notifications for a chat off (on = muted) or back on.
     pub async fn set_chat_muted(&self, room_id: &RoomId, on: bool) -> Result<()> {
-        let ns = self.client.notification_settings().await;
-        if on {
-            ns.set_room_notification_mode(
-                room_id,
-                matrix_sdk::notification_settings::RoomNotificationMode::Mute,
-            )
-            .await
-            .map_err(to_err)?;
-        } else {
-            ns.delete_user_defined_room_rules(room_id)
-                .await
-                .map_err(to_err)?;
-        }
-        Ok(())
+        self.t.set_room_muted(room_id, on).await
     }
 
     /// My shown name (falls back to the ID's first part).
     pub async fn my_name(&self) -> Result<String> {
-        let n = self
-            .client
-            .account()
-            .get_display_name()
-            .await
-            .map_err(to_err)?;
+        let n = self.t.my_display_name().await?;
         Ok(n.unwrap_or_else(|| {
-            self.client
-                .user_id()
+            self.t.user_id()
                 .map(|u| u.localpart().to_owned())
                 .unwrap_or_default()
         }))
     }
 
     pub async fn set_my_name(&self, name: &str) -> Result<()> {
-        self.client
-            .account()
-            .set_display_name(Some(name))
-            .await
-            .map_err(to_err)?;
-        Ok(())
+        self.t.set_display_name(Some(name)).await
     }
 
     /// About me (자기소개). Kept as a profile field on our server, so
     /// everyone who knows my ID can read it (like a name or photo).
     pub async fn set_my_bio(&self, text: &str) -> Result<()> {
-        use matrix_sdk::ruma::profile::{ProfileFieldName, ProfileFieldValue};
-        let account = self.client.account();
         if text.trim().is_empty() {
-            account
-                .delete_profile_field(ProfileFieldName::from(BIO_FIELD))
-                .await
-                .map_err(to_err)?;
+            self.t.set_profile_field(BIO_FIELD, None).await
         } else {
-            let v = ProfileFieldValue::new(
-                BIO_FIELD,
-                serde_json::Value::String(text.trim().to_owned()),
-            )
-            .map_err(to_err)?;
-            account.set_profile_field(v).await.map_err(to_err)?;
+            self.t
+                .set_profile_field(BIO_FIELD, Some(serde_json::Value::String(text.trim().to_owned())))
+                .await
         }
-        Ok(())
     }
 
     /// Someone's about-me text ("" when none or the server can't tell).
@@ -3171,13 +2897,9 @@ impl Engine {
         let Ok(user) = OwnedUserId::try_from(user_id) else {
             return Ok(String::new());
         };
-        let v = self
-            .client
-            .account()
-            .fetch_profile_field_of(user, BIO_FIELD.into())
-            .await;
+        let v = self.t.profile_field_of(&user, BIO_FIELD).await;
         Ok(match v {
-            Ok(Some(v)) => v.value().as_str().unwrap_or_default().to_owned(),
+            Ok(Some(v)) => v.as_str().unwrap_or_default().to_owned(),
             _ => String::new(),
         })
     }
@@ -3185,30 +2907,15 @@ impl Engine {
     /// My profile photo. Note: profile photos are stored on our server
     /// (like every messenger's), not end-to-end encrypted.
     pub async fn my_photo(&self) -> Result<Option<Vec<u8>>> {
-        self.client
-            .account()
-            .get_avatar(matrix_sdk::media::MediaFormat::File)
-            .await
-            .map_err(to_err)
+        self.t.my_avatar().await
     }
 
     pub async fn set_my_photo(&self, mime: &str, data: Vec<u8>) -> Result<()> {
         // No bytes: take the photo off.
         if data.is_empty() {
-            self.client
-                .account()
-                .set_avatar_url(None)
-                .await
-                .map_err(to_err)?;
-            return Ok(());
+            return self.t.set_my_avatar(None).await;
         }
-        let m: mime::Mime = mime.parse().map_err(to_err)?;
-        self.client
-            .account()
-            .upload_avatar(&m, data)
-            .await
-            .map_err(to_err)?;
-        Ok(())
+        self.t.set_my_avatar(Some((mime, data))).await
     }
 
     /// Shares my photo, about-me and birthday. [who_*]: "everyone" (also on
@@ -3228,7 +2935,6 @@ impl Engine {
         who_birthday: &str,
         only: &[String],
     ) -> Result<usize> {
-        use matrix_sdk::ruma::profile::{ProfileFieldName, ProfileFieldValue};
         anyhow::ensure!(birthday_ok(birthday), "bad birthday");
         anyhow::ensure!(bio.chars().count() <= 200, "about me too long");
         anyhow::ensure!(photo.is_empty() || mime.starts_with("image/"), "photo only");
@@ -3242,32 +2948,23 @@ impl Engine {
             }
             self.set_my_bio(if open(who_bio) { bio } else { "" })
                 .await?;
-            let account = self.client.account();
             if open(who_birthday) && !birthday.is_empty() {
-                let v = ProfileFieldValue::new(
-                    BIRTHDAY_FIELD,
-                    serde_json::Value::String(birthday.to_owned()),
-                )
-                .map_err(to_err)?;
-                account.set_profile_field(v).await.map_err(to_err)?;
+                self.t
+                    .set_profile_field(BIRTHDAY_FIELD, Some(serde_json::Value::String(birthday.to_owned())))
+                    .await?;
             } else {
                 // Nothing there yet is fine.
-                let _ = account
-                    .delete_profile_field(ProfileFieldName::from(BIRTHDAY_FIELD))
-                    .await;
+                let _ = self.t.set_profile_field(BIRTHDAY_FIELD, None).await;
             }
         }
         let quiet = self.quiet_state().await.unwrap_or_default();
         let mut rooms = vec![];
-        for room in self.client.joined_rooms() {
+        for room in self.joined_rooms() {
             if (only.is_empty() || only.iter().any(|r| r.as_str() == room.room_id().as_str()))
                 && room.is_direct().await.unwrap_or(false)
                 && !self.is_quiet(room.room_id(), &quiet).await
                 && room
-                    .latest_encryption_state()
-                    .await
-                    .map(|e| e.is_encrypted())
-                    .unwrap_or(false)
+                    .is_encrypted().await.unwrap_or(false)
             {
                 rooms.push(room);
             }
@@ -3280,12 +2977,7 @@ impl Engine {
             "birthday": if friends(who_birthday) { birthday } else { "" },
         });
         if friends(who_photo) && !photo.is_empty() {
-            let mut cursor = std::io::Cursor::new(photo);
-            let file = self
-                .client
-                .upload_encrypted_file(&mut cursor)
-                .await
-                .map_err(to_err)?;
+            let file = self.t.upload_encrypted(photo).await?;
             card["photo"] = serde_json::json!({ "file": file, "mimetype": mime });
         }
         let mut sent = 0;
@@ -3306,14 +2998,11 @@ impl Engine {
         let quiet = self.quiet_state().await.unwrap_or_default();
         let content = serde_json::json!({ "e": emoji, "until": until });
         let mut sent = 0;
-        for room in self.client.joined_rooms() {
+        for room in self.joined_rooms() {
             if room.is_direct().await.unwrap_or(false)
                 && !self.is_quiet(room.room_id(), &quiet).await
                 && room
-                    .latest_encryption_state()
-                    .await
-                    .map(|e| e.is_encrypted())
-                    .unwrap_or(false)
+                    .is_encrypted().await.unwrap_or(false)
                 && room.send_raw(STATUS_TYPE, content.clone()).await.is_ok()
             {
                 sent += 1;
@@ -3326,12 +3015,12 @@ impl Engine {
     pub async fn emoji_status_of(&self, user_id: &str) -> Result<(String, u64)> {
         let uid = OwnedUserId::try_from(user_id).map_err(to_err)?;
         let mut best: Option<(u64, serde_json::Value)> = None;
-        for room in self.client.joined_rooms() {
+        for room in self.joined_rooms() {
             if !room.is_direct().await.unwrap_or(false)
                 || !room
                     .direct_targets()
                     .iter()
-                    .any(|t| t.as_user_id() == Some(uid.as_ref()))
+                    .any(|t| t == &uid)
             {
                 continue;
             }
@@ -3358,18 +3047,15 @@ impl Engine {
     /// Someone's photo, about-me and birthday: the newest card they sent
     /// me in our 1:1 chat, else what they made public.
     pub async fn profile_of(&self, user_id: &str) -> Result<ProfileCard> {
-        use matrix_sdk::{
-            media::{MediaFormat, MediaRequestParameters},
-            ruma::events::room::{EncryptedFile, MediaSource},
-        };
+        use crate::format::events::room::EncryptedFile;
         let uid = OwnedUserId::try_from(user_id).map_err(to_err)?;
         let mut best: Option<(u64, serde_json::Value)> = None;
-        for room in self.client.joined_rooms() {
+        for room in self.joined_rooms() {
             if !room.is_direct().await.unwrap_or(false)
                 || !room
                     .direct_targets()
                     .iter()
-                    .any(|t| t.as_user_id() == Some(uid.as_ref()))
+                    .any(|t| t == &uid)
             {
                 continue;
             }
@@ -3377,7 +3063,7 @@ impl Engine {
                 continue;
             };
             for e in cache.events().await.unwrap_or_default() {
-                let Ok(v) = serde_json::from_str::<serde_json::Value>(e.raw().json().get()) else {
+                let Ok(v) = e.parsed() else {
                     continue;
                 };
                 if v.get("type").and_then(|t| t.as_str()) != Some(PROFILE_TYPE)
@@ -3397,18 +3083,10 @@ impl Engine {
         if let Some((_, c)) = best {
             let photo = match c.pointer("/photo/file") {
                 Some(f) => match serde_json::from_value::<EncryptedFile>(f.clone()) {
-                    Ok(file) => self
-                        .client
-                        .media()
-                        .get_media_content(
-                            &MediaRequestParameters {
-                                source: MediaSource::Encrypted(Box::new(file)),
-                                format: MediaFormat::File,
-                            },
-                            true,
-                        )
-                        .await
-                        .ok(),
+                    Ok(file) => match serde_json::to_value(&file) {
+                        Ok(f) => self.t.download(&MediaRef::Encrypted(f), true).await.ok(),
+                        Err(_) => None,
+                    },
                     Err(_) => None,
                 },
                 None => None,
@@ -3432,34 +3110,12 @@ impl Engine {
             });
         }
         // Public profile (everyone may see it).
-        let account = self.client.account();
-        let photo = match account.fetch_user_profile_of(&uid).await {
-            Ok(p) => match p
-                .get_static::<matrix_sdk::ruma::profile::AvatarUrl>()
-                .ok()
-                .flatten()
-            {
-                Some(url) => self
-                    .client
-                    .media()
-                    .get_media_content(
-                        &MediaRequestParameters {
-                            source: MediaSource::Plain(url),
-                            format: MediaFormat::File,
-                        },
-                        true,
-                    )
-                    .await
-                    .ok(),
-                None => None,
-            },
-            Err(_) => None,
+        let photo = match self.t.avatar_url_of(&uid).await {
+            Ok(Some(url)) => self.t.download(&MediaRef::Plain(url), true).await.ok(),
+            _ => None,
         };
-        let birthday = match account
-            .fetch_profile_field_of(uid.clone(), BIRTHDAY_FIELD.into())
-            .await
-        {
-            Ok(Some(v)) => v.value().as_str().unwrap_or_default().to_owned(),
+        let birthday = match self.t.profile_field_of(&uid, BIRTHDAY_FIELD).await {
+            Ok(Some(v)) => v.as_str().unwrap_or_default().to_owned(),
             _ => String::new(),
         };
         Ok(ProfileCard {
@@ -3476,34 +3132,15 @@ impl Engine {
 
     /// People in a chat with their role ("owner", "admin" or "member").
     pub async fn members(&self, room_id: &RoomId) -> Result<Vec<Member>> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
-        let list = room
-            .members(matrix_sdk::RoomMemberships::JOIN)
-            .await
-            .map_err(to_err)?;
+        let room = self.room_or_err(room_id)?;
+        let list = room.members(&[transport::Membership::Joined]).await?;
         let mut out: Vec<Member> = list
             .iter()
             .map(|m| {
-                let pl = m.power_level();
-                let role = match pl {
-                    matrix_sdk::ruma::events::room::power_levels::UserPowerLevel::Infinite => {
-                        "owner"
-                    }
-                    matrix_sdk::ruma::events::room::power_levels::UserPowerLevel::Int(i)
-                        if i64::from(i) >= 100 =>
-                    {
-                        "owner"
-                    }
-                    matrix_sdk::ruma::events::room::power_levels::UserPowerLevel::Int(i)
-                        if i64::from(i) >= 50 =>
-                    {
-                        "admin"
-                    }
-                    matrix_sdk::ruma::events::room::power_levels::UserPowerLevel::Int(i)
-                        if i64::from(i) < 0 =>
-                    {
-                        "muted"
-                    }
+                let role = match m.level {
+                    i if i >= 100 => "owner",
+                    i if i >= 50 => "admin",
+                    i if i < 0 => "muted",
                     _ => "member",
                 };
                 Member {
@@ -3513,7 +3150,7 @@ impl Engine {
                         .map(str::to_owned)
                         .unwrap_or_else(|| m.user_id().localpart().to_owned()),
                     role: role.into(),
-                    since: m.event().timestamp().map(u64::from).unwrap_or(0),
+                    since: m.since,
                 }
             })
             .collect();
@@ -3532,7 +3169,7 @@ impl Engine {
 
     /// Leaves a chat and removes it from this device's list.
     pub async fn leave(&self, room_id: &RoomId) -> Result<()> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         room.leave().await.map_err(to_err)?;
         let _ = room.forget().await;
         Ok(())
@@ -3540,7 +3177,7 @@ impl Engine {
 
     /// Sets the chat timer for everyone in the chat (0 = off).
     pub async fn set_timer(&self, room_id: &RoomId, seconds: u64) -> Result<()> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         let mut data = serde_json::Map::new();
         data.insert("seconds".into(), serde_json::Value::from(seconds));
         let r = room
@@ -3554,7 +3191,7 @@ impl Engine {
         if let Ok(mut m) = self.sent_timers.lock() {
             m.insert(
                 room_id.to_owned(),
-                (r.response.event_id.to_string(), seconds),
+                (r.to_string(), seconds),
             );
         }
         Ok(())
@@ -3565,7 +3202,7 @@ impl Engine {
     pub async fn run_expiry(&self) -> Result<usize> {
         let now = now_ms();
         let mut n = 0;
-        for room in self.client.joined_rooms() {
+        for room in self.joined_rooms() {
             let Ok((cache, _drop)) = room.event_cache().await else {
                 continue;
             };
@@ -3573,8 +3210,8 @@ impl Engine {
             // My view-once photos that were opened: delete them for everyone.
             for m in self.fold(&events) {
                 if m.mine && m.view_once && m.opened {
-                    let eid = matrix_sdk::ruma::EventId::parse(&m.event_id)?;
-                    if room.redact(&eid, None, None).await.is_ok() {
+                    let eid = crate::EventId::parse(&m.event_id)?;
+                    if room.redact(&eid, None).await.is_ok() {
                         n += 1;
                     }
                 }
@@ -3584,8 +3221,8 @@ impl Engine {
                     continue;
                 };
                 if m.mine && m.expires_at.is_some_and(|t| t <= now) {
-                    let eid = matrix_sdk::ruma::EventId::parse(&m.event_id)?;
-                    if room.redact(&eid, None, None).await.is_ok() {
+                    let eid = crate::EventId::parse(&m.event_id)?;
+                    if room.redact(&eid, None).await.is_ok() {
                         n += 1;
                     }
                 }
@@ -3616,12 +3253,9 @@ impl Engine {
         caption: &str,
     ) -> Result<String> {
         anyhow::ensure!(caption.chars().count() <= 4096, "caption too long");
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         if !room
-            .latest_encryption_state()
-            .await
-            .map_err(to_err)?
-            .is_encrypted()
+            .is_encrypted().await?
         {
             bail!("refusing to send into a room without encryption");
         }
@@ -3648,12 +3282,9 @@ impl Engine {
             return Box::pin(self.send_file_with(room_id, name, mime, data, caption)).await;
         }
         anyhow::ensure!(caption.chars().count() <= 4096, "caption too long");
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         if !room
-            .latest_encryption_state()
-            .await
-            .map_err(to_err)?
-            .is_encrypted()
+            .is_encrypted().await?
         {
             bail!("refusing to send into a room without encryption");
         }
@@ -3683,17 +3314,17 @@ impl Engine {
         caption_above: bool,
         file: Option<(String, String, Vec<u8>)>,
     ) -> Result<()> {
-        use matrix_sdk::ruma::events::room::message::ReplacementMetadata;
+        use format::events::room::message::ReplacementMetadata;
         anyhow::ensure!(caption.chars().count() <= 4096, "caption too long");
-        let room = self.client.get_room(room_id).context("unknown room")?;
-        let eid = matrix_sdk::ruma::EventId::parse(event_id)?;
-        let original = room.event(&eid, None).await.map_err(to_err)?;
-        let parsed = original.raw().deserialize().map_err(to_err)?;
-        anyhow::ensure!(Some(parsed.sender()) == self.client.user_id(), "only your own messages");
+        let room = self.room_or_err(room_id)?;
+        let eid = crate::EventId::parse(event_id)?;
+        let original = room.event(&eid).await.map_err(to_err)?;
+        let parsed = original.typed().map_err(to_err)?;
+        anyhow::ensure!(Some(parsed.sender().as_str()) == self.t.user_id().as_deref(), "only your own messages");
         let sent: u64 = parsed.origin_server_ts().get().into();
         let group = self.is_channel(room_id).await || room.joined_members_count() > 2;
         anyhow::ensure!(edit_window_open(group, sent, now_ms()), "edit window closed");
-        let raw: serde_json::Value = original.raw().deserialize_as().map_err(to_err)?;
+        let raw: serde_json::Value = original.parsed().map_err(to_err)?;
         let c = &raw["content"];
         anyhow::ensure!(
             c.get(VIEW_ONCE_FIELD).is_none() && c.get(LIVE_FIELD).is_none() && c.get(BUBBLE_FIELD).is_none(),
@@ -3719,21 +3350,21 @@ impl Engine {
             None => {
                 anyhow::ensure!(now.kind != "text", "nothing to change");
                 let from = now.media_from.clone().unwrap_or_else(|| event_id.to_owned());
-                let fid = matrix_sdk::ruma::EventId::parse(&from)?;
-                let fev = room.event(&fid, None).await.map_err(to_err)?;
+                let fid = crate::EventId::parse(&from)?;
+                let fev = room.event(&fid).await.map_err(to_err)?;
                 let AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::RoomMessage(SyncMessageLikeEvent::Original(m))) =
-                    fev.raw().deserialize().map_err(to_err)?
+                    fev.typed().map_err(to_err)?
                 else {
                     bail!("not a message")
                 };
                 let mt = match m.content.relates_to {
-                    Some(matrix_sdk::ruma::events::room::message::Relation::Replacement(r)) => r.new_content.msgtype,
+                    Some(format::events::room::message::Relation::Replacement(r)) => r.new_content.msgtype,
                     _ => m.content.msgtype,
                 };
                 with_caption(mt, caption)?
             }
         };
-        let content = RoomMessageEventContent::new(msgtype).make_replacement(ReplacementMetadata::new(eid, None));
+        let content = RoomMessageEventContent::new(msgtype).make_replacement(ReplacementMetadata::new(format::event_id(&eid)?, None));
         let mut v = serde_json::to_value(content)?;
         if caption_above && !caption.is_empty() {
             v["m.new_content"][CAPTION_ABOVE_FIELD] = true.into();
@@ -3754,24 +3385,16 @@ impl Engine {
         duration_ms: u64,
         waveform: &[u16],
     ) -> Result<String> {
-        use matrix_sdk::ruma::events::room::message::{AudioInfo, AudioMessageEventContent};
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        use format::events::room::message::{AudioInfo, AudioMessageEventContent};
+        let room = self.room_or_err(room_id)?;
         if !room
-            .latest_encryption_state()
-            .await
-            .map_err(to_err)?
-            .is_encrypted()
+            .is_encrypted().await?
         {
             bail!("refusing to send into a room without encryption");
         }
         anyhow::ensure!(mime.starts_with("audio/"), "voice must be audio");
-        let size = matrix_sdk::ruma::UInt::new(data.len() as u64);
-        let mut cursor = std::io::Cursor::new(data);
-        let file = self
-            .client
-            .upload_encrypted_file(&mut cursor)
-            .await
-            .map_err(to_err)?;
+        let size = format::UInt::new(data.len() as u64);
+        let file: EncryptedFile = serde_json::from_value(self.t.upload_encrypted(data).await?)?;
         let mut info = AudioInfo::new();
         (info.mimetype, info.size, info.duration) = (
             Some(mime.to_owned()),
@@ -3798,12 +3421,9 @@ impl Engine {
         mime: &str,
         data: Vec<u8>,
     ) -> Result<String> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         if !room
-            .latest_encryption_state()
-            .await
-            .map_err(to_err)?
-            .is_encrypted()
+            .is_encrypted().await?
         {
             bail!("refusing to send into a room without encryption");
         }
@@ -3831,36 +3451,23 @@ impl Engine {
         style: &str,
         caption: &str,
     ) -> Result<String> {
-        use matrix_sdk::ruma::events::room::ImageInfo;
-        use matrix_sdk::ruma::events::room::message::ImageMessageEventContent;
+        use format::events::room::ImageInfo;
+        use format::events::room::message::ImageMessageEventContent;
         anyhow::ensure!(caption.chars().count() <= 4096, "caption too long");
         anyhow::ensure!(mime.starts_with("image/"), "the still must be a photo");
         anyhow::ensure!(video_mime.starts_with("video/"), "the clip must be a video");
         anyhow::ensure!(!video.is_empty() && video.len() <= LIVE_MAX_BYTES, "clip too big");
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         if !room
-            .latest_encryption_state()
-            .await
-            .map_err(to_err)?
-            .is_encrypted()
+            .is_encrypted().await?
         {
             bail!("refusing to send into a room without encryption");
         }
         let clip_size = video.len();
-        let mut cursor = std::io::Cursor::new(video);
-        let clip = self
-            .client
-            .upload_encrypted_file(&mut cursor)
-            .await
-            .map_err(to_err)?;
+        let clip = self.t.upload_encrypted(video).await?;
         let photo = self.room_link(room_id).await.web.then(|| (mime.to_owned(), data.clone()));
-        let size = matrix_sdk::ruma::UInt::new(data.len() as u64);
-        let mut cursor = std::io::Cursor::new(data);
-        let file = self
-            .client
-            .upload_encrypted_file(&mut cursor)
-            .await
-            .map_err(to_err)?;
+        let size = format::UInt::new(data.len() as u64);
+        let file: EncryptedFile = serde_json::from_value(self.t.upload_encrypted(data).await?)?;
         let caption = caption.trim();
         let mut info = ImageInfo::new();
         (info.mimetype, info.size) = (Some(mime.to_owned()), size);
@@ -3888,14 +3495,11 @@ impl Engine {
 
     /// The decrypted moving clip of a 움직이는 사진 (mimetype, bytes).
     pub async fn live_video(&self, room_id: &RoomId, event_id: &str) -> Result<(String, Vec<u8>)> {
-        use matrix_sdk::{
-            media::{MediaFormat, MediaRequestParameters},
-            ruma::events::room::{EncryptedFile, MediaSource},
-        };
-        let room = self.client.get_room(room_id).context("unknown room")?;
-        let eid = <&matrix_sdk::ruma::EventId>::try_from(event_id).map_err(to_err)?;
-        let ev = room.event(eid, None).await.map_err(to_err)?;
-        let v: serde_json::Value = ev.raw().deserialize_as().map_err(to_err)?;
+        use crate::format::events::room::EncryptedFile;
+        let room = self.room_or_err(room_id)?;
+        let eid = &crate::EventId::parse(event_id)?;
+        let ev = room.event(eid).await.map_err(to_err)?;
+        let v: serde_json::Value = ev.parsed().map_err(to_err)?;
         let live = v
             .get("content")
             .and_then(|c| c.get(LIVE_FIELD))
@@ -3911,18 +3515,7 @@ impl Engine {
             .unwrap_or("video/mp4")
             .to_owned();
         let file: EncryptedFile = serde_json::from_value(live.get("file").context("no clip")?.clone())?;
-        let data = self
-            .client
-            .media()
-            .get_media_content(
-                &MediaRequestParameters {
-                    source: MediaSource::Encrypted(Box::new(file)),
-                    format: MediaFormat::File,
-                },
-                false,
-            )
-            .await
-            .map_err(to_err)?;
+        let data = self.t.download(&MediaRef::Encrypted(serde_json::to_value(&file)?), false).await?;
         anyhow::ensure!(data.len() <= LIVE_MAX_BYTES, "clip too big");
         Ok((mime, data))
     }
@@ -3932,18 +3525,13 @@ impl Engine {
     /// Encrypts and uploads a file and makes its message part (photo,
     /// video, audio or file) with the words in [caption].
     async fn media_msgtype(&self, name: &str, mime: &str, data: Vec<u8>, caption: &str) -> Result<MessageType> {
-        use matrix_sdk::ruma::events::room::ImageInfo;
-        use matrix_sdk::ruma::events::room::message::{
+        use format::events::room::ImageInfo;
+        use format::events::room::message::{
             AudioInfo, AudioMessageEventContent, FileInfo, FileMessageEventContent,
             ImageMessageEventContent, VideoInfo, VideoMessageEventContent,
         };
-        let size = matrix_sdk::ruma::UInt::new(data.len() as u64);
-        let mut cursor = std::io::Cursor::new(data);
-        let file = self
-            .client
-            .upload_encrypted_file(&mut cursor)
-            .await
-            .map_err(to_err)?;
+        let size = format::UInt::new(data.len() as u64);
+        let file: EncryptedFile = serde_json::from_value(self.t.upload_encrypted(data).await?)?;
         // With words: the body carries them and `filename` the name (Matrix
         // media captions); without, the body is the name as before.
         let (n, m) = (
@@ -3992,7 +3580,7 @@ impl Engine {
 
     async fn send_media(
         &self,
-        room: &matrix_sdk::Room,
+        room: &Room,
         name: &str,
         mime: &str,
         data: Vec<u8>,
@@ -4022,12 +3610,9 @@ impl Engine {
         mime: &str,
         data: Vec<u8>,
     ) -> Result<String> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         if !room
-            .latest_encryption_state()
-            .await
-            .map_err(to_err)?
-            .is_encrypted()
+            .is_encrypted().await?
         {
             bail!("refusing to send into a room without encryption");
         }
@@ -4082,18 +3667,15 @@ impl Engine {
 
     /// The 1:1 chats a story of mine may go to: all friends, or the chats
     /// in [only]; never quiet (hidden) chats or chats without encryption.
-    async fn story_rooms(&self, only: &[String]) -> Vec<matrix_sdk::Room> {
+    async fn story_rooms(&self, only: &[String]) -> Vec<Room> {
         let quiet = self.quiet_state().await.unwrap_or_default();
         let mut rooms = vec![];
-        for room in self.client.joined_rooms() {
+        for room in self.joined_rooms() {
             if (only.is_empty() || only.iter().any(|r| r.as_str() == room.room_id().as_str()))
                 && room.is_direct().await.unwrap_or(false)
                 && !self.is_quiet(room.room_id(), &quiet).await
                 && room
-                    .latest_encryption_state()
-                    .await
-                    .map(|e| e.is_encrypted())
-                    .unwrap_or(false)
+                    .is_encrypted().await.unwrap_or(false)
             {
                 rooms.push(room);
             }
@@ -4102,15 +3684,12 @@ impl Engine {
     }
 
     /// Am I an admin (level 50+) of this room?
-    async fn am_admin(&self, room: &matrix_sdk::Room) -> bool {
-        let Some(me) = self.client.user_id() else {
+    async fn am_admin(&self, room: &Room) -> bool {
+        let Some(me) = self.t.user_id() else {
             return false;
         };
-        match room.power_levels().await {
-            Ok(pl) => match pl.for_user(me) {
-                matrix_sdk::ruma::events::room::power_levels::UserPowerLevel::Int(i) => i64::from(i) >= 50,
-                _ => true,
-            },
+        match room.levels().await {
+            Ok(pl) => pl.for_user(me.as_str()) >= 50,
             Err(_) => false,
         }
     }
@@ -4118,18 +3697,13 @@ impl Engine {
     /// The story's picture or video as message content (uploaded once,
     /// encrypted on this phone).
     async fn story_content(&self, mime: &str, data: Vec<u8>, caption: &str) -> Result<serde_json::Value> {
-        use matrix_sdk::ruma::events::room::ImageInfo;
-        use matrix_sdk::ruma::events::room::message::{
+        use format::events::room::ImageInfo;
+        use format::events::room::message::{
             ImageMessageEventContent, VideoInfo, VideoMessageEventContent,
         };
         anyhow::ensure!(mime.starts_with("image/") || mime.starts_with("video/"), "stories are photos or videos");
-        let size = matrix_sdk::ruma::UInt::new(data.len() as u64);
-        let mut cursor = std::io::Cursor::new(data);
-        let file = self
-            .client
-            .upload_encrypted_file(&mut cursor)
-            .await
-            .map_err(to_err)?;
+        let size = format::UInt::new(data.len() as u64);
+        let file: EncryptedFile = serde_json::from_value(self.t.upload_encrypted(data).await?)?;
         let caption = caption.trim();
         let body = if caption.is_empty() {
             "story".to_owned()
@@ -4203,12 +3777,12 @@ impl Engine {
         } else {
             anyhow::ensure!(!feed, "rooms have no feed");
             let id = RoomId::parse(room).context("bad room")?;
-            let r = self.client.get_room(&id).context("unknown room")?;
+            let r = self.room_or_err(&id)?;
             anyhow::ensure!(!r.is_direct().await.unwrap_or(false), "not a group");
             if member {
                 anyhow::ensure!(!self.is_channel(r.room_id()).await, "channels have no member stories");
                 anyhow::ensure!(
-                    r.latest_encryption_state().await.map(|e| e.is_encrypted()).unwrap_or(false),
+                    r.is_encrypted().await.unwrap_or(false),
                     "refusing to post into a room without encryption"
                 );
             } else {
@@ -4257,14 +3831,12 @@ impl Engine {
     }
 
     /// My copies of one story: (room, event id, origin time, content).
-    async fn my_story_copies(&self, story_id: &str) -> Vec<(matrix_sdk::Room, String, u64, serde_json::Value)> {
-        let me = self
-            .client
-            .user_id()
+    async fn my_story_copies(&self, story_id: &str) -> Vec<(Room, String, u64, serde_json::Value)> {
+        let me = self.t.user_id()
             .map(|u| u.to_string())
             .unwrap_or_default();
         let mut out = vec![];
-        for room in self.client.joined_rooms() {
+        for room in self.joined_rooms() {
             let Ok((cache, _drop)) = room.event_cache().await else {
                 continue;
             };
@@ -4272,7 +3844,7 @@ impl Engine {
                 if story_of(&e).as_deref() != Some(story_id) {
                     continue;
                 }
-                let Ok(v) = serde_json::from_str::<serde_json::Value>(e.raw().json().get()) else {
+                let Ok(v) = e.parsed() else {
                     continue;
                 };
                 if v.get("sender").and_then(|x| x.as_str()) != Some(me.as_str()) {
@@ -4383,8 +3955,8 @@ impl Engine {
             }
         }
         // Where it goes now.
-        let targets: Vec<matrix_sdk::Room> = if group {
-            let mut seen: Vec<matrix_sdk::Room> = vec![];
+        let targets: Vec<Room> = if group {
+            let mut seen: Vec<Room> = vec![];
             for (r, ..) in &copies {
                 if !seen.iter().any(|x| x.room_id() == r.room_id()) && self.am_admin(r).await {
                     seen.push(r.clone());
@@ -4402,9 +3974,9 @@ impl Engine {
                 // Take back the older copies in this chat.
                 for (r, eid, ..) in &copies {
                     if r.room_id() == room.room_id()
-                        && let Ok(eid) = matrix_sdk::ruma::OwnedEventId::try_from(eid.as_str())
+                        && let Ok(eid) = crate::EventId::parse(eid.as_str())
                     {
-                        let _ = room.redact(&eid, None, None).await;
+                        let _ = room.redact(&eid, None).await;
                     }
                 }
             }
@@ -4413,9 +3985,9 @@ impl Engine {
         // Chats no longer chosen lose it.
         for (r, eid, ..) in &copies {
             if !targets.iter().any(|t| t.room_id() == r.room_id())
-                && let Ok(eid) = matrix_sdk::ruma::OwnedEventId::try_from(eid.as_str())
+                && let Ok(eid) = crate::EventId::parse(eid.as_str())
             {
-                let _ = r.redact(&eid, None, None).await;
+                let _ = r.redact(&eid, None).await;
             }
         }
         Ok(sent)
@@ -4427,21 +3999,19 @@ impl Engine {
     /// newest copy, at its first time.
     pub async fn stories(&self) -> Result<Vec<StoryRef>> {
         let quiet = self.quiet_state().await.unwrap_or_default();
-        let me = self
-            .client
-            .user_id()
+        let me = self.t.user_id()
             .map(|u| u.to_string())
             .unwrap_or_default();
         let now = now_ms();
         // (story id, sender, event time, room, event, group)
-        let mut latest: Vec<(String, String, u64, String, matrix_sdk::deserialized_responses::TimelineEvent, bool)> = vec![];
-        for room in self.client.joined_rooms() {
+        let mut latest: Vec<(String, String, u64, String, transport::Event, bool)> = vec![];
+        for room in self.joined_rooms() {
             if self.is_quiet(room.room_id(), &quiet).await {
                 continue;
             }
             let direct = room.is_direct().await.unwrap_or(false);
             // Groups and channels: only their admins' stories count.
-            let pl = if direct { None } else { room.power_levels().await.ok() };
+            let pl = if direct { None } else { room.levels().await.ok() };
             if !direct && pl.is_none() {
                 continue;
             }
@@ -4450,7 +4020,7 @@ impl Engine {
             };
             for e in cache.events().await.unwrap_or_default() {
                 let Some(id) = story_of(&e) else { continue };
-                let Ok(v) = serde_json::from_str::<serde_json::Value>(e.raw().json().get()) else {
+                let Ok(v) = e.parsed() else {
                     continue;
                 };
                 let (Some(sender), Some(ts)) = (
@@ -4470,10 +4040,7 @@ impl Engine {
                     continue;
                 }
                 if let Some(pl) = pl.as_ref().filter(|_| !member) {
-                    let admin = <&UserId>::try_from(sender).is_ok_and(|u| match pl.for_user(u) {
-                        matrix_sdk::ruma::events::room::power_levels::UserPowerLevel::Int(i) => i64::from(i) >= 50,
-                        _ => true,
-                    });
+                    let admin = UserId::parse(sender).is_ok() && pl.for_user(sender) >= 50;
                     if !admin {
                         continue;
                     }
@@ -4546,7 +4113,7 @@ impl Engine {
     /// chat only (nobody else learns of it, not even other friends).
     pub async fn feed_like(&self, room_id: &RoomId, post_id: &str, on: bool) -> Result<()> {
         anyhow::ensure!(post_id.len() <= 64, "bad post");
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         anyhow::ensure!(room.is_direct().await.unwrap_or(false), "not a 1:1 chat");
         room.send_raw(
             FEED_LIKE_TYPE,
@@ -4561,14 +4128,12 @@ impl Engine {
     /// like can be taken back).
     pub async fn feed_likes(&self) -> Result<Vec<FeedLike>> {
         let quiet = self.quiet_state().await.unwrap_or_default();
-        let me = self
-            .client
-            .user_id()
+        let me = self.t.user_id()
             .map(|u| u.to_string())
             .unwrap_or_default();
         let mut last: std::collections::BTreeMap<(String, String), (u64, bool)> =
             Default::default();
-        for room in self.client.joined_rooms() {
+        for room in self.joined_rooms() {
             if !room.is_direct().await.unwrap_or(false)
                 || self.is_quiet(room.room_id(), &quiet).await
             {
@@ -4578,7 +4143,7 @@ impl Engine {
                 continue;
             };
             for e in cache.events().await.unwrap_or_default() {
-                let Ok(v) = serde_json::from_str::<serde_json::Value>(e.raw().json().get()) else {
+                let Ok(v) = e.parsed() else {
                     continue;
                 };
                 if v.get("type").and_then(|t| t.as_str()) != Some(FEED_LIKE_TYPE) {
@@ -4618,13 +4183,11 @@ impl Engine {
     /// Deletes my story or feed post from every chat it went to (1:1
     /// chats, or the group whose story it was).
     pub async fn delete_story(&self, story_id: &str) -> Result<usize> {
-        let me = self
-            .client
-            .user_id()
+        let me = self.t.user_id()
             .map(|u| u.to_string())
             .unwrap_or_default();
         let mut n = 0;
-        for room in self.client.joined_rooms() {
+        for room in self.joined_rooms() {
             let Ok((cache, _drop)) = room.event_cache().await else {
                 continue;
             };
@@ -4638,10 +4201,10 @@ impl Engine {
                 if m.sender != me {
                     continue;
                 }
-                let Ok(eid) = matrix_sdk::ruma::OwnedEventId::try_from(m.event_id.as_str()) else {
+                let Ok(eid) = crate::EventId::parse(m.event_id.as_str()) else {
                     continue;
                 };
-                if room.redact(&eid, None, None).await.is_ok() {
+                if room.redact(&eid, None).await.is_ok() {
                     n += 1;
                 }
             }
@@ -4655,7 +4218,7 @@ impl Engine {
     pub async fn pending_bubbles(&self) -> Result<Vec<BubbleRef>> {
         let quiet = self.quiet_state().await.unwrap_or_default();
         let mut out = vec![];
-        for room in self.client.joined_rooms() {
+        for room in self.joined_rooms() {
             if !room.is_direct().await.unwrap_or(false)
                 || self.is_quiet(room.room_id(), &quiet).await
             {
@@ -4683,7 +4246,7 @@ impl Engine {
     /// Opens a view-once photo: returns its bytes once, then tells the
     /// sender it was opened (the sender's phone then deletes it).
     pub async fn open_view_once(&self, room_id: &RoomId, event_id: &str) -> Result<Vec<u8>> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         let (cache, _drop) = room.event_cache().await.map_err(to_err)?;
         let events = cache.events().await.map_err(to_err)?;
         let m = self
@@ -4703,13 +4266,12 @@ impl Engine {
         );
         let got: Result<Vec<u8>> = async {
             Ok(if m.kind == "text" {
-                let eid = <&matrix_sdk::ruma::EventId>::try_from(event_id).map_err(to_err)?;
+                let eid = &crate::EventId::parse(event_id)?;
                 let v: serde_json::Value = room
-                    .event(eid, None)
+                    .event(eid)
                     .await
                     .map_err(to_err)?
-                    .raw()
-                    .deserialize_as()
+                    .parsed()
                     .map_err(to_err)?;
                 v["content"]["body"]
                     .as_str()
@@ -4756,15 +4318,12 @@ impl Engine {
         &self,
         room_id: &RoomId,
         event_id: &str,
-    ) -> Result<(String, matrix_sdk::media::MediaRequestParameters, bool)> {
-        use matrix_sdk::{
-            media::{MediaFormat, MediaRequestParameters},
-            ruma::events::room::MediaSource,
-        };
-        let room = self.client.get_room(room_id).context("unknown room")?;
-        let eid = <&matrix_sdk::ruma::EventId>::try_from(event_id).map_err(to_err)?;
-        let ev = room.event(eid, None).await.map_err(to_err)?;
-        let parsed = ev.raw().deserialize().map_err(to_err)?;
+    ) -> Result<(String, MediaRef, bool)> {
+        use format::events::room::MediaSource;
+        let room = self.room_or_err(room_id)?;
+        let eid = &crate::EventId::parse(event_id)?;
+        let ev = room.event(eid).await.map_err(to_err)?;
+        let parsed = ev.typed().map_err(to_err)?;
         let AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::RoomMessage(
             SyncMessageLikeEvent::Original(m),
         )) = parsed
@@ -4773,7 +4332,7 @@ impl Engine {
         };
         // An edit that swapped the file: its new content holds the file.
         let msgtype = match &m.content.relates_to {
-            Some(matrix_sdk::ruma::events::room::message::Relation::Replacement(r)) => &r.new_content.msgtype,
+            Some(format::events::room::message::Relation::Replacement(r)) => &r.new_content.msgtype,
             _ => &m.content.msgtype,
         };
         let (name, source) = match msgtype {
@@ -4784,14 +4343,11 @@ impl Engine {
             _ => bail!("no file in this message"),
         };
         let encrypted_file = matches!(source, MediaSource::Encrypted(_));
-        Ok((
-            name,
-            MediaRequestParameters {
-                source,
-                format: MediaFormat::File,
-            },
-            encrypted_file,
-        ))
+        let file = match source {
+            MediaSource::Encrypted(f) => MediaRef::Encrypted(serde_json::to_value(&f)?),
+            MediaSource::Plain(u) => MediaRef::Plain(u.to_string()),
+        };
+        Ok((name, file, encrypted_file))
     }
 
     /// [cache] = keep a copy in this device's encrypted store (auto-download,
@@ -4804,8 +4360,7 @@ impl Engine {
     ) -> Result<(String, Vec<u8>, bool)> {
         let (name, request, encrypted_file) = self.media_request(room_id, event_id).await?;
         // [cancel_download] stops it for real (the transfer is dropped).
-        let media = self.client.media();
-        let (job, stop) = futures_util::future::abortable(media.get_media_content(&request, cache));
+        let (job, stop) = futures_util::future::abortable(self.t.download(&request, cache));
         RUNNING_DOWNLOADS
             .lock()
             .map_err(|_| anyhow!("lock"))?
@@ -4814,7 +4369,7 @@ impl Engine {
         if let Ok(mut m) = RUNNING_DOWNLOADS.lock() {
             m.remove(event_id);
         }
-        let data = got.map_err(|_| anyhow!("cancelled"))?.map_err(to_err)?;
+        let data = got.map_err(|_| anyhow!("cancelled"))??;
         Ok((name, data, encrypted_file))
     }
 
@@ -4831,72 +4386,42 @@ impl Engine {
     /// Removes the kept copy of one file (Settings > Data: keep for N days).
     pub async fn forget_file(&self, room_id: &RoomId, event_id: &str) -> Result<()> {
         let (_, request, _) = self.media_request(room_id, event_id).await?;
-        self.client
-            .media()
-            .remove_media_content(&request)
-            .await
-            .map_err(to_err)
+        self.t.forget_download(&request).await
     }
 
     /// Kept copies: biggest single file and how long an unopened copy stays
     /// (None = no limit). The store drops older copies on its own.
     pub async fn set_media_keep(&self, max_file: Option<u64>, keep_secs: Option<u64>) -> Result<()> {
-        use matrix_sdk::media::MediaRetentionPolicy;
-        let policy = MediaRetentionPolicy::new()
-            .with_max_cache_size(Some(4 * 1024 * 1024 * 1024))
-            .with_max_file_size(max_file)
-            .with_last_access_expiry(keep_secs.map(std::time::Duration::from_secs));
-        let media = self.client.media();
-        media.set_media_retention_policy(policy).await.map_err(to_err)?;
-        media.clean().await.map_err(to_err)
+        self.t.set_media_keep(max_file, keep_secs).await
     }
 
     /// Turns on phone notifications through our push gateway. The server is
     /// told to send only the message id ("event_id_only"): no text, no
     /// sender name, no chat name ever leaves the server in a notification.
     pub async fn set_push(&self, gateway_url: &str, pushkey: &str, app_id: &str) -> Result<()> {
-        use matrix_sdk::ruma::{
-            api::client::push::{PusherIds, PusherInit, PusherKind},
-            push::{HttpPusherData, PushFormat},
-        };
-        let mut data = HttpPusherData::new(gateway_url.to_owned());
-        data.format = Some(PushFormat::EventIdOnly);
-        let pusher = PusherInit {
-            ids: PusherIds::new(pushkey.to_owned(), app_id.to_owned()),
-            kind: PusherKind::Http(data),
-            app_display_name: "Burumy".to_owned(),
-            device_display_name: "phone".to_owned(),
-            profile_tag: None,
-            lang: "ko".to_owned(),
-        };
-        self.client
-            .pusher()
-            .set(pusher.into(), false)
-            .await
-            .map_err(to_err)?;
-        Ok(())
+        self.t.set_push(gateway_url, pushkey, app_id).await
     }
 
     fn to_message(
         &self,
-        ev: &matrix_sdk::deserialized_responses::TimelineEvent,
+        ev: &transport::Event,
     ) -> Option<Message> {
         let mut m = self.to_message_inner(ev)?;
-        m.topic = topic::read(ev.raw().json().get());
+        m.topic = topic::read(&ev.raw);
         Some(m)
     }
 
     fn to_message_inner(
         &self,
-        ev: &matrix_sdk::deserialized_responses::TimelineEvent,
+        ev: &transport::Event,
     ) -> Option<Message> {
         // In our (always encrypted) chats a message that did not come end-to-end
         // encrypted was injected around the encryption (a bad server or a
         // modified app): never show it or let it change anything.
         trusted_json(ev)?;
-        let was_encrypted = !matches!(ev.kind, TimelineEventKind::PlainText { .. });
-        let parsed = ev.raw().deserialize().ok()?;
-        let me = self.client.user_id();
+        let was_encrypted = ev.encrypted;
+        let parsed = ev.typed().ok()?;
+        let me = self.t.user_id();
         let ts: u64 = parsed.origin_server_ts().get().into();
         let (event_id, sender) = (parsed.event_id().to_string(), parsed.sender().to_string());
         let mine = me.map(|u| u.as_str() == sender).unwrap_or(false);
@@ -4904,7 +4429,7 @@ impl Engine {
             AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::RoomMessage(
                 SyncMessageLikeEvent::Original(m),
             )) => {
-                use matrix_sdk::ruma::events::room::message::Relation;
+                use format::events::room::message::Relation;
                 let kind_body = |t: &MessageType| match t {
                     MessageType::Text(t) => ("text", t.body.clone()),
                     MessageType::Image(f) => ("image", f.filename().to_owned()),
@@ -4963,7 +4488,7 @@ impl Engine {
                         .to_string();
                 }
                 // Timer: seconds after sending (inside the encrypted content).
-                let raw = serde_json::from_str::<serde_json::Value>(ev.raw().json().get()).ok();
+                let raw = ev.parsed().ok();
                 let view_once = raw
                     .as_ref()
                     .and_then(|v| v.get("content")?.get(VIEW_ONCE_FIELD)?.as_bool())
@@ -5142,7 +4667,7 @@ impl Engine {
             }
             _ => {
                 // A poll (our own event type, inside the encrypted chat).
-                let v = serde_json::from_str::<serde_json::Value>(ev.raw().json().get()).ok()?;
+                let v = ev.parsed().ok()?;
                 if v["type"].as_str() == Some(call::INVITE) {
                     let c = &v["content"];
                     c["call"].as_str()?;
@@ -5363,37 +4888,37 @@ impl Engine {
 
     /// Applies edits (only the sender's own edits count) and drops the edit
     /// events themselves. Deleted messages are already gone (not shown).
-    fn fold(&self, events: &[matrix_sdk::deserialized_responses::TimelineEvent]) -> Vec<Message> {
+    fn fold(&self, events: &[transport::Event]) -> Vec<Message> {
         self.fold_rules(events, false, false)
     }
 
     /// Group or channel (more than two people): edits count for 24 hours.
-    async fn is_group_chat(&self, room: &matrix_sdk::Room) -> bool {
+    async fn is_group_chat(&self, room: &Room) -> bool {
         self.is_channel(room.room_id()).await || room.joined_members_count() > 2
     }
 
     /// Whether this chat lets a sent photo be swapped: not in public groups
     /// and channels (a public address, even with join approval on).
-    async fn swaps_ok(&self, room: &matrix_sdk::Room) -> bool {
-        room.join_rule() != Some(matrix_sdk::ruma::events::room::join_rules::JoinRule::Public)
+    async fn swaps_ok(&self, room: &Room) -> bool {
+        room.join_rule().as_deref() != Some("public")
             && self.room_link(room.room_id()).await.kind != "public"
     }
 
     /// [fold] with the chat's swap rule ([swaps_ok]).
     fn fold_rules(
         &self,
-        events: &[matrix_sdk::deserialized_responses::TimelineEvent],
+        events: &[transport::Event],
         swaps_ok: bool,
         group: bool,
     ) -> Vec<Message> {
         let mut url_of: std::collections::HashMap<String, String> = events
             .iter()
-            .filter_map(|e| Some((e.event_id()?.to_string(), media_url_of(e)?)))
+            .filter_map(|e| Some((e.id.to_string(), media_url_of(e)?)))
             .collect();
         // Deletions that the local copy has not applied yet.
         let gone: std::collections::HashSet<String> = events
             .iter()
-            .filter_map(|e| match e.raw().deserialize().ok()? {
+            .filter_map(|e| match e.typed().ok()? {
                 AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::RoomRedaction(r)) => r
                     .as_original()
                     .and_then(|o| o.content.redacts.clone().or_else(|| o.redacts.clone()))
@@ -5467,7 +4992,7 @@ impl Engine {
                 t.edited_at = Some(t.edited_at.unwrap_or(0).max(e.ts));
             }
         }
-        let me = self.client.user_id().map(|u| u.to_string());
+        let me = self.t.user_id().map(|u| u.to_string());
         // View-once photos that were opened (only the receiver's mark counts).
         for e in events {
             let Some(v) = trusted_json(e) else {
@@ -5611,7 +5136,7 @@ impl Engine {
         let mut seen = std::collections::HashSet::new();
         for e in events {
             let Ok(AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::Reaction(r))) =
-                e.raw().deserialize()
+                e.typed()
             else {
                 continue;
             };
@@ -5650,11 +5175,9 @@ impl Engine {
 
     /// Newest messages first, straight from the server.
     pub async fn messages(&self, room_id: &RoomId, limit: u32) -> Result<Vec<Message>> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
-        let mut opts = MessagesOptions::backward();
-        opts.limit = limit.into();
-        let page = room.messages(opts).await.map_err(to_err)?;
-        let mut v = self.fold_rules(&page.chunk.iter().rev().cloned().collect::<Vec<_>>(), self.swaps_ok(&room).await, self.is_group_chat(&room).await);
+        let room = self.room_or_err(room_id)?;
+        let page = room.latest_from_server(limit).await?;
+        let mut v = self.fold_rules(&page.iter().rev().cloned().collect::<Vec<_>>(), self.swaps_ok(&room).await, self.is_group_chat(&room).await);
         v.reverse();
         Ok(v)
     }
@@ -5662,7 +5185,7 @@ impl Engine {
     /// Oldest first, from this device's own copy (works offline). Asks the
     /// server for older messages only when fewer than `limit` are kept here.
     pub async fn timeline(&self, room_id: &RoomId, limit: usize) -> Result<Vec<Message>> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         if self
             .is_quiet(room_id, &self.quiet_state().await.unwrap_or_default())
             .await
@@ -5692,10 +5215,7 @@ impl Engine {
             self.post_final_tallies(&room, &out).await;
         }
         let q = self.quiet_state().await.unwrap_or_default();
-        let unseen = self.unseen(&q);
-        if !unseen.is_empty() {
-            out.retain(|m| !unseen.contains(&m.event_id));
-        }
+        self.drop_unshown(&q, &mut out);
         let skip = out.len().saturating_sub(limit);
         Ok(out.split_off(skip))
     }
@@ -5704,17 +5224,14 @@ impl Engine {
     /// the server for more (안 본 멘션·반응 배지, tips 249/320: the chat list
     /// looks at every chat often, so this must stay cheap).
     pub async fn cached_messages(&self, room_id: &RoomId) -> Result<Vec<Message>> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         let q = self.quiet_state().await.unwrap_or_default();
         if self.is_quiet(room_id, &q).await {
             return Ok(vec![]);
         }
         let (cache, _drop) = room.event_cache().await.map_err(to_err)?;
         let mut out = self.fold_rules(&cache.events().await.map_err(to_err)?, self.swaps_ok(&room).await, self.is_group_chat(&room).await);
-        let unseen = self.unseen(&q);
-        if !unseen.is_empty() {
-            out.retain(|m| !unseen.contains(&m.event_id));
-        }
+        self.drop_unshown(&q, &mut out);
         Ok(out)
     }
 
@@ -5724,11 +5241,8 @@ impl Engine {
         let q = self.quiet_state().await.unwrap_or_default();
         let prefs = self.prefs().await;
         let streaks_on = prefs.streaks;
-        let ns = self.client.notification_settings().await;
-        let now: u64 = matrix_sdk::ruma::MilliSecondsSinceUnixEpoch::now()
-            .get()
-            .into();
-        for room in self.client.joined_rooms() {
+        let now: u64 = format::now_ms();
+        for room in self.joined_rooms() {
             if self.is_quiet(room.room_id(), &q).await {
                 continue;
             }
@@ -5747,18 +5261,12 @@ impl Engine {
                 name = self.dm_peer_name(&room).await;
             }
             let encrypted = room
-                .latest_encryption_state()
-                .await
-                .map(|e| e.is_encrypted())
-                .unwrap_or(false);
+                .is_encrypted().await.unwrap_or(false);
             let mut msgs = match room.event_cache().await {
                 Ok((cache, _drop)) => self.fold_rules(&cache.events().await.unwrap_or_default(), self.swaps_ok(&room).await, self.is_group_chat(&room).await),
                 Err(_) => vec![],
             };
-            let unseen = self.unseen(&q);
-            if !unseen.is_empty() {
-                msgs.retain(|m| !unseen.contains(&m.event_id));
-            }
+            self.drop_unshown(&q, &mut msgs);
             let is_channel = !is_direct && self.is_channel(room.room_id()).await;
             let tz = self.tz.load(std::sync::atomic::Ordering::Relaxed);
             let st = if is_direct && streaks_on {
@@ -5773,13 +5281,14 @@ impl Engine {
             let last = msgs.last().cloned();
             let peer = if is_direct {
                 room.direct_targets()
-                    .iter()
-                    .find_map(|t| t.as_user_id().map(|u| u.to_string()))
+                    .first()
+                    .map(|u| u.to_string())
                     .unwrap_or_default()
             } else if is_channel {
                 // Channels: the owner, for the small photo on the avatar.
                 room.creators()
-                    .and_then(|c| c.first().map(|u| u.to_string()))
+                    .first()
+                    .map(|u| u.to_string())
                     .unwrap_or_default()
             } else {
                 String::new()
@@ -5791,7 +5300,7 @@ impl Engine {
                 name,
                 is_direct,
                 encrypted,
-                unread: room.num_unread_messages(),
+                unread: room.info().unread,
                 last,
                 streak: if st.days >= streak::SHOW_FROM {
                     st.days
@@ -5801,11 +5310,7 @@ impl Engine {
                 streak_at_risk: st.at_risk && st.days >= streak::SHOW_FROM,
                 pinned: prefs.pinned_chats.contains(&room.room_id().to_string()),
                 archived: prefs.archived.contains(&room.room_id().to_string()),
-                muted: matches!(
-                    ns.get_user_defined_room_notification_mode(room.room_id())
-                        .await,
-                    Some(matrix_sdk::notification_settings::RoomNotificationMode::Mute)
-                ),
+                muted: self.t.room_muted(room.room_id()).await,
             });
         }
         out.sort_by_key(|c| std::cmp::Reverse(c.last.as_ref().map(|m| m.ts).unwrap_or(0)));
@@ -5825,9 +5330,9 @@ impl Engine {
     /// out once (a mark per chat is kept on the phone).
     pub async fn notifications(&self, max: usize) -> Result<Vec<Notice>> {
         const KEY: &[u8] = b"burumy.notified.v1";
-        let store = self.client.state_store();
+        let store = &self.t;
         let mut marks: std::collections::HashMap<String, u64> = store
-            .get_custom_value(KEY)
+            .local_get(KEY)
             .await
             .map_err(to_err)?
             .and_then(|b| serde_json::from_slice(&b).ok())
@@ -5842,9 +5347,7 @@ impl Engine {
             if chat.muted || chat.unread == 0 {
                 continue;
             }
-            let Some(room) = self
-                .client
-                .get_room(&RoomId::parse(&chat.room_id).map_err(to_err)?)
+            let Some(room) = self.room(&RoomId::parse(&chat.room_id).map_err(to_err)?)
             else {
                 continue;
             };
@@ -5872,9 +5375,9 @@ impl Engine {
                 let sender = if chat.is_direct || hide {
                     String::new()
                 } else {
-                    let uid = <&UserId>::try_from(m.sender.as_str()).ok();
+                    let uid = UserId::parse(m.sender.as_str()).ok();
                     let member = match uid {
-                        Some(u) => room.get_member_no_sync(u).await.ok().flatten(),
+                        Some(u) => room.member(&u).await.ok().flatten(),
                         None => None,
                     };
                     member
@@ -5918,10 +5421,7 @@ impl Engine {
                 marks.insert(chat.room_id.clone(), last.max(since));
             }
         }
-        store
-            .set_custom_value_no_read(KEY, serde_json::to_vec(&marks)?)
-            .await
-            .map_err(to_err)?;
+        store.local_set(KEY, serde_json::to_vec(&marks)?).await?;
         out.sort_by_key(|n| n.ts);
         let skip = out.len().saturating_sub(max);
         Ok(out.split_off(skip))
@@ -5931,7 +5431,7 @@ impl Engine {
     pub async fn contacts(&self) -> Result<Vec<Person>> {
         let mut out = Vec::new();
         let q = self.quiet_state().await.unwrap_or_default();
-        for room in self.client.joined_rooms() {
+        for room in self.joined_rooms() {
             if !room.is_direct().await.unwrap_or(false) {
                 continue;
             }
@@ -5939,8 +5439,8 @@ impl Engine {
                 continue;
             }
             for t in room.direct_targets() {
-                let Some(uid) = t.as_user_id() else { continue };
-                let name = match room.get_member_no_sync(uid).await {
+                let uid = &t;
+                let name = match room.member(uid).await {
                     Ok(Some(m)) => m
                         .display_name()
                         .map(str::to_owned)
@@ -5961,19 +5461,14 @@ impl Engine {
 
     /// Finds people on our server by ID (or name).
     pub async fn search_people(&self, term: &str) -> Result<Vec<Person>> {
-        let r = self.client.search_users(term, 20).await.map_err(to_err)?;
-        let me = self.client.user_id().map(|u| u.to_string());
+        let r = self.t.search_users(term, 20).await?;
+        let me = self.t.user_id().map(|u| u.to_string());
         let q = self.quiet_state().await.unwrap_or_default();
-        Ok(r.results
-            .into_iter()
-            .filter(|u| {
-                Some(u.user_id.to_string()) != me && !self.is_quiet_user(u.user_id.as_str(), &q)
-            })
-            .map(|u| Person {
-                name: u
-                    .display_name
-                    .unwrap_or_else(|| u.user_id.localpart().to_owned()),
-                user_id: u.user_id.to_string(),
+        Ok(r.into_iter()
+            .filter(|(u, _)| Some(u.to_string()) != me && !self.is_quiet_user(u.as_str(), &q))
+            .map(|(u, name)| Person {
+                name: name.unwrap_or_else(|| u.localpart().to_owned()),
+                user_id: u.to_string(),
                 room_id: None,
             })
             .collect())
@@ -5981,27 +5476,14 @@ impl Engine {
 
     /// Tells the other side I have read everything up to the newest message.
     pub async fn mark_read(&self, room_id: &RoomId) -> Result<()> {
-        use matrix_sdk::ruma::api::client::receipt::create_receipt::v3::ReceiptType as Send;
-        use matrix_sdk::ruma::events::receipt::ReceiptThread;
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         let (cache, _drop) = room.event_cache().await.map_err(to_err)?;
-        let last = cache
-            .events()
-            .await
-            .map_err(to_err)?
-            .iter()
-            .rev()
-            .find_map(|e| e.event_id().map(|x| x.to_owned()));
+        let last = cache.events().await.map_err(to_err)?.iter().rev().map(|e| e.id.clone()).next();
         if let Some(id) = last {
             // Read receipts switched off: only my own devices learn it.
-            let kind = if self.reads_shared(room_id).await {
-                Send::Read
-            } else {
-                Send::ReadPrivate
-            };
-            room.send_single_receipt(kind, ReceiptThread::Unthreaded, id)
-                .await
-                .map_err(to_err)?;
+            // Nor to a hidden / to-be-deleted chat (검수 I8).
+            let public = self.reads_shared(room_id).await && !self.on_quiet_lists(room_id).await;
+            self.t.mark_read(room_id, &id, public).await?;
         }
         Ok(())
     }
@@ -6016,9 +5498,8 @@ impl Engine {
     /// "When" is the receipt's own time, so it shows only between people who
     /// both share read ticks (1:1 "오늘 10:38에 읽음", tip 421).
     pub async fn read_receipt(&self, room_id: &RoomId) -> Result<(u64, u64)> {
-        use matrix_sdk::ruma::events::receipt::{ReceiptThread, ReceiptType};
-        let room = self.client.get_room(room_id).context("unknown room")?;
-        let me = self.client.user_id().context("no user")?.to_owned();
+        let room = self.room_or_err(room_id)?;
+        let me = self.t.user_id().context("no user")?.to_owned();
         let mut best = 0u64;
         let mut when = 0u64;
         // Fair rule: when I hide my read ticks I do not see theirs either.
@@ -6026,31 +5507,28 @@ impl Engine {
             return Ok((0, 0));
         }
         for m in room
-            .members(matrix_sdk::RoomMemberships::JOIN)
+            .members(&[transport::Membership::Joined])
             .await
             .map_err(to_err)?
         {
-            if m.user_id() == me {
+            if *m.user_id() == me {
                 continue;
             }
-            if let Some((eid, rcpt)) = room
-                .load_user_receipt(ReceiptType::Read, &ReceiptThread::Unthreaded, m.user_id())
-                .await
-                .map_err(to_err)?
+            if let Some((eid, rts)) = self
+                .t
+                .read_mark(room.room_id(), m.user_id())
+                .await?
             {
-                let at = match room.event(&eid, None).await {
+                let at = match room.event(&eid).await {
                     Ok(ev) => ev
-                        .raw()
-                        .deserialize()
-                        .ok()
-                        .map(|e| u64::from(e.origin_server_ts().get())),
+                        .typed().ok().map(|e| u64::from(e.origin_server_ts().get())),
                     Err(_) => None,
                 }
-                .or(rcpt.ts.map(|t| u64::from(t.get())))
+                .or((rts > 0).then_some(rts))
                 .unwrap_or(0);
                 if at > best {
                     best = at;
-                    when = rcpt.ts.map(|t| u64::from(t.get())).unwrap_or(0);
+                    when = (rts > 0).then_some(rts).unwrap_or(0);
                 }
             }
         }
@@ -6059,10 +5537,7 @@ impl Engine {
 
     /// True when the 대화 복구 키 is already set up for this account.
     pub async fn has_recovery(&self) -> bool {
-        matches!(
-            self.client.encryption().recovery().state(),
-            matrix_sdk::encryption::recovery::RecoveryState::Enabled
-        )
+        self.t.has_recovery()
     }
 
     /// New group or channel, always end-to-end encrypted. In a channel only
@@ -6073,21 +5548,12 @@ impl Engine {
         invite: &[OwnedUserId],
         channel: bool,
     ) -> Result<OwnedRoomId> {
-        use matrix_sdk::ruma::{
-            api::client::room::create_room::v3::{CreationContent, Request as CreateRoom},
-            events::{InitialStateEvent, room::encryption::RoomEncryptionEventContent},
-            serde::Raw,
+        let mut req = transport::NewRoom {
+            name: Some(name.to_owned()),
+            invite: invite.to_vec(),
+            encrypted: true,
+            ..Default::default()
         };
-        let mut req = CreateRoom::new();
-        req.name = Some(name.to_owned());
-        req.invite = invite.to_vec();
-        req.initial_state = vec![
-            Raw::new(&InitialStateEvent::new(
-                Default::default(),
-                RoomEncryptionEventContent::with_recommended_defaults(),
-            ))?
-            .cast(),
-        ];
         if channel {
             // Our server reads this mark (channel rules, history for subscribers).
             let mut cc: serde_json::Map<String, serde_json::Value> = serde_json::Map::new();
@@ -6097,53 +5563,46 @@ impl Engine {
             );
             // Room type, so a public link page can say "채널" before joining.
             cc.insert("type".into(), links::CHANNEL_TYPE.into());
-            req.creation_content = Some(Raw::<CreationContent>::from_json_string(
-                serde_json::Value::Object(cc).to_string(),
-            )?);
-            req.power_level_content_override = Some(Raw::from_json_string(
-                r#"{"events_default":100,"invite":100}"#.to_owned(),
-            )?);
+            req.create_content = Some(serde_json::Value::Object(cc));
+            req.levels_override = Some(serde_json::json!({"events_default":100,"invite":100}));
         }
-        let room = self.client.create_room(req).await.map_err(to_err)?;
-        Ok(room.room_id().to_owned())
+        self.t.create_room(req).await
     }
 
     /// Renames a group or channel (admins only; the server checks).
     /// The other person's name (or ID) in a 1:1 chat.
-    async fn dm_peer_name(&self, room: &matrix_sdk::Room) -> String {
-        let me = self.client.user_id().map(|u| u.to_owned());
+    async fn dm_peer_name(&self, room: &Room) -> String {
+        let me = self.t.user_id().map(|u| u.to_owned());
         let peer = room
             .direct_targets()
             .into_iter()
-            .filter_map(|t| t.into_user_id())
             .find(|u| Some(u) != me.as_ref());
         let Some(peer) = peer else {
             return String::new();
         };
-        match room.get_member_no_sync(&peer).await {
+        match room.member(&peer).await {
             Ok(Some(m)) => m.display_name().map(str::to_owned).unwrap_or_else(|| peer.localpart().to_owned()),
             _ => peer.localpart().to_owned(),
         }
     }
 
     pub async fn set_room_name(&self, room_id: &RoomId, name: &str) -> Result<()> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         let name: String = name.trim().chars().take(128).collect();
         anyhow::ensure!(!name.is_empty(), "empty name");
-        room.set_name(name).await.map_err(to_err)?;
+        room.set_name(&name).await.map_err(to_err)?;
         Ok(())
     }
 
     /// The description under a group or channel name ("" = none).
     pub async fn room_about(&self, room_id: &RoomId) -> String {
-        self.client
-            .get_room(room_id)
+        self.room(room_id)
             .and_then(|r| r.topic())
             .unwrap_or_default()
     }
 
     pub async fn set_room_about(&self, room_id: &RoomId, text: &str) -> Result<()> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         let text: String = text.trim().chars().take(255).collect();
         room.set_room_topic(&text).await.map_err(to_err)?;
         Ok(())
@@ -6151,7 +5610,7 @@ impl Engine {
 
     /// Adds people to a group or channel (admins; in groups anyone may).
     pub async fn invite_users(&self, room_id: &RoomId, users: &[String]) -> Result<()> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         anyhow::ensure!(users.len() <= 50, "too many at once");
         for u in users {
             let uid = UserId::parse(u.as_str()).context("bad user id")?;
@@ -6162,10 +5621,10 @@ impl Engine {
 
     /// Takes someone out (admins only, never the owner).
     pub async fn remove_member(&self, room_id: &RoomId, user_id: &str) -> Result<()> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         let uid = UserId::parse(user_id).context("bad user id")?;
         anyhow::ensure!(
-            Some(uid.as_str()) != self.client.user_id().map(|u| u.as_str()),
+            Some(uid.as_str()) != self.t.user_id().as_deref(),
             "use leave for yourself"
         );
         room.kick_user(&uid, None).await.map_err(to_err)?;
@@ -6174,14 +5633,11 @@ impl Engine {
 
     /// Makes someone an admin (50) or a member again (0). Owners only.
     pub async fn set_admin(&self, room_id: &RoomId, user_id: &str, admin: bool) -> Result<()> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         let uid = UserId::parse(user_id).context("bad user id")?;
-        let me = self.client.user_id().context("no user")?;
+        let me = self.t.user_id().context("no user")?;
         anyhow::ensure!(uid.as_str() != me.as_str(), "not yourself");
-        let level = matrix_sdk::ruma::Int::from(if admin { 50u8 } else { 0u8 });
-        room.update_power_levels(vec![(&uid, level)])
-            .await
-            .map_err(to_err)?;
+        room.set_level(&uid, if admin { 50 } else { 0 }).await?;
         Ok(())
     }
 
@@ -6191,40 +5647,28 @@ impl Engine {
     /// handover). The server checks that I may do it.
     pub async fn set_member_level(&self, room_id: &RoomId, user_id: &str, level: i64) -> Result<()> {
         anyhow::ensure!(matches!(level, -1 | 0 | 50 | 100), "bad level");
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         let uid = UserId::parse(user_id).context("bad user id")?;
-        let me = self.client.user_id().context("no user")?;
+        let me = self.t.user_id().context("no user")?;
         if uid.as_str() == me.as_str() {
-            let pl = room.power_levels().await.map_err(to_err)?;
-            let now: i64 = match pl.for_user(me) {
-                matrix_sdk::ruma::events::room::power_levels::UserPowerLevel::Int(i) => i.into(),
-                _ => 100,
-            };
+            let pl = room.levels().await.map_err(to_err)?;
+            let now: i64 = pl.for_user(me.as_str());
             anyhow::ensure!(level < now && level >= 0, "only a step down");
         }
-        room.update_power_levels(vec![(&uid, matrix_sdk::ruma::Int::from(level as i32))])
-            .await
-            .map_err(to_err)?;
+        room.set_level(&uid, level).await?;
         Ok(())
     }
 
     /// Room switches kept in one state event: "sign" (channel posts show
     /// who wrote them) and "hide_members" (only admins see the list).
     pub async fn room_switch(&self, room_id: &RoomId, key: &str) -> bool {
-        let Some(room) = self.client.get_room(room_id) else {
+        let Some(room) = self.room(room_id) else {
             return false;
         };
-        let Ok(Some(raw)) = room.get_state_event(ROOM_SWITCHES.into(), "").await else {
+        let Ok(Some(raw)) = room.state(ROOM_SWITCHES, "").await else {
             return false;
         };
-        let json = match raw {
-            matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState::Sync(r) => {
-                r.json().get().to_owned()
-            }
-            matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState::Stripped(r) => {
-                r.json().get().to_owned()
-            }
-        };
+        let json = raw.to_string();
         serde_json::from_str::<serde_json::Value>(&json)
             .ok()
             .and_then(|v| v["content"][key].as_bool())
@@ -6233,13 +5677,13 @@ impl Engine {
 
     pub async fn set_room_switch(&self, room_id: &RoomId, key: &str, on: bool) -> Result<()> {
         anyhow::ensure!(matches!(key, "sign" | "hide_members"), "unknown switch");
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         let mut content = serde_json::json!({
             "sign": self.room_switch(room_id, "sign").await,
             "hide_members": self.room_switch(room_id, "hide_members").await,
         });
         content[key] = on.into();
-        room.send_state_event_raw(ROOM_SWITCHES, "", content)
+        room.send_state(ROOM_SWITCHES, "", content)
             .await
             .map_err(to_err)?;
         Ok(())
@@ -6248,25 +5692,17 @@ impl Engine {
     /// Room tool settings as a JSON object ("{}" when none). Unknown or
     /// bad values from the server are dropped.
     pub async fn room_config(&self, room_id: &RoomId) -> String {
-        let Some(room) = self.client.get_room(room_id) else {
+        let Some(room) = self.room(room_id) else {
             return "{}".into();
         };
-        let Ok(Some(raw)) = room.get_state_event(ROOM_CONFIG.into(), "").await else {
-            if room.join_rule()
-                == Some(matrix_sdk::ruma::events::room::join_rules::JoinRule::Public)
+        let Ok(Some(raw)) = room.state(ROOM_CONFIG, "").await else {
+            if room.join_rule().as_deref() == Some("public")
             {
                 return serde_json::json!({ "new_media_days": NEW_MEDIA_DAYS_PUBLIC }).to_string();
             }
             return "{}".into();
         };
-        let json = match raw {
-            matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState::Sync(r) => {
-                r.json().get().to_owned()
-            }
-            matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState::Stripped(r) => {
-                r.json().get().to_owned()
-            }
-        };
+        let json = raw.to_string();
         let content = serde_json::from_str::<serde_json::Value>(&json)
             .ok()
             .and_then(|v| v.get("content").and_then(|c| c.as_object().cloned()))
@@ -6276,8 +5712,7 @@ impl Engine {
             .filter(|(k, v)| check_room_config(k, v).is_ok())
             .collect();
         if !clean.contains_key("new_media_days")
-            && room.join_rule()
-                == Some(matrix_sdk::ruma::events::room::join_rules::JoinRule::Public)
+            && room.join_rule().as_deref() == Some("public")
         {
             clean.insert("new_media_days".into(), NEW_MEDIA_DAYS_PUBLIC.into());
         }
@@ -6287,7 +5722,7 @@ impl Engine {
     /// Changes one room tool setting (admins; the server checks the power
     /// level for state events). `value` is JSON; null removes the key.
     pub async fn set_room_config(&self, room_id: &RoomId, key: &str, value: &str) -> Result<()> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         let v: serde_json::Value = serde_json::from_str(value).context("bad value")?;
         let mut content: serde_json::Map<String, serde_json::Value> =
             serde_json::from_str(&self.room_config(room_id).await).unwrap_or_default();
@@ -6302,7 +5737,7 @@ impl Engine {
         }
         let body = serde_json::Value::Object(content);
         anyhow::ensure!(body.to_string().len() <= 16 * 1024, "too big");
-        room.send_state_event_raw(ROOM_CONFIG, "", body)
+        room.send_state(ROOM_CONFIG, "", body)
             .await
             .map_err(to_err)?;
         Ok(())
@@ -6316,22 +5751,15 @@ impl Engine {
 
     async fn my_member_content(
         &self,
-        room: &matrix_sdk::Room,
+        room: &Room,
     ) -> Result<serde_json::Map<String, serde_json::Value>> {
-        let me = self.client.user_id().context("not logged in")?.to_owned();
+        let me = self.t.user_id().context("not logged in")?.to_owned();
         let raw = room
-            .get_state_event(matrix_sdk::ruma::events::StateEventType::RoomMember, me.as_str())
+            .state(kinds::MEMBER, me.as_str())
             .await
             .map_err(to_err)?
             .context("not a member")?;
-        let json = match raw {
-            matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState::Sync(r) => {
-                r.json().get().to_owned()
-            }
-            matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState::Stripped(r) => {
-                r.json().get().to_owned()
-            }
-        };
+        let json = raw.to_string();
         let content = serde_json::from_str::<serde_json::Value>(&json)
             .ok()
             .and_then(|v| v.get("content").and_then(|c| c.as_object().cloned()))
@@ -6351,18 +5779,13 @@ impl Engine {
         name: Option<String>,
         color: Option<String>,
     ) -> Result<()> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         let mut content = self.my_member_content(&room).await?;
         if let Some(n) = name {
             let n = n.trim().to_owned();
             anyhow::ensure!(n.chars().count() <= 64, "name too long");
             let n = if n.is_empty() {
-                self.client
-                    .account()
-                    .get_display_name()
-                    .await
-                    .map_err(to_err)?
-                    .unwrap_or_default()
+                self.t.my_display_name().await?.unwrap_or_default()
             } else {
                 n
             };
@@ -6380,8 +5803,8 @@ impl Engine {
                 content.insert("app.burumy.color".into(), c.into());
             }
         }
-        let me = self.client.user_id().context("not logged in")?.to_owned();
-        room.send_state_event_raw("m.room.member", me.as_str(), serde_json::Value::Object(content))
+        let me = self.t.user_id().context("not logged in")?.to_owned();
+        room.send_state("m.room.member", me.as_str(), serde_json::Value::Object(content))
             .await
             .map_err(to_err)?;
         Ok(())
@@ -6391,7 +5814,7 @@ impl Engine {
     /// room, kept on my member event as "app.burumy.tag" (rooms where the
     /// admins allow it; a tag an admin gave me wins). "" removes it.
     pub async fn set_my_room_tag(&self, room_id: &RoomId, tag: &str) -> Result<()> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         let mut content = self.my_member_content(&room).await?;
         let t = tag.trim();
         anyhow::ensure!(t.chars().count() <= 16, "tag too long");
@@ -6400,8 +5823,8 @@ impl Engine {
         } else {
             content.insert("app.burumy.tag".into(), t.into());
         }
-        let me = self.client.user_id().context("not logged in")?.to_owned();
-        room.send_state_event_raw("m.room.member", me.as_str(), serde_json::Value::Object(content))
+        let me = self.t.user_id().context("not logged in")?.to_owned();
+        room.send_state("m.room.member", me.as_str(), serde_json::Value::Object(content))
             .await
             .map_err(to_err)?;
         Ok(())
@@ -6409,22 +5832,15 @@ impl Engine {
 
     /// Tags people put on themselves in this room: (user, tag).
     pub async fn member_tags(&self, room_id: &RoomId) -> Vec<(String, String)> {
-        let Some(room) = self.client.get_room(room_id) else {
+        let Some(room) = self.room(room_id) else {
             return vec![];
         };
-        let Ok(list) = room.get_state_events(matrix_sdk::ruma::events::StateEventType::RoomMember).await else {
+        let Ok(list) = room.state_all(kinds::MEMBER).await else {
             return vec![];
         };
         let mut out = vec![];
         for raw in list {
-            let json = match raw {
-                matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState::Sync(r) => {
-                    r.json().get().to_owned()
-                }
-                matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState::Stripped(r) => {
-                    r.json().get().to_owned()
-                }
-            };
+            let json = raw.to_string();
             let Ok(v) = serde_json::from_str::<serde_json::Value>(&json) else {
                 continue;
             };
@@ -6453,14 +5869,13 @@ impl Engine {
     pub const GROUP_READS_MAX: usize = 100;
 
     pub async fn group_receipts(&self, room_id: &RoomId) -> Result<Vec<(String, u64, u64)>> {
-        use matrix_sdk::ruma::events::receipt::{ReceiptThread, ReceiptType};
-        let room = self.client.get_room(room_id).context("unknown room")?;
-        let me = self.client.user_id().context("no user")?.to_owned();
+        let room = self.room_or_err(room_id)?;
+        let me = self.t.user_id().context("no user")?.to_owned();
         if !self.reads_shared(room_id).await {
             return Ok(vec![]);
         }
         let members = room
-            .members(matrix_sdk::RoomMemberships::JOIN)
+            .members(&[transport::Membership::Joined])
             .await
             .map_err(to_err)?;
         if members.len() > Self::GROUP_READS_MAX {
@@ -6468,27 +5883,24 @@ impl Engine {
         }
         let mut out = vec![];
         for m in members {
-            if m.user_id() == me {
+            if *m.user_id() == me {
                 continue;
             }
-            let Some((eid, rcpt)) = room
-                .load_user_receipt(ReceiptType::Read, &ReceiptThread::Unthreaded, m.user_id())
-                .await
-                .map_err(to_err)?
+            let Some((eid, rts)) = self
+                .t
+                .read_mark(room.room_id(), m.user_id())
+                .await?
             else {
                 continue;
             };
-            let upto = match room.event(&eid, None).await {
+            let upto = match room.event(&eid).await {
                 Ok(ev) => ev
-                    .raw()
-                    .deserialize()
-                    .ok()
-                    .map(|e| u64::from(e.origin_server_ts().get())),
+                    .typed().ok().map(|e| u64::from(e.origin_server_ts().get())),
                 Err(_) => None,
             }
-            .or(rcpt.ts.map(|t| u64::from(t.get())))
+            .or((rts > 0).then_some(rts))
             .unwrap_or(0);
-            let at = rcpt.ts.map(|t| u64::from(t.get())).unwrap_or(upto);
+            let at = (rts > 0).then_some(rts).unwrap_or(upto);
             if upto > 0 {
                 out.push((m.user_id().to_string(), upto, at));
             }
@@ -6498,22 +5910,15 @@ impl Engine {
 
     /// Name colours people picked in this room: (user, colour).
     pub async fn name_colors(&self, room_id: &RoomId) -> Vec<(String, String)> {
-        let Some(room) = self.client.get_room(room_id) else {
+        let Some(room) = self.room(room_id) else {
             return vec![];
         };
-        let Ok(list) = room.get_state_events(matrix_sdk::ruma::events::StateEventType::RoomMember).await else {
+        let Ok(list) = room.state_all(kinds::MEMBER).await else {
             return vec![];
         };
         let mut out = vec![];
         for raw in list {
-            let json = match raw {
-                matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState::Sync(r) => {
-                    r.json().get().to_owned()
-                }
-                matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState::Stripped(r) => {
-                    r.json().get().to_owned()
-                }
-            };
+            let json = raw.to_string();
             let Ok(v) = serde_json::from_str::<serde_json::Value>(&json) else {
                 continue;
             };
@@ -6532,25 +5937,25 @@ impl Engine {
 
     /// Bans someone (they can't come back until unbanned) or lifts it.
     pub async fn set_banned(&self, room_id: &RoomId, user_id: &str, banned: bool) -> Result<()> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         let uid = UserId::parse(user_id).context("bad user id")?;
         anyhow::ensure!(
-            Some(uid.as_str()) != self.client.user_id().map(|u| u.as_str()),
+            Some(uid.as_str()) != self.t.user_id().as_deref(),
             "not yourself"
         );
         if banned {
             room.ban_user(&uid, None).await.map_err(to_err)?;
         } else {
-            room.unban_user(&uid, None).await.map_err(to_err)?;
+            room.unban_user(&uid).await.map_err(to_err)?;
         }
         Ok(())
     }
 
     /// People banned from a room.
     pub async fn banned(&self, room_id: &RoomId) -> Result<Vec<String>> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         let list = room
-            .members(matrix_sdk::RoomMemberships::BAN)
+            .members(&[transport::Membership::Banned])
             .await
             .map_err(to_err)?;
         Ok(list.iter().map(|m| m.user_id().to_string()).collect())
@@ -6558,14 +5963,10 @@ impl Engine {
 
     /// My role here: "owner", "admin" or "member".
     pub async fn my_role(&self, room_id: &RoomId) -> Result<String> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
-        let me = self.client.user_id().context("no user")?;
-        let pl = room.power_levels().await.map_err(to_err)?;
-        let level: i64 = match pl.for_user(me) {
-            matrix_sdk::ruma::events::room::power_levels::UserPowerLevel::Infinite => 100,
-            matrix_sdk::ruma::events::room::power_levels::UserPowerLevel::Int(i) => i.into(),
-            _ => 0,
-        };
+        let room = self.room_or_err(room_id)?;
+        let me = self.t.user_id().context("no user")?;
+        let pl = room.levels().await.map_err(to_err)?;
+        let level: i64 = pl.for_user(me.as_str());
         Ok(match level {
             100.. => "owner",
             50.. => "admin",
@@ -6579,15 +5980,14 @@ impl Engine {
     /// room's encryption, so the server can't see it. A public room (anyone
     /// may join) also gets the plain photo, for its link card and web page.
     pub async fn set_room_photo(&self, room_id: &RoomId, mime: &str, data: Vec<u8>) -> Result<()> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         if self.my_role(room_id).await? == "member" {
             anyhow::bail!("not an admin");
         }
         let content = if data.is_empty() {
             serde_json::json!({})
         } else {
-            let mut cursor = std::io::Cursor::new(data.clone());
-            let file = self.client.upload_encrypted_file(&mut cursor).await.map_err(to_err)?;
+            let file = self.t.upload_encrypted(data.clone()).await?;
             serde_json::json!({ "photo": { "file": file, "mimetype": mime } })
         };
         room.send_raw(ROOM_PHOTO_TYPE, content).await.map_err(to_err)?;
@@ -6599,7 +5999,7 @@ impl Engine {
     /// with the link: only a public room has one, for its link card. A
     /// private room's copy is taken off. [photo] None = use the current one.
     pub(crate) async fn plain_room_photo(&self, room_id: &RoomId, public: bool, photo: Option<(&str, Vec<u8>)>) -> Result<()> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         let photo = match photo {
             Some((m, d)) => Some((m.to_owned(), d)),
             None => match self.room_photo_event(&room).await {
@@ -6612,11 +6012,11 @@ impl Engine {
         };
         match photo {
             Some((m, d)) if public && !d.is_empty() => {
-                let m: mime::Mime = m.parse().map_err(to_err)?;
-                room.upload_avatar(&m, d, None).await.map_err(to_err)?;
+                let _: mime::Mime = m.parse().map_err(to_err)?;
+                self.t.set_room_photo(room_id, Some((&m, d))).await?;
             }
-            _ if room.avatar_url().is_some() => {
-                room.remove_avatar().await.map_err(to_err)?;
+            _ if room.info().avatar_url.is_some() => {
+                self.t.set_room_photo(room_id, None).await?;
             }
             _ => {}
         }
@@ -6624,8 +6024,8 @@ impl Engine {
     }
 
     /// The newest room photo event an admin sent: (time, content).
-    async fn room_photo_event(&self, room: &matrix_sdk::Room) -> Option<(u64, serde_json::Value)> {
-        let pl = room.power_levels().await.ok()?;
+    async fn room_photo_event(&self, room: &Room) -> Option<(u64, serde_json::Value)> {
+        let pl = room.levels().await.ok()?;
         let (cache, _drop) = room.event_cache().await.ok()?;
         let mut best: Option<(u64, serde_json::Value)> = None;
         for e in cache.events().await.unwrap_or_default() {
@@ -6639,11 +6039,7 @@ impl Engine {
             let Some(sender) = v.get("sender").and_then(|x| x.as_str()).and_then(|x| OwnedUserId::try_from(x).ok()) else {
                 continue;
             };
-            let admin = match pl.for_user(&sender) {
-                matrix_sdk::ruma::events::room::power_levels::UserPowerLevel::Infinite => true,
-                matrix_sdk::ruma::events::room::power_levels::UserPowerLevel::Int(i) => i64::from(i) >= 50,
-                _ => false,
-            };
+            let admin = pl.for_user(sender.as_str()) >= 50;
             if !admin {
                 continue;
             }
@@ -6658,36 +6054,30 @@ impl Engine {
     /// A group/channel photo: the newest encrypted one an admin sent, else
     /// a public room's plain photo. None = no photo.
     pub async fn room_photo(&self, room_id: &RoomId) -> Result<Option<Vec<u8>>> {
-        use matrix_sdk::{
-            media::{MediaFormat, MediaRequestParameters},
-            ruma::events::room::{EncryptedFile, MediaSource},
-        };
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        use crate::format::events::room::EncryptedFile;
+        let room = self.room_or_err(room_id)?;
         if let Some((_, c)) = self.room_photo_event(&room).await {
             let Some(f) = c.pointer("/photo/file") else {
                 return Ok(None);
             };
             let file = serde_json::from_value::<EncryptedFile>(f.clone()).map_err(to_err)?;
-            let bytes = self
-                .client
-                .media()
-                .get_media_content(&MediaRequestParameters { source: MediaSource::Encrypted(Box::new(file)), format: MediaFormat::File }, true)
-                .await
-                .map_err(to_err)?;
+            let bytes = self.t.download(&MediaRef::Encrypted(serde_json::to_value(&file)?), true).await?;
             return Ok(Some(bytes));
         }
         if self.room_link(room_id).await.kind != "public" {
             return Ok(None);
         }
-        room.avatar(MediaFormat::File).await.map_err(to_err)
+        match room.info().avatar_url {
+            Some(u) => Ok(Some(self.t.download(&MediaRef::Plain(u), true).await?)),
+            None => Ok(None),
+        }
     }
 
     /// An admin's phone sends the photo again after people joined since it
     /// was set (new members can't open older encrypted messages). True when
     /// it was sent again.
     pub async fn reshare_room_photo(&self, room_id: &RoomId) -> Result<bool> {
-        use matrix_sdk::ruma::events::StateEventType;
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         if self.my_role(room_id).await? == "member" {
             return Ok(false);
         }
@@ -6698,11 +6088,8 @@ impl Engine {
             return Ok(false);
         }
         let mut newest_join = 0u64;
-        for raw in room.get_state_events(StateEventType::RoomMember).await.unwrap_or_default() {
-            let json = match raw {
-                matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState::Sync(r) => r.json().get().to_owned(),
-                _ => continue,
-            };
+        for raw in room.state_all(kinds::MEMBER).await.unwrap_or_default() {
+            let json = raw.to_string();
             let Ok(v) = serde_json::from_str::<serde_json::Value>(&json) else {
                 continue;
             };
@@ -6721,21 +6108,19 @@ impl Engine {
 
     /// Whether I may write in this chat (false for channel subscribers).
     pub async fn can_post(&self, room_id: &RoomId) -> Result<bool> {
-        use matrix_sdk::ruma::events::MessageLikeEventType;
-        let room = self.client.get_room(room_id).context("unknown room")?;
-        let me = self.client.user_id().context("no user")?;
-        let pl = room.power_levels().await.map_err(to_err)?;
-        Ok(pl.user_can_send_message(me, MessageLikeEventType::RoomMessage))
+        let room = self.room_or_err(room_id)?;
+        let me = self.t.user_id().context("no user")?;
+        let pl = room.levels().await.map_err(to_err)?;
+        Ok(pl.can_send_message(me.as_str(), kinds::MESSAGE))
     }
 
     /// True when this room was made as a channel.
     pub async fn is_channel(&self, room_id: &RoomId) -> bool {
-        let Some(room) = self.client.get_room(room_id) else {
+        let Some(room) = self.room(room_id) else {
             return false;
         };
-        match room.get_state_event_static::<matrix_sdk::ruma::events::room::create::RoomCreateEventContent>().await {
-            Ok(Some(matrix_sdk::deserialized_responses::RawSyncOrStrippedState::Sync(raw))) => raw.json().get().contains("im.securemessenger.channel"),
-            Ok(Some(matrix_sdk::deserialized_responses::RawSyncOrStrippedState::Stripped(raw))) => raw.json().get().contains("im.securemessenger.channel"),
+        match room.state(kinds::CREATE, "").await {
+            Ok(Some(v)) => v.to_string().contains("im.securemessenger.channel"),
             _ => false,
         }
     }
@@ -6743,33 +6128,28 @@ impl Engine {
     /// A reply with a link card set up by the sender (tips 400 + 401). Like
     /// other replies it carries the chat timer.
     pub async fn reply_link(&self, room_id: &RoomId, to_event: &str, text: &str, link: &LinkChoice) -> Result<String> {
-        use matrix_sdk::ruma::events::room::message::{AddMentions, ForwardThread, ReplyMetadata};
-        let room = self.client.get_room(room_id).context("unknown room")?;
-        if !room.latest_encryption_state().await.map_err(to_err)?.is_encrypted() {
+        use format::events::room::message::{AddMentions, ForwardThread, ReplyMetadata};
+        let room = self.room_or_err(room_id)?;
+        if !room.is_encrypted().await? {
             bail!("refusing to send into a room without encryption");
         }
-        let eid = matrix_sdk::ruma::EventId::parse(to_event)?;
-        let target = room.event(&eid, None).await.map_err(to_err)?;
-        let sender = target.raw().deserialize().map_err(to_err)?.sender().to_owned();
-        let content = RoomMessageEventContent::text_plain(text).make_reply_to(ReplyMetadata::new(&eid, &sender, None), ForwardThread::No, AddMentions::No);
+        let eid = crate::EventId::parse(to_event)?;
+        let target = room.event(&eid).await.map_err(to_err)?;
+        let sender = target.typed().map_err(to_err)?.sender().to_owned();
+        let content = RoomMessageEventContent::text_plain(text).make_reply_to(ReplyMetadata::new(&format::event_id(&eid)?, &sender, None), ForwardThread::No, AddMentions::No);
         let mut v = serde_json::to_value(content)?;
         Box::pin(self.add_preview(&mut v, text, link)).await;
         Box::pin(self.send_timed_value(&room, v)).await
     }
 
     pub async fn reply(&self, room_id: &RoomId, to_event: &str, text: &str) -> Result<String> {
-        use matrix_sdk::ruma::events::room::message::{AddMentions, ForwardThread, ReplyMetadata};
-        let room = self.client.get_room(room_id).context("unknown room")?;
-        let eid = matrix_sdk::ruma::EventId::parse(to_event)?;
-        let target = room.event(&eid, None).await.map_err(to_err)?;
-        let sender = target
-            .raw()
-            .deserialize()
-            .map_err(to_err)?
-            .sender()
-            .to_owned();
+        use format::events::room::message::{AddMentions, ForwardThread, ReplyMetadata};
+        let room = self.room_or_err(room_id)?;
+        let eid = crate::EventId::parse(to_event)?;
+        let target = room.event(&eid).await.map_err(to_err)?;
+        let sender = target.typed().map_err(to_err)?.sender().to_owned();
         let content = RoomMessageEventContent::text_plain(text).make_reply_to(
-            ReplyMetadata::new(&eid, &sender, None),
+            ReplyMetadata::new(&format::event_id(&eid)?, &sender, None),
             ForwardThread::No,
             AddMentions::No,
         );
@@ -6783,18 +6163,18 @@ impl Engine {
     /// 답장": no link to the other chat's message (it lives in another
     /// room); the copied words and the writer's name travel encrypted here.
     pub async fn reply_quote(&self, room_id: &RoomId, to_event: &str, text: &str, quote: &str, quote_name: &str) -> Result<String> {
-        use matrix_sdk::ruma::events::room::message::{AddMentions, ForwardThread, ReplyMetadata};
-        let room = self.client.get_room(room_id).context("unknown room")?;
-        if !room.latest_encryption_state().await.map_err(to_err)?.is_encrypted() {
+        use format::events::room::message::{AddMentions, ForwardThread, ReplyMetadata};
+        let room = self.room_or_err(room_id)?;
+        if !room.is_encrypted().await? {
             bail!("refusing to send into a room without encryption");
         }
         let mut content = RoomMessageEventContent::text_plain(text);
         let name = if to_event.is_empty() { Some(quote_name) } else { None };
         if !to_event.is_empty() {
-            let eid = matrix_sdk::ruma::EventId::parse(to_event)?;
-            let target = room.event(&eid, None).await.map_err(to_err)?;
-            let sender = target.raw().deserialize().map_err(to_err)?.sender().to_owned();
-            content = content.make_reply_to(ReplyMetadata::new(&eid, &sender, None), ForwardThread::No, AddMentions::No);
+            let eid = crate::EventId::parse(to_event)?;
+            let target = room.event(&eid).await.map_err(to_err)?;
+            let sender = target.typed().map_err(to_err)?.sender().to_owned();
+            content = content.make_reply_to(ReplyMetadata::new(&format::event_id(&eid)?, &sender, None), ForwardThread::No, AddMentions::No);
         }
         let mut v = serde_json::to_value(content)?;
         if let Some(q) = quote_value(quote, name) {
@@ -6811,24 +6191,24 @@ impl Engine {
         root: &str,
         text: &str,
     ) -> Result<String> {
-        use matrix_sdk::ruma::events::relation::Thread;
-        use matrix_sdk::ruma::events::room::message::Relation;
-        let room = self.client.get_room(room_id).context("unknown room")?;
-        let root = matrix_sdk::ruma::OwnedEventId::try_from(root).map_err(to_err)?;
+        use format::events::relation::Thread;
+        use format::events::room::message::Relation;
+        let room = self.room_or_err(room_id)?;
+        let root = format::event_id(&crate::EventId::parse(root)?)?;
         let mut content = RoomMessageEventContent::text_plain(text);
         content.relates_to = Some(Relation::Thread(Thread::plain(root.clone(), root)));
         let r = room.send(content).await.map_err(to_err)?;
-        Ok(r.response.event_id.to_string())
+        Ok(r.to_string())
     }
 
     pub async fn edit(&self, room_id: &RoomId, event_id: &str, text: &str) -> Result<()> {
-        use matrix_sdk::ruma::events::room::message::ReplacementMetadata;
-        let room = self.client.get_room(room_id).context("unknown room")?;
-        let eid = matrix_sdk::ruma::EventId::parse(event_id)?;
-        let original = room.event(&eid, None).await.map_err(to_err)?;
-        let parsed = original.raw().deserialize().map_err(to_err)?;
+        use format::events::room::message::ReplacementMetadata;
+        let room = self.room_or_err(room_id)?;
+        let eid = crate::EventId::parse(event_id)?;
+        let original = room.event(&eid).await.map_err(to_err)?;
+        let parsed = original.typed().map_err(to_err)?;
         anyhow::ensure!(
-            Some(parsed.sender()) == self.client.user_id(),
+            Some(parsed.sender().as_str()) == self.t.user_id().as_deref(),
             "only your own messages"
         );
         let sent: u64 = parsed.origin_server_ts().get().into();
@@ -6838,19 +6218,16 @@ impl Engine {
             "edit window closed"
         );
         let content = RoomMessageEventContent::text_plain(text)
-            .make_replacement(ReplacementMetadata::new(eid, None));
+            .make_replacement(ReplacementMetadata::new(format::event_id(&eid)?, None));
         room.send(content).await.map_err(to_err)?;
         Ok(())
     }
 
     /// Sends one of the built-in stickers (e.g. "buru_01_hello").
     pub async fn send_sticker(&self, room_id: &RoomId, sticker_id: &str) -> Result<String> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
+        let room = self.room_or_err(room_id)?;
         if !room
-            .latest_encryption_state()
-            .await
-            .map_err(to_err)?
-            .is_encrypted()
+            .is_encrypted().await?
         {
             bail!("refusing to send into a room without encryption");
         }
@@ -6866,36 +6243,30 @@ impl Engine {
 
     /// Adds an emoji under a message.
     pub async fn react(&self, room_id: &RoomId, event_id: &str, key: &str) -> Result<String> {
-        use matrix_sdk::ruma::events::{reaction::ReactionEventContent, relation::Annotation};
-        let room = self.client.get_room(room_id).context("unknown room")?;
-        let eid = matrix_sdk::ruma::EventId::parse(event_id)?;
+        use format::events::{reaction::ReactionEventContent, relation::Annotation};
+        let room = self.room_or_err(room_id)?;
+        let eid = crate::EventId::parse(event_id)?;
         let r = room
             .send(ReactionEventContent::new(Annotation::new(
-                eid,
+                format::event_id(&eid)?,
                 key.to_owned(),
             )))
             .await
             .map_err(to_err)?;
-        Ok(r.response.event_id.to_string())
+        Ok(r.to_string())
     }
 
     /// Pins a message at the top of the chat (pinned = true) or unpins it.
     pub async fn pin(&self, room_id: &RoomId, event_id: &str, pinned: bool) -> Result<()> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
-        let eid = matrix_sdk::ruma::EventId::parse(event_id)?;
-        if pinned {
-            room.pin_event(&eid).await.map_err(to_err)?;
-        } else {
-            room.unpin_event(&eid).await.map_err(to_err)?;
-        }
-        Ok(())
+        let room = self.room_or_err(room_id)?;
+        let eid = crate::EventId::parse(event_id)?;
+        self.t.pin(room.room_id(), &eid, pinned).await
     }
 
     /// Pinned messages, newest pin last.
     pub fn pinned(&self, room_id: &RoomId) -> Vec<String> {
-        self.client
-            .get_room(room_id)
-            .and_then(|r| r.pinned_event_ids())
+        self.room(room_id)
+            .map(|r| r.info().pinned)
             .unwrap_or_default()
             .into_iter()
             .map(|e| e.to_string())
@@ -6904,9 +6275,9 @@ impl Engine {
 
     /// Deletes a message for everyone in the chat.
     pub async fn delete_message(&self, room_id: &RoomId, event_id: &str) -> Result<()> {
-        let room = self.client.get_room(room_id).context("unknown room")?;
-        let eid = matrix_sdk::ruma::EventId::parse(event_id)?;
-        room.redact(&eid, None, None).await.map_err(to_err)?;
+        let room = self.room_or_err(room_id)?;
+        let eid = crate::EventId::parse(event_id)?;
+        room.redact(&eid, None).await.map_err(to_err)?;
         if self.web_posts(room_id).await.iter().any(|(id, _)| id == event_id) {
             let _ = self.web_unpost(room_id, event_id).await;
         }
@@ -6914,17 +6285,16 @@ impl Engine {
     }
 
     pub async fn set_typing(&self, room_id: &RoomId, typing: bool) -> Result<()> {
-        if typing && !self.setting_on("send_typing", true).await {
+        if typing && (!self.setting_on("send_typing", true).await || self.on_quiet_lists(room_id).await) {
             return Ok(());
         }
-        let room = self.client.get_room(room_id).context("unknown room")?;
-        room.typing_notice(typing).await.map_err(to_err)?;
-        Ok(())
+        let room = self.room_or_err(room_id)?;
+        self.t.typing(room.room_id(), typing).await
     }
 
     /// Other people typing in this chat right now.
     pub fn typing_users(&self, room_id: &RoomId) -> Vec<String> {
-        let me = self.client.user_id().map(|u| u.to_string());
+        let me = self.t.user_id().map(|u| u.to_string());
         self.typing
             .lock()
             .ok()
@@ -6942,9 +6312,8 @@ impl Engine {
     /// This device's own settings (kept in the encrypted local store).
     pub async fn prefs(&self) -> Prefs {
         let raw = self
-            .client
-            .state_store()
-            .get_custom_value(b"burumy.prefs.v1")
+            .t
+            .local_get(b"burumy.prefs.v1")
             .await
             .ok()
             .flatten();
@@ -6969,120 +6338,51 @@ impl Engine {
     }
 
     pub async fn set_prefs(&self, p: &Prefs) -> Result<()> {
-        self.client
-            .state_store()
-            .set_custom_value_no_read(b"burumy.prefs.v1", serde_json::to_vec(p)?)
+        self.t
+            .local_set(b"burumy.prefs.v1", serde_json::to_vec(p)?)
             .await
             .map_err(to_err)?;
         Ok(())
     }
 
-    pub fn client(&self) -> &Client {
-        &self.client
-    }
-
     /// Starts an emoji check with another person (their phone gets a request).
     pub async fn request_user_verification(&self, other: &UserId) -> Result<String> {
-        let id = self
-            .client
-            .encryption()
-            .request_user_identity(other)
-            .await
-            .map_err(to_err)?
-            .context("no identity for that user yet")?;
-        let req = id.request_verification().await.map_err(to_err)?;
-        Ok(req.flow_id().to_owned())
+        self.t.request_check(other).await
     }
 
     /// Accepts an emoji check request.
     pub async fn accept_verification(&self, other: &UserId, flow_id: &str) -> Result<()> {
-        let req = self
-            .client
-            .encryption()
-            .get_verification_request(other, flow_id)
-            .await
-            .context("no such request")?;
-        req.accept().await.map_err(to_err)?;
-        Ok(())
+        self.t.accept_check(other, flow_id).await
     }
 
     pub async fn start_sas(&self, other: &UserId, flow_id: &str) -> Result<()> {
-        let req = self
-            .client
-            .encryption()
-            .get_verification_request(other, flow_id)
-            .await
-            .context("no such request")?;
-        req.start_sas()
-            .await
-            .map_err(to_err)?
-            .context("other side cannot do emoji")?;
-        Ok(())
+        self.t.start_emoji(other, flow_id).await
     }
 
     /// The 7 emoji (with their English names) once both sides are ready.
     pub async fn sas_emoji(&self, other: &UserId, flow_id: &str) -> Result<Option<Vec<String>>> {
-        let Some(v) = self
-            .client
-            .encryption()
-            .get_verification(other, flow_id)
-            .await
-        else {
-            return Ok(None);
-        };
-        let Some(sas) = v.sas() else { return Ok(None) };
-        if !sas.we_started() && !sas.can_be_presented() {
-            let _ = sas.accept().await;
-        }
-        Ok(sas.emoji().map(|e| {
-            e.iter()
-                .map(|x| format!("{} {}", x.symbol, x.description))
-                .collect()
-        }))
+        self.t.check_emoji(other, flow_id).await
     }
 
     pub async fn confirm_sas(&self, other: &UserId, flow_id: &str) -> Result<bool> {
-        let v = self
-            .client
-            .encryption()
-            .get_verification(other, flow_id)
-            .await
-            .context("no verification")?;
-        let sas = v.sas().context("not an emoji check")?;
-        sas.confirm().await.map_err(to_err)?;
-        Ok(sas.is_done())
+        self.t.confirm_check(other, flow_id).await
     }
 
     pub async fn is_user_verified(&self, other: &UserId) -> Result<bool> {
-        Ok(self
-            .client
-            .encryption()
-            .get_user_identity(other)
-            .await
-            .map_err(to_err)?
-            .map(|i| i.is_verified())
-            .unwrap_or(false))
+        self.t.user_verified(other).await
     }
 
     pub async fn logout(&self) -> Result<()> {
-        self.client.matrix_auth().logout().await.map_err(to_err)?;
-        Ok(())
+        self.t.logout().await
     }
 }
 
 /// The event as JSON, only when it may be trusted: it came end-to-end
-/// encrypted, or it is room state / a deletion (which Matrix never encrypts).
+/// encrypted, or it is room state / a deletion (which is never encrypted).
 /// Plain message events inside our encrypted chats are dropped, so nobody
 /// can fake a message, a vote, a tick or a call line around the encryption.
-pub(crate) fn trusted_json(
-    e: &matrix_sdk::deserialized_responses::TimelineEvent,
-) -> Option<serde_json::Value> {
-    let v: serde_json::Value = serde_json::from_str(e.raw().json().get()).ok()?;
-    if !matches!(e.kind, TimelineEventKind::PlainText { .. }) {
-        return Some(v);
-    }
-    let structural = v.get("state_key").is_some() || v["type"].as_str() == Some("m.room.redaction");
-    structural.then_some(v)
+pub(crate) fn trusted_json(e: &transport::Event) -> Option<serde_json::Value> {
+    e.trusted_json().cloned()
 }
 
 #[cfg(test)]
@@ -7109,11 +6409,11 @@ mod quote_tests {
 #[cfg(test)]
 mod trust_tests {
     use super::trusted_json;
-    use matrix_sdk::deserialized_responses::TimelineEvent;
-    use matrix_sdk::ruma::serde::Raw;
+    use crate::transport::Event;
 
-    fn plain(v: serde_json::Value) -> TimelineEvent {
-        TimelineEvent::from_plaintext(Raw::from_json(serde_json::value::to_raw_value(&v).unwrap()))
+
+    fn plain(v: serde_json::Value) -> Event {
+        Event::from_json("!r:x", v, false, false, None)
     }
 
     #[test]

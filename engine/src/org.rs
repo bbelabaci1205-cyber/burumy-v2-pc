@@ -7,10 +7,10 @@
 //! fork must refuse users writing that type themselves.
 
 use anyhow::Result;
-use matrix_sdk::ruma::events::GlobalAccountDataEventType;
 use serde::{Deserialize, Serialize};
 
-use crate::{Engine, to_err};
+use crate::transport::Transport as _;
+use crate::Engine;
 
 pub const ORG_EVENT: &str = "im.securemessenger.org";
 
@@ -31,12 +31,7 @@ impl Engine {
         if !BUSINESS_ENABLED {
             return Ok(None);
         }
-        let raw = self
-            .client
-            .account()
-            .account_data_raw(GlobalAccountDataEventType::from(ORG_EVENT))
-            .await
-            .map_err(to_err)?;
-        Ok(raw.and_then(|r| serde_json::from_str::<Org>(r.json().get()).ok()))
+        let raw = self.t.my_data(ORG_EVENT).await?;
+        Ok(raw.and_then(|v| serde_json::from_value::<Org>(v).ok()))
     }
 }

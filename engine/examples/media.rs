@@ -64,8 +64,7 @@ async fn main() -> Result<()> {
         }
         // What the server keeps: download the raw blob without the key.
         let ev_full = bob
-            .client()
-            .get_room(&room)
+            .matrix_room(&room)
             .unwrap()
             .event(ev.as_str().try_into()?, None)
             .await?;
@@ -77,9 +76,9 @@ async fn main() -> Result<()> {
             .unwrap_or_default()
             .to_owned();
         eprintln!("bob got {name}, checking server copy {url}");
-        let mxc: &burumy_engine::matrix_sdk::ruma::MxcUri = url.as_str().into();
-        let req = burumy_engine::matrix_sdk::ruma::api::client::authenticated_media::get_content::v1::Request::from_uri(mxc)?;
-        let blob = bob.client().send(req).await?.file;
+        let mxc: &matrix_sdk::ruma::MxcUri = url.as_str().into();
+        let req = matrix_sdk::ruma::api::client::authenticated_media::get_content::v1::Request::from_uri(mxc)?;
+        let blob = bob.matrix_client().send(req).await?.file;
         let same = blob.len() == data.len() && blob == data;
         println!(
             "{n}: {} MB, upload {:.1}s, bob opened it: yes, encrypted file: {encrypted}, server copy readable: {same}",

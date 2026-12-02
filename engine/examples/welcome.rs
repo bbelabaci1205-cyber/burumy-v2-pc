@@ -10,7 +10,7 @@
 #![recursion_limit = "256"]
 use anyhow::{Result, bail, ensure};
 use burumy_engine::Engine;
-use matrix_sdk::ruma::RoomId;
+use burumy_engine::RoomId;
 
 async fn wait_signal(e: &Engine, room: &RoomId) -> Result<Option<burumy_engine::signal::Signal>> {
     for _ in 0..20 {

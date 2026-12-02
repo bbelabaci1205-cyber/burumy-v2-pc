@@ -96,3 +96,13 @@ Future<List<Uint8List>> videoFrames(Uint8List video, String mime, int count, int
     return const [];
   }
 }
+
+@JS('burumyHoldKeyboard')
+external void _holdKeyboard();
+
+/// The coming touch end must not close the keyboard (send buttons).
+void holdKeyboard() {
+  try {
+    _holdKeyboard();
+  } catch (_) {}
+}

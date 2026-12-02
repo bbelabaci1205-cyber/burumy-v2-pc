@@ -1,0 +1,746 @@
+// SPDX-License-Identifier: LicenseRef-Burumy-Proprietary
+//! Requests and answers of the Burumy delivery server (v0).
+//!
+//! What the server can and cannot see is the whole point of this file, so
+//! every type says it. In short: the server keeps mailboxes ("queues") with
+//! random numbers, takes sealed envelopes for them without knowing who sent
+//! them, keeps a public "phone book" of key packages so people can be added to
+//! chats, and keeps one counter per chat so two changes to the same chat can't
+//! both win. It never learns who is in a chat.
+
+use serde::{Deserialize, Serialize};
+
+/// Bytes as base64 in JSON.
+pub mod b64 {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    use serde::{Deserialize, Deserializer, Serializer};
+    pub fn serialize<S: Serializer>(v: &[u8], s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&STANDARD.encode(v))
+    }
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<u8>, D::Error> {
+        let t = String::deserialize(d)?;
+        STANDARD.decode(t).map_err(serde::de::Error::custom)
+    }
+}
+/// A list of byte strings as base64 in JSON.
+pub mod b64s {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    use serde::{Deserialize, Deserializer, Serializer, ser::SerializeSeq};
+    pub fn serialize<S: Serializer>(v: &[Vec<u8>], s: S) -> Result<S::Ok, S::Error> {
+        let mut q = s.serialize_seq(Some(v.len()))?;
+        for x in v {
+            q.serialize_element(&STANDARD.encode(x))?;
+        }
+        q.end()
+    }
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Vec<u8>>, D::Error> {
+        Vec::<String>::deserialize(d)?
+            .into_iter()
+            .map(|t| STANDARD.decode(t).map_err(serde::de::Error::custom))
+            .collect()
+    }
+}
+
+/// Largest sealed envelope the server takes (a message; media goes elsewhere).
+pub const MAX_BLOB: usize = 256 * 1024;
+/// How far a signed request's clock may be off (seconds).
+pub const MAX_SKEW_SECS: u64 = 300;
+
+/// Where to put envelopes for one phone. The token is the "stamp": the server
+/// only keeps its hash and takes an envelope only with the right token, so
+/// only people the phone gave it to can write. `hpke_pub` is the lock the
+/// sender seals the envelope with, so the server can't read even the chat id.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct QueueRef {
+    #[serde(with = "b64")]
+    pub qid: Vec<u8>,
+    #[serde(with = "b64")]
+    pub token: Vec<u8>,
+    #[serde(with = "b64")]
+    pub hpke_pub: Vec<u8>,
+}
+
+/// Make a new mailbox. No account: the server can't tie it to a person.
+/// `auth_pub` (Ed25519) is the key the owner signs fetches with.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct CreateQueue {
+    #[serde(with = "b64")]
+    pub auth_pub: Vec<u8>,
+    /// SHA-256 of the send token.
+    #[serde(with = "b64")]
+    pub token_hash: Vec<u8>,
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct CreateQueueOk {
+    #[serde(with = "b64")]
+    pub qid: Vec<u8>,
+}
+
+/// Put one sealed envelope in one mailbox. Nothing says who sent it
+/// ("sealed sender"); who it is from is inside, signed by MLS.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct Send {
+    #[serde(with = "b64")]
+    pub qid: Vec<u8>,
+    #[serde(with = "b64")]
+    pub token: Vec<u8>,
+    #[serde(with = "b64")]
+    pub blob: Vec<u8>,
+}
+
+/// Read my mailbox (signed with the mailbox key, fresh time stamp).
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct Fetch {
+    #[serde(with = "b64")]
+    pub qid: Vec<u8>,
+    /// Only envelopes after this number.
+    pub after: u64,
+    pub ts: u64,
+    #[serde(with = "b64")]
+    pub sig: Vec<u8>,
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct Envelope {
+    pub seq: u64,
+    #[serde(with = "b64")]
+    pub blob: Vec<u8>,
+    /// When the server got it (seconds; 0 = not told). A phone's own clock
+    /// can say anything; this one can't be changed by the sender.
+    #[serde(default)]
+    pub at: u64,
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct FetchOk {
+    pub items: Vec<Envelope>,
+}
+/// Delete my envelopes up to and including `upto` (signed like Fetch).
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct Ack {
+    #[serde(with = "b64")]
+    pub qid: Vec<u8>,
+    pub upto: u64,
+    pub ts: u64,
+    #[serde(with = "b64")]
+    pub sig: Vec<u8>,
+}
+
+/// Phone book: put my phone's key packages (one-time "add me" cards) and its
+/// public "first contact" mailbox under my id. This is the only place the
+/// server ties anything to an id, and only the first-contact mailbox: chats
+/// later move to private mailboxes the server can't tie to anyone.
+/// The first identity key seen for a user owns that user in the phone book
+/// (until the real login is wired in, docs/DESIGN.md §6); every phone must
+/// carry a certificate from it.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct Publish {
+    pub user: String,
+    pub device: String,
+    #[serde(with = "b64")]
+    pub sign_pub: Vec<u8>,
+    /// The person's identity key (same on all their phones) and its
+    /// signature over this phone's key ("this phone is mine").
+    #[serde(with = "b64")]
+    pub uik_pub: Vec<u8>,
+    #[serde(with = "b64")]
+    pub cert_sig: Vec<u8>,
+    pub intro: QueueRef,
+    #[serde(with = "b64s")]
+    pub key_packages: Vec<Vec<u8>>,
+    pub ts: u64,
+    #[serde(with = "b64")]
+    pub sig: Vec<u8>,
+}
+/// Take one key package for every phone of `user` (to add them to a chat).
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct Claim {
+    pub user: String,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ClaimedDevice {
+    pub device: String,
+    #[serde(with = "b64")]
+    pub key_package: Vec<u8>,
+    pub intro: QueueRef,
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct ClaimOk {
+    pub devices: Vec<ClaimedDevice>,
+}
+
+/// Change counter for one chat. `gh` is a random handle that only members
+/// know (not the MLS group id). The server keeps (epoch, hash of the
+/// current "turn key"); only members can work out the turn key, from the
+/// chat's own secrets. The server never sees the change itself.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct SeqInit {
+    #[serde(with = "b64")]
+    pub gh: Vec<u8>,
+    #[serde(with = "b64")]
+    pub key_hash: Vec<u8>,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SeqCommit {
+    #[serde(with = "b64")]
+    pub gh: Vec<u8>,
+    pub epoch: u64,
+    /// This epoch's turn key (its hash must match what the server has).
+    #[serde(with = "b64")]
+    pub key: Vec<u8>,
+    /// Hash of the next epoch's turn key.
+    #[serde(with = "b64")]
+    pub next_hash: Vec<u8>,
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct SeqOk {
+    pub epoch: u64,
+}
+
+/// Text that a mailbox fetch / ack signs.
+pub fn fetch_sig_text(qid: &[u8], after: u64, ts: u64) -> Vec<u8> {
+    let mut v = b"burumy-ds-v0 fetch".to_vec();
+    v.extend_from_slice(qid);
+    v.extend_from_slice(&after.to_be_bytes());
+    v.extend_from_slice(&ts.to_be_bytes());
+    v
+}
+pub fn ack_sig_text(qid: &[u8], upto: u64, ts: u64) -> Vec<u8> {
+    let mut v = b"burumy-ds-v0 ack".to_vec();
+    v.extend_from_slice(qid);
+    v.extend_from_slice(&upto.to_be_bytes());
+    v.extend_from_slice(&ts.to_be_bytes());
+    v
+}
+/// Text that a phone-book publish signs.
+pub fn publish_sig_text(p: &Publish) -> Vec<u8> {
+    let mut v = b"burumy-ds-v0 publish".to_vec();
+    for s in [p.user.as_bytes(), p.device.as_bytes(), &p.sign_pub, &p.uik_pub, &p.cert_sig, &p.intro.qid, &p.intro.token, &p.intro.hpke_pub] {
+        v.extend_from_slice(&(s.len() as u32).to_be_bytes());
+        v.extend_from_slice(s);
+    }
+    for k in &p.key_packages {
+        v.extend_from_slice(&(k.len() as u32).to_be_bytes());
+        v.extend_from_slice(k);
+    }
+    v.extend_from_slice(&p.ts.to_be_bytes());
+    v
+}
+
+/// What a person's identity key signs to vouch for one of their phones.
+pub fn cert_payload(ident: &str, device_sign_pub: &[u8]) -> Vec<u8> {
+    let mut v = b"burumy device cert v0".to_vec();
+    v.extend_from_slice(&(ident.len() as u32).to_be_bytes());
+    v.extend_from_slice(ident.as_bytes());
+    v.extend_from_slice(device_sign_pub);
+    v
+}
+
+/// Take one of my phones out of the phone book (lost phone). Signed with my
+/// identity key.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct Unpublish {
+    pub user: String,
+    pub device: String,
+    pub ts: u64,
+    #[serde(with = "b64")]
+    pub sig: Vec<u8>,
+}
+pub fn unpublish_sig_text(user: &str, device: &str, ts: u64) -> Vec<u8> {
+    let mut v = b"burumy-ds-v0 unpublish".to_vec();
+    for s in [user.as_bytes(), device.as_bytes()] {
+        v.extend_from_slice(&(s.len() as u32).to_be_bytes());
+        v.extend_from_slice(s);
+    }
+    v.extend_from_slice(&ts.to_be_bytes());
+    v
+}
+
+/// Recovery backup: one sealed blob per recovery code. `slot` and `token`
+/// are made from the code; the server can't read the blob or link it to a
+/// person. First put sets the token; later puts must show it.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct BackupPut {
+    #[serde(with = "b64")]
+    pub slot: Vec<u8>,
+    #[serde(with = "b64")]
+    pub token: Vec<u8>,
+    #[serde(with = "b64")]
+    pub blob: Vec<u8>,
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct BackupGet {
+    #[serde(with = "b64")]
+    pub slot: Vec<u8>,
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct BackupGetOk {
+    #[serde(with = "b64")]
+    pub blob: Vec<u8>,
+}
+/// Delete a recovery backup (a new code replaces the old one).
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct BackupDelete {
+    #[serde(with = "b64")]
+    pub slot: Vec<u8>,
+    #[serde(with = "b64")]
+    pub token: Vec<u8>,
+}
+
+// ---- media (step 6) ----
+// Photos, videos, files: the phone encrypts them with a fresh key and
+// uploads only ciphertext in equal-size chunks; the key travels inside the
+// MLS message. The server sees a random id, a chunk count and when.
+
+/// Plaintext bytes per chunk (each chunk is padded to this, so the server
+/// learns the size only to the nearest 64 KB).
+pub const MEDIA_CHUNK: usize = 64 * 1024;
+/// Largest file: 2 GB.
+pub const MEDIA_MAX_CHUNKS: u32 = 32 * 1024;
+
+/// Start an upload. `id` is 32 random bytes chosen by the phone; `token`
+/// (32 random bytes) is needed to write chunks.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct BlobCreate {
+    #[serde(with = "b64")]
+    pub id: Vec<u8>,
+    #[serde(with = "b64")]
+    pub token: Vec<u8>,
+    pub chunks: u32,
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct BlobPut {
+    #[serde(with = "b64")]
+    pub id: Vec<u8>,
+    #[serde(with = "b64")]
+    pub token: Vec<u8>,
+    pub index: u32,
+    #[serde(with = "b64")]
+    pub data: Vec<u8>,
+}
+/// Anyone with the id may download (it is useless without the key).
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct BlobGet {
+    #[serde(with = "b64")]
+    pub id: Vec<u8>,
+    pub index: u32,
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct BlobGetOk {
+    #[serde(with = "b64")]
+    pub data: Vec<u8>,
+}
+/// Which pieces of my upload the server already has (to continue after a
+/// broken connection). Needs the write token.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct BlobHave {
+    #[serde(with = "b64")]
+    pub id: Vec<u8>,
+    #[serde(with = "b64")]
+    pub token: Vec<u8>,
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct BlobHaveOk {
+    pub have: Vec<u32>,
+}
+
+// ---- push wake-ups (step 7) ----
+
+/// Ask the server to wake my phone when something arrives in this mailbox.
+/// `wake` is opaque to the server: it hands the bytes, as they are, to our
+/// push gateway (which sends an EMPTY wake-up through Apple/Google). Empty =
+/// stop waking. Signed with the mailbox key.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct QueueWake {
+    #[serde(with = "b64")]
+    pub qid: Vec<u8>,
+    #[serde(with = "b64")]
+    pub wake: Vec<u8>,
+    pub ts: u64,
+    #[serde(with = "b64")]
+    pub sig: Vec<u8>,
+}
+/// Most bytes a wake can be (a sealed one is ~1.7 KB).
+pub const MAX_WAKE: usize = 4096;
+/// X-Wing (draft 6) sizes: public key and KEM output. libcrux panics on
+/// other sizes, so check before opening anything from outside.
+pub const XWING_PUB_LEN: usize = 1216;
+pub const XWING_CT_LEN: usize = 1120;
+/// A sealed wake starts with this; then `wake_frame`.
+pub const WAKE_MAGIC: &[u8] = b"BWK0";
+/// HPKE info for sealed wakes (X-Wing, HKDF-SHA256, ChaCha20-Poly1305, like
+/// envelopes; empty aad).
+pub const WAKE_INFO: &[u8] = b"burumy wake v0";
+
+// ---- reports ----
+
+/// A report: what the reporter chose to show (the reported message, their
+/// note), signed with their identity key and sealed to the operator's report
+/// key. The delivery server only keeps the sealed bytes until the operator
+/// reads them with `burumy-reports`.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct ReportPut {
+    #[serde(with = "b64")]
+    pub blob: Vec<u8>,
+}
+pub const REPORT_MAGIC: &[u8] = b"BRP0";
+pub const REPORT_INFO: &[u8] = b"burumy report v0";
+pub const MAX_REPORT: usize = 96 * 1024;
+/// Most reports waiting to be read (then the server says "full").
+pub const MAX_REPORTS_WAITING: i64 = 100_000;
+pub fn report_sig_text(body: &[u8]) -> Vec<u8> {
+    let mut v = b"burumy report sig v0".to_vec();
+    v.extend_from_slice(body);
+    v
+}
+
+/// Sealed to an operator key (wakes, reports) = magic ‖ kem_output length
+/// (u32) ‖ kem_output ‖ ciphertext.
+pub fn op_frame(magic: &[u8], kem_output: &[u8], ciphertext: &[u8]) -> Vec<u8> {
+    let mut v = magic.to_vec();
+    v.extend_from_slice(&(kem_output.len() as u32).to_be_bytes());
+    v.extend_from_slice(kem_output);
+    v.extend_from_slice(ciphertext);
+    v
+}
+
+/// (kem_output, ciphertext) of something sealed to an operator key.
+pub fn op_unframe<'a>(magic: &[u8], b: &'a [u8]) -> Option<(&'a [u8], &'a [u8])> {
+    let rest = b.strip_prefix(magic)?;
+    let n = u32::from_be_bytes(rest.get(..4)?.try_into().ok()?) as usize;
+    let kem = rest.get(4..4 + n)?;
+    Some((kem, rest.get(4 + n..)?))
+}
+/// At most one wake-up per mailbox in this many seconds.
+pub const WAKE_GAP_SECS: u64 = 10;
+
+pub fn wake_sig_text(qid: &[u8], wake: &[u8], ts: u64) -> Vec<u8> {
+    let mut v = b"burumy-ds-v0 wake".to_vec();
+    v.extend_from_slice(qid);
+    v.extend_from_slice(&(wake.len() as u32).to_be_bytes());
+    v.extend_from_slice(wake);
+    v.extend_from_slice(&ts.to_be_bytes());
+    v
+}
+
+// ---- profiles (step 8) ----
+// Name, photo, bio: encrypted on the phone with the person's profile key,
+// which only people in a chat with them get. The server keeps one sealed,
+// padded blob per user id and can't read it.
+
+pub const MAX_PROFILE: usize = 8 * 1024;
+
+/// Write my profile blob. Signed with my identity key (the one the phone book
+/// has for this user).
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct ProfilePut {
+    pub user: String,
+    #[serde(with = "b64")]
+    pub blob: Vec<u8>,
+    pub ts: u64,
+    #[serde(with = "b64")]
+    pub sig: Vec<u8>,
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct ProfileGet {
+    pub user: String,
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct ProfileGetOk {
+    #[serde(with = "b64")]
+    pub blob: Vec<u8>,
+}
+pub fn profile_sig_text(user: &str, blob: &[u8], ts: u64) -> Vec<u8> {
+    let mut v = b"burumy-ds-v0 profile".to_vec();
+    v.extend_from_slice(&(user.len() as u32).to_be_bytes());
+    v.extend_from_slice(user.as_bytes());
+    v.extend_from_slice(&(blob.len() as u32).to_be_bytes());
+    v.extend_from_slice(blob);
+    v.extend_from_slice(&ts.to_be_bytes());
+    v
+}
+
+// ---- channels (step 9) ----
+// A channel's posts go into a "feed": an append-only list under a random id.
+// Only holders of the feed's write key (the channel's admins) can add; anyone
+// with the id can read, but posts are sealed with the channel key from the
+// invite link. Subscribers are not known to the server or to each other.
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct FeedCreate {
+    #[serde(with = "b64")]
+    pub id: Vec<u8>,
+    #[serde(with = "b64")]
+    pub write_pub: Vec<u8>,
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct FeedPost {
+    #[serde(with = "b64")]
+    pub id: Vec<u8>,
+    #[serde(with = "b64")]
+    pub blob: Vec<u8>,
+    pub ts: u64,
+    #[serde(with = "b64")]
+    pub sig: Vec<u8>,
+}
+/// Read posts after `after`. Each item's blob is ts (8 bytes, big end) ‖
+/// write-key signature (64) ‖ the posted blob.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct FeedRead {
+    #[serde(with = "b64")]
+    pub id: Vec<u8>,
+    pub after: u64,
+}
+/// A follower's reaction to one post. `handle` is a per-post secret only
+/// that person's phones know (the server keeps its hash, so only they can
+/// change or take back the reaction); `blob` is the emoji sealed with the
+/// channel key (`REACT_BLOB` bytes), empty = take it back.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct FeedReact {
+    #[serde(with = "b64")]
+    pub id: Vec<u8>,
+    pub seq: u64,
+    #[serde(with = "b64")]
+    pub handle: Vec<u8>,
+    #[serde(with = "b64")]
+    pub blob: Vec<u8>,
+}
+pub const REACT_BLOB: usize = 12 + 32 + 16;
+/// One more view of a post (no name, just a count).
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct FeedView {
+    #[serde(with = "b64")]
+    pub id: Vec<u8>,
+    pub seq: u64,
+}
+/// Views and sealed reactions of some posts (at most `MAX_STATS_SEQS`).
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct FeedStats {
+    #[serde(with = "b64")]
+    pub id: Vec<u8>,
+    pub seqs: Vec<u64>,
+}
+pub const MAX_STATS_SEQS: usize = 50;
+/// Newest reactions returned per post (counts beyond are in `reactions`).
+pub const MAX_REACT_BLOBS: usize = 2000;
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct PostStats {
+    pub seq: u64,
+    pub views: u64,
+    pub reactions: u64,
+    #[serde(with = "b64s")]
+    pub blobs: Vec<Vec<u8>>,
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct FeedStatsOk {
+    pub posts: Vec<PostStats>,
+}
+// ---- public addresses (groups and channels people can find / join) ----
+
+/// What anyone sees of a listed group or channel (public on purpose).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct AddrInfo {
+    pub name: String,
+    pub about: String,
+    pub members: u64,
+    pub channel: bool,
+    /// Joining needs an admin's yes.
+    pub approval: bool,
+    /// Small photo (≤ MAX_ADDR_PHOTO bytes), empty = none.
+    #[serde(with = "b64", default)]
+    pub photo: Vec<u8>,
+}
+pub const MAX_ADDR_PHOTO: usize = 48 * 1024;
+/// The join card: opaque to the server (the phone reads it).
+pub const MAX_ADDR_CARD: usize = 8 * 1024;
+/// Take or update an address. The first put claims it for `owner_pub`;
+/// after that every change is signed by the key that holds it.
+/// `info` Some = listed in search.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AddrPut {
+    pub name: String,
+    #[serde(with = "b64")]
+    pub owner_pub: Vec<u8>,
+    #[serde(with = "b64")]
+    pub card: Vec<u8>,
+    pub info: Option<AddrInfo>,
+    pub ts: u64,
+    #[serde(with = "b64")]
+    pub sig: Vec<u8>,
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct AddrGet {
+    pub name: String,
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct AddrGetOk {
+    #[serde(with = "b64")]
+    pub card: Vec<u8>,
+    pub info: Option<AddrInfo>,
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct AddrDel {
+    pub name: String,
+    pub ts: u64,
+    #[serde(with = "b64")]
+    pub sig: Vec<u8>,
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct AddrSearch {
+    pub term: String,
+    pub limit: u32,
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct AddrHit {
+    pub name: String,
+    pub info: AddrInfo,
+    #[serde(with = "b64", default)]
+    pub card: Vec<u8>,
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct AddrSearchOk {
+    pub items: Vec<AddrHit>,
+}
+/// Address names: 1–64 of a-z 0-9 _ .
+/// A new account's ID: 2–32 of a–z, 0–9, '.', '_', '-', starting with a
+/// letter or digit (no capitals, spaces, other alphabets or emoji, so no
+/// ID can look like someone else's).
+pub fn user_id_ok(u: &str) -> bool {
+    (2..=32).contains(&u.len())
+        && u.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'_' || b == b'-')
+        && u.as_bytes()[0].is_ascii_alphanumeric()
+}
+
+/// Words only our own accounts may use anywhere in an ID or a public
+/// address (same list as the name service, server/trust/src/names.rs).
+pub const OUR_WORDS: &[&str] = &["admin", "official", "burumy", "support"];
+
+/// An ID or address held back: one of our words in it (dots, dashes and
+/// underscores ignored), or on the server's own list.
+pub fn name_reserved(n: &str, extra: &[String]) -> bool {
+    let bare: String = n.chars().filter(|c| !matches!(c, '.' | '_' | '-')).collect::<String>().to_ascii_lowercase();
+    OUR_WORDS.iter().any(|w| bare.contains(w)) || extra.iter().any(|x| *x == bare)
+}
+
+pub fn addr_name_ok(n: &str) -> bool {
+    (1..=64).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+}
+pub fn addr_put_sig_text(r: &AddrPut) -> Vec<u8> {
+    let mut v = b"burumy-ds-v0 addr put".to_vec();
+    let mut info = vec![];
+    if let Some(i) = &r.info {
+        info.push(1);
+        for part in [i.name.as_bytes(), i.about.as_bytes(), &i.photo] {
+            info.extend_from_slice(&(part.len() as u32).to_be_bytes());
+            info.extend_from_slice(part);
+        }
+        info.extend_from_slice(&i.members.to_be_bytes());
+        info.push(i.channel as u8);
+        info.push(i.approval as u8);
+    }
+    for part in [r.name.as_bytes(), &r.owner_pub, &r.card, &info] {
+        v.extend_from_slice(&(part.len() as u32).to_be_bytes());
+        v.extend_from_slice(part);
+    }
+    v.extend_from_slice(&r.ts.to_be_bytes());
+    v
+}
+pub fn addr_del_sig_text(name: &str, ts: u64) -> Vec<u8> {
+    let mut v = b"burumy-ds-v0 addr del".to_vec();
+    v.extend_from_slice(&(name.len() as u32).to_be_bytes());
+    v.extend_from_slice(name.as_bytes());
+    v.extend_from_slice(&ts.to_be_bytes());
+    v
+}
+
+/// "Who I am" for our small services (call pass, trust list): signed with
+/// my identity key; the server answers with a short-lived token the
+/// service checks at `/_matrix/federation/v1/openid/userinfo` (same shape
+/// as Matrix OpenID, so the services work unchanged).
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct IdToken {
+    pub user: String,
+    pub ts: u64,
+    #[serde(with = "b64")]
+    pub sig: Vec<u8>,
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct IdTokenOk {
+    pub token: String,
+    pub expires_in: u64,
+}
+pub const ID_TOKEN_SECS: u64 = 3600;
+pub fn id_token_sig_text(user: &str, ts: u64) -> Vec<u8> {
+    let mut v = b"burumy-ds-v0 id token".to_vec();
+    v.extend_from_slice(&(user.len() as u32).to_be_bytes());
+    v.extend_from_slice(user.as_bytes());
+    v.extend_from_slice(&ts.to_be_bytes());
+    v
+}
+
+/// A person's identity key from the phone book (to check things they
+/// signed, e.g. channel comments). Counted like a lookup.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct UikGet {
+    pub user: String,
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct UikGetOk {
+    #[serde(with = "b64")]
+    pub uik: Vec<u8>,
+}
+/// A comment under a channel post: sealed with the channel key (the server
+/// doesn't learn who wrote it); `handle` lets only its writer delete it.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct FeedComment {
+    #[serde(with = "b64")]
+    pub id: Vec<u8>,
+    pub seq: u64,
+    #[serde(with = "b64")]
+    pub handle: Vec<u8>,
+    #[serde(with = "b64")]
+    pub blob: Vec<u8>,
+}
+pub const MAX_COMMENT_BLOB: usize = 4096;
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct FeedCommentOk {
+    pub n: u64,
+}
+/// Delete a comment: by its writer (`handle`) or by an admin (write-key
+/// `sig` over `comment_del_sig_text`, fresh `ts`).
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct FeedUncomment {
+    #[serde(with = "b64")]
+    pub id: Vec<u8>,
+    pub seq: u64,
+    pub n: u64,
+    #[serde(with = "b64", default)]
+    pub handle: Vec<u8>,
+    #[serde(default)]
+    pub ts: u64,
+    #[serde(with = "b64", default)]
+    pub sig: Vec<u8>,
+}
+pub fn comment_del_sig_text(id: &[u8], seq: u64, n: u64, ts: u64) -> Vec<u8> {
+    let mut v = b"burumy-ds-v0 comment delete".to_vec();
+    v.extend_from_slice(id);
+    v.extend_from_slice(&seq.to_be_bytes());
+    v.extend_from_slice(&n.to_be_bytes());
+    v.extend_from_slice(&ts.to_be_bytes());
+    v
+}
+/// Comments of one post after number `after` (oldest first, 200 at most;
+/// `Envelope.seq` = the comment's number).
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct FeedComments {
+    #[serde(with = "b64")]
+    pub id: Vec<u8>,
+    pub seq: u64,
+    pub after: u64,
+}
+pub fn feed_post_sig_text(id: &[u8], blob: &[u8], ts: u64) -> Vec<u8> {
+    let mut v = b"burumy-ds-v0 feed post".to_vec();
+    v.extend_from_slice(id);
+    v.extend_from_slice(&(blob.len() as u32).to_be_bytes());
+    v.extend_from_slice(blob);
+    v.extend_from_slice(&ts.to_be_bytes());
+    v
+}

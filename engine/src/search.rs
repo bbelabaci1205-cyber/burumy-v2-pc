@@ -8,7 +8,7 @@
 //! and home-screen bubbles never show up.
 
 use anyhow::Result;
-use matrix_sdk::ruma::RoomId;
+use crate::RoomId;
 
 use crate::{Engine, Message, to_err};
 
@@ -75,7 +75,7 @@ impl Engine {
         max_events: usize,
         unseen: &[String],
     ) -> Result<Vec<Message>> {
-        let room = self.client.get_room(room_id).ok_or_else(|| anyhow::anyhow!("unknown room"))?;
+        let room = self.room(room_id).ok_or_else(|| anyhow::anyhow!("unknown room"))?;
         let (cache, _drop) = room.event_cache().await.map_err(to_err)?;
         loop {
             if cache.events().await.map_err(to_err)?.len() >= max_events {
@@ -86,7 +86,7 @@ impl Engine {
                 break;
             }
         }
-        let now: u64 = matrix_sdk::ruma::MilliSecondsSinceUnixEpoch::now().get().into();
+        let now: u64 = crate::format::now_ms();
         Ok(self
             .fold(&cache.events().await.map_err(to_err)?)
             .into_iter()
@@ -117,13 +117,14 @@ impl Engine {
         let q = self.quiet_state().await.unwrap_or_default();
         let unseen = self.unseen(&q);
         let mut out = Vec::new();
-        for room in self.client.joined_rooms() {
+        for room in self.joined_rooms() {
             let rid = room.room_id().to_owned();
             if self.is_quiet(&rid, &q).await || self.is_community(&rid).await {
                 continue;
             }
             // One chat that can't be read must not spoil the whole search.
-            if let Ok(found) = self.search_room(&rid, kind, &term, max_events, &unseen).await {
+            if let Ok(mut found) = self.search_room(&rid, kind, &term, max_events, &unseen).await {
+                self.drop_unshown(&q, &mut found);
                 out.extend(found.into_iter().map(|m| (rid.to_string(), m)));
             }
         }

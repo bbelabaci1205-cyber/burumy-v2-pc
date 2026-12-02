@@ -17,7 +17,9 @@ import '../core/backend.dart';
 import '../brand/brand.dart';
 import '../design/tokens.dart';
 import '../l10n/app_localizations.dart';
+import '../core/features.dart';
 import 'chat_folders.dart';
+import 'chat_tables.dart';
 import 'chat_mute_sheet.dart';
 import 'chat_page.dart' show Veil, veilOf;
 import 'folders_page.dart';
@@ -497,7 +499,10 @@ class ChatPressMenu extends StatelessWidget {
     if (!context.mounted) return;
     // The preview gives way so the whole menu fits on the screen.
     final mq = MediaQuery.of(context);
-    final rows = 11;
+    // 대화 테이블 (Eric 2026-11-28): phones only, its own block on top.
+    final tableOk = Features.chatTables && !Wide.on;
+    final onTable = tableOk && ChatTables.has(app, c.roomId);
+    final rows = tableOk ? 12 : 11;
     final room = mq.size.height - mq.padding.vertical - rows * 44 - Tokens.space[1] * 4 - Tokens.space[3] * 2;
     final peek = room.clamp(120.0, mq.size.height * 0.4);
     final pick = await showMessageMenu(
@@ -508,7 +513,13 @@ class ChatPressMenu extends StatelessWidget {
       reactions: const [],
       iconsFirst: true,
       items: [
-        c.unread > 0 ? MenuItem('read', l.markRead, CupertinoIcons.envelope_open) : MenuItem('unread', l.markUnread, CupertinoIcons.envelope),
+        if (tableOk)
+          onTable
+              ? MenuItem('table-off', l.chatTableRemove, CupertinoIcons.rectangle_split_3x1, accent: true)
+              : MenuItem('table', l.chatTableAdd, CupertinoIcons.rectangle_split_3x1, accent: true, badge: l.chatTableNew),
+        c.unread > 0
+            ? MenuItem('read', l.markRead, CupertinoIcons.envelope_open, group: tableOk)
+            : MenuItem('unread', l.markUnread, CupertinoIcons.envelope, group: tableOk),
         MenuItem('pin', c.pinned ? l.chatUnpin : l.chatPin, c.pinned ? CupertinoIcons.pin_slash : CupertinoIcons.pin),
         MenuItem('mute', c.muted ? l.chatUnmute : l.chatMute, c.muted ? CupertinoIcons.bell : CupertinoIcons.bell_slash),
         MenuItem('archive', c.archived ? l.chatUnarchive : l.chatArchive, CupertinoIcons.archivebox),
@@ -523,6 +534,10 @@ class ChatPressMenu extends StatelessWidget {
     );
     if (pick == null || !context.mounted) return;
     switch (pick) {
+      case 'table':
+        await ChatTables.add(context, c);
+      case 'table-off':
+        await ChatTables.remove(app, c.roomId);
       case 'hide-room' || 'delete-room':
         if (kIsWeb) return showEmergencyWebNotice(context);
         final hide = [...ql.first.where((x) => x != c.roomId), if (pick == 'hide-room' && !hidden) c.roomId];

@@ -2,12 +2,13 @@
 //! Feasibility proof: sign-up, E2E 1:1 chat both ways, 대화 복구 키 on a new
 //! device, and an emoji check between two people.
 //! Usage: proof <homeserver-url> [registration-token]
+#![recursion_limit = "512"]
 
 use std::{future::Future, time::Duration};
 
 use anyhow::{Result, bail};
 use burumy_engine::Engine;
-use matrix_sdk::ruma::{OwnedRoomId, UserId};
+use burumy_engine::{OwnedRoomId, UserId};
 
 async fn wait_for<F, Fut>(what: &str, engines: &[&Engine], mut check: F) -> Result<()>
 where
@@ -124,9 +125,9 @@ async fn main() -> Result<()> {
         let f = f.clone();
         let u = a_uid.clone();
         async move {
-            Ok(b.client()
+            Ok(b.matrix_client()
                 .encryption()
-                .get_verification_request(&u, &f)
+                .get_verification_request(&matrix_sdk::ruma::UserId::parse(u.as_str()).unwrap(), &f)
                 .await
                 .is_some())
         }
@@ -178,7 +179,7 @@ trait WaitBackup {
 }
 impl WaitBackup for Engine {
     async fn enable_recovery_wait(&self) -> Result<()> {
-        self.client()
+        self.matrix_client()
             .encryption()
             .backups()
             .wait_for_steady_state()

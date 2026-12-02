@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Burumy-Proprietary
 //! Hide / delete password behaviour against a real server.
 //! Usage: quiet <homeserver> <token>
+#![recursion_limit = "512"]
 use anyhow::{Result, bail};
 use burumy_engine::{Engine, lock::Role};
 
@@ -155,8 +156,7 @@ async fn main() -> Result<()> {
         keep.sync_once().await?;
     }
     let members_before = keep
-        .client()
-        .get_room(&group)
+        .matrix_room(&group)
         .unwrap()
         .joined_members_count();
     println!("group members seen by friend now: {members_before}");

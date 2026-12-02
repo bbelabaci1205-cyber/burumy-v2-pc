@@ -260,6 +260,37 @@ void main() {
     expect(await FakeBackend().takePcLogin(secret), isFalse, reason: 'only once');
   });
 
+  test('PC QR on the new engine: the link QR is short, reads back, and signs in', () async {
+    // burumy-link:v1: = card id + key + hash (96 bytes, base64url) + size.
+    final text = 'burumy-link:v1:${'A' * 128}.240';
+    expect(PcLinkCode.direct(text), isTrue);
+    expect(PcLinkCode.direct(PcLinkCode.of(PcLinkCode.fresh().$2)), isFalse);
+    final q = QrCode.encode(text)!;
+    expect(q.size, lessThanOrEqualTo(57), reason: 'version 10 or less: scans from a screen');
+    const scale = 6, quiet = 4;
+    final w = (q.size + quiet * 2) * scale;
+    final px = Uint8List(w * w)..fillRange(0, w * w, 255);
+    for (var y = 0; y < q.size; y++) {
+      for (var x = 0; x < q.size; x++) {
+        if (!q.dark(x, y)) continue;
+        for (var dy = 0; dy < scale; dy++) {
+          for (var dx = 0; dx < scale; dx++) {
+            px[((y + quiet) * scale + dy) * w + (x + quiet) * scale + dx] = 0;
+          }
+        }
+      }
+    }
+    expect(readQr((w, w, px)), text);
+    // The PC asks its own engine for the QR; my phone answers with it whole.
+    final pcB = _Direct(text);
+    final pcS = AppState(pcB, locale: const Locale('ko'));
+    expect(await pcB.pcLinkQr(), text);
+    expect(await pcS.loginWithPcCode('unused'), isFalse, reason: 'phone has not answered');
+    _Direct.answered.add(text);
+    expect(await pcS.loginWithPcCode('unused'), isTrue);
+    expect(pcB.loggedIn, isTrue);
+  });
+
   test('QR reader: reads our own QR from grey pixels', () {
     final rid = PcLinkCode.fresh().$2;
     final text = PcLinkCode.of(rid);
@@ -280,4 +311,19 @@ void main() {
     expect(readQr((w, w, px)), text);
     expect(readQr((w, w, Uint8List(w * w)..fillRange(0, w * w, 255))), isNull);
   });
+}
+
+/// The new engine's way: the PC's engine makes the QR, my phone answers it.
+class _Direct extends FakeBackend {
+  _Direct(this.qr);
+  final String qr;
+  static final answered = <String>{};
+  @override
+  Future<String?> pcLinkQr() async => qr;
+  @override
+  Future<bool> takePcLogin(String secret) async {
+    if (!answered.remove(qr)) return false;
+    await login(id: 'me', password: 'demo');
+    return true;
+  }
 }

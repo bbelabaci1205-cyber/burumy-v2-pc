@@ -13,3 +13,14 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 
 [lib]
 crate-type = ["cdylib", "staticlib"]
+
+[features]
+# Hidden switch: the app on our own server + MLS instead of Matrix (testing
+# only; see engine `mls-active`).
+mls-active = ["burumy_engine/mls-active"]
+# Test only: the new engine with its server inside the page (web preview).
+mls-local = ["mls-active", "burumy_engine/mls-local"]
+
+# Web build: no wasm-opt download (binaryen) during wasm-pack.
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = false

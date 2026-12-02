@@ -88,6 +88,11 @@ class Phone {
   /// Flutter reports them itself in the phone apps.
   static (double, double) webSafeInsets() => kIsWeb ? web.safeInsets() : (0, 0);
 
+  /// Phone web: keep the keyboard up through this tap (send buttons).
+  static void webHoldKeyboard() {
+    if (kIsWeb) web.holdKeyboard();
+  }
+
   /// Web: the page colour behind the app, so Safari's top edge shows plain
   /// white (black in dark mode) instead of a grey haze.
   static void webPageColor(bool dark) {

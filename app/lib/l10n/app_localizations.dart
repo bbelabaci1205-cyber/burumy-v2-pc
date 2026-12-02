@@ -247,6 +247,24 @@ abstract class L {
   /// **'잠시 후 다시 해 볼까요?'**
   String get somethingWrong;
 
+  /// No description provided for @idRule.
+  ///
+  /// In ko, this message translates to:
+  /// **'아이디는 영어 소문자, 숫자, 점(.), 밑줄(_), 빼기(-)로 2~32자예요.'**
+  String get idRule;
+
+  /// No description provided for @signupTooMany.
+  ///
+  /// In ko, this message translates to:
+  /// **'지금은 가입이 많아요. 1시간쯤 뒤에 다시 해 주세요.'**
+  String get signupTooMany;
+
+  /// No description provided for @loginUseQr.
+  ///
+  /// In ko, this message translates to:
+  /// **'새 엔진에서는 비밀번호 대신 QR로 로그인해요. 아래 \"QR로 로그인\"을 누르고, 쓰던 휴대폰의 설정 > 기기 > QR로 PC 연결로 찍어 주세요.'**
+  String get loginUseQr;
+
   /// No description provided for @newChat.
   ///
   /// In ko, this message translates to:
@@ -21612,6 +21630,42 @@ abstract class L {
   /// In ko, this message translates to:
   /// **'지금은 정지되어 있지 않아요.'**
   String get notSuspended;
+
+  /// No description provided for @chatTableAdd.
+  ///
+  /// In ko, this message translates to:
+  /// **'대화 테이블에 올리기'**
+  String get chatTableAdd;
+
+  /// No description provided for @chatTableRemove.
+  ///
+  /// In ko, this message translates to:
+  /// **'대화 테이블에서 내리기'**
+  String get chatTableRemove;
+
+  /// No description provided for @chatTableNew.
+  ///
+  /// In ko, this message translates to:
+  /// **'새로'**
+  String get chatTableNew;
+
+  /// No description provided for @chatTableReplaced.
+  ///
+  /// In ko, this message translates to:
+  /// **'{name} 테이블을 내려놨어요'**
+  String chatTableReplaced(String name);
+
+  /// No description provided for @chatTableClosed.
+  ///
+  /// In ko, this message translates to:
+  /// **'{name} 테이블을 닫았어요'**
+  String chatTableClosed(String name);
+
+  /// No description provided for @hideResetNote.
+  ///
+  /// In ko, this message translates to:
+  /// **'숨김 비밀번호는 잊으면 되찾을 수 없어요. 숨김 비밀번호를 여기서 새로 정하면, 지금 숨겨 둔 대화가 있을 경우 이 휴대폰에서 지워져요. 숨김 비밀번호로 연 상태에서 바꾸면 그대로 남아요.'**
+  String get hideResetNote;
 }
 
 class _LDelegate extends LocalizationsDelegate<L> {

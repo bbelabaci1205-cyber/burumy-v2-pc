@@ -16,6 +16,13 @@ class MainActivity : FlutterActivity() {
     private var translate: TranslateChannel? = null
     private var share: ShareChannel? = null
 
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        // 최근 앱 화면 (검수 M1): Android 13+ shows a plain card there instead
+        // of the chats; screenshots in the app still work.
+        if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
+    }
+
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         setIntent(intent)

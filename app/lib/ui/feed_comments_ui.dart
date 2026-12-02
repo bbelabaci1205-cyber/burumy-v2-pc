@@ -12,6 +12,7 @@ import '../l10n/app_localizations.dart';
 import 'common.dart';
 import 'glass.dart';
 import 'ios_route.dart';
+import 'keep_keyboard.dart';
 import 'wide.dart';
 
 /// The name I know [who] by.
@@ -232,7 +233,7 @@ class _FeedCommentsPageState extends State<FeedCommentsPage> {
                   ),
                 ),
                 SizedBox(width: Tokens.space[1]),
-                TextFieldTapRegion(
+                KeepKeyboard(
                   child: GestureDetector(
                     key: const Key('feed-comment-send'),
                     onTap: text.text.trim().isEmpty ? null : send,

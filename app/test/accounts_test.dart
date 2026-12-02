@@ -4,6 +4,8 @@
 // the fourth lock password that erases chosen accounts from this phone.
 import 'package:burumy/core/accounts.dart';
 import 'package:burumy/core/app_state.dart';
+import 'package:burumy/core/draft_sync.dart';
+import 'package:burumy/core/search.dart' show recentSearchPref;
 import 'package:burumy/main.dart' show AccountsHost;
 
 import 'dart:io';
@@ -209,6 +211,33 @@ void main() {
     expect(made[0]!.rooms, isEmpty);
     expect(made[mina]!.rooms, isEmpty);
     a.state.stopLive();
+  });
+
+  testWidgets('hide session keeps no drafts or searches; delete password drops them (검수 F9, U13)', (t) async {
+    final (a, made) = await start(t);
+    final lock = made[0]!.lk;
+    lock.normalPw = 'normal123';
+    lock.hidePw = 'hidden123';
+    lock.deletePw = 'delete123';
+    final s = a.state;
+    await s.setPref('draft:!gone:x', 'old words');
+    await s.setPref('draft_at:!gone:x', '5');
+    await s.setPref(recentSearchPref, 'secret name');
+    await s.checkLock();
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('lock-password')), 'hidden123');
+    await tap(t, find.byKey(const Key('lock-open')));
+    expect(s.keepsNoTraces, isTrue);
+    await s.saveDraft(s.chats.first.roomId, 'typed while hiding');
+    expect(s.pref(draftKey(s.chats.first.roomId), ''), isEmpty);
+    await s.checkLock();
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('lock-password')), 'delete123');
+    await tap(t, find.byKey(const Key('lock-open')));
+    expect(s.pref('draft:!gone:x', ''), isEmpty);
+    expect(s.pref('draft_at:!gone:x', ''), isEmpty);
+    expect(s.pref(recentSearchPref, ''), isEmpty);
+    s.stopLive();
   });
 
   testWidgets('log out: the account leaves, the other one comes on screen', (t) async {

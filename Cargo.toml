@@ -1,3 +1,9 @@
 [workspace]
 resolver = "2"
 members = ["engine", "bridge", "web"]
+# mls/ is its own workspace (MLS engine); the engine uses it only with the `mls` feature.
+exclude = ["mls"]
+
+# Only for the `mls` feature of the engine: see mls/stubs/openmls_sqlite_storage.
+[patch.crates-io]
+openmls_sqlite_storage = { path = "mls/stubs/openmls_sqlite_storage" }
