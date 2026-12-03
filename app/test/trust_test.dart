@@ -26,6 +26,11 @@ Future<AppState> demo(WidgetTester t) async {
 }
 
 void main() {
+  test('name tag: same as the server (names::name_tag)', () {
+    expect(nameTag('하늘별'), 'k1:53598c73d453534d7656440a41f004b8');
+    expect(nameTag('하늘 별'), nameTag('하늘별'));
+  });
+
   test('skeleton: same answers as the server', () {
     // server/trust/src/names.rs tests::SHARED
     const shared = {'Haneul_0fficial': 'haneulofflclal', 'rnina': 'mlna', '하늘 별': 'ㅎㅏㄴㅡㄹㅂㅕㄹ', 'ІU': 'lu', 'ｂｔｓ': 'bts', 'vvow': 'wow'};

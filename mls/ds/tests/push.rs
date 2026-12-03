@@ -15,10 +15,11 @@ async fn phone_is_woken_when_a_message_arrives() {
     let mut b = Device::create("bob", "phone", ds.clone(), mem()).await.unwrap();
     let wake = br#"{"notification":{"devices":[{"app_id":"app.burumy.android","pushkey":"tok"}]}}"#;
     b.set_wake(wake).await.unwrap();
-    // Being added: Bob's first-contact mailbox wakes him.
+    // A stranger's invitation lands in Bob's first-contact mailbox, which
+    // has no push token (it is the mailbox tied to his ID): no wake.
     let chat = a.create_chat().await.unwrap();
     a.add(&chat, &["bob"]).await.unwrap();
-    assert_eq!(server.take_wakes(), vec![wake.to_vec()]);
+    assert!(server.take_wakes().is_empty());
     b.sync().await.unwrap();
     a.sync().await.unwrap();
     server.take_wakes();
@@ -107,10 +108,10 @@ async fn sealed_wakes() {
     b.set_wake(wake).await.unwrap();
     b.set_wake_key(&public).await.unwrap();
 
-    // First-contact mailbox, then private mailbox: two different blobs.
+    // First contact: no wake (no token on the ID's mailbox).
     let chat = a.create_chat().await.unwrap();
     a.add(&chat, &["bob"]).await.unwrap();
-    let w1 = server.take_wakes();
+    assert!(server.take_wakes().is_empty());
     b.sync().await.unwrap();
     // Bob says yes: from now on letters go to his private mailbox.
     b.accept_invite(&chat).await.unwrap();
@@ -118,12 +119,14 @@ async fn sealed_wakes() {
     server.take_wakes();
     std::thread::sleep(std::time::Duration::from_millis(10));
     a.send(&chat, "text", b"hi").await.unwrap();
-    let w2 = server.take_wakes();
-    assert_eq!((w1.len(), w2.len()), (1, 1));
-    let (w1, w2) = (&w1[0], &w2[0]);
-    assert_ne!(w1, w2, "not linkable between mailboxes");
+    let w1 = server.take_wakes();
+    assert_eq!(w1.len(), 1);
+    // Re-sealed for every mailbox (and every rotation): copies differ.
+    let w2 = b.sealed_wake_for_test().unwrap();
+    let w1 = &w1[0];
+    assert_ne!(w1, &w2, "not linkable between mailboxes");
     assert_eq!(w1.len(), w2.len());
-    for w in [w1, w2] {
+    for w in [w1, &w2] {
         assert!(w.starts_with(burumy_mls_proto::WAKE_MAGIC));
         assert!(!String::from_utf8_lossy(w).contains("secret-token"));
         assert_eq!(key.open_wake(w).unwrap(), wake.to_vec());

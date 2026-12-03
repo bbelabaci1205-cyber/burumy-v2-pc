@@ -4,7 +4,7 @@
 //! an alias "#name:server" is an address/code in our server's address
 //! book; joining always asks first (an admin's phone lets people in on its
 //! next sync), so `join_alias` answers "forbidden" and the engine knocks.
-use burumy_mls::joins::{AddrInfo, JoinLink, MAX_ADDR_PHOTO, addr_name_ok};
+use burumy_mls::joins::{AddrInfo, JoinLink, MAX_ADDR_PHOTO, MAX_WEB_PHOTO, WebPost, addr_name_ok};
 
 use super::*;
 
@@ -12,6 +12,11 @@ use super::*;
 const INVITE_STATE: &str = "app.burumy.invite";
 const CANONICAL_ALIAS: &str = "m.room.canonical_alias";
 const CHANNEL_TYPE: &str = "app.burumy.channel";
+/// Channel web page (engine/src/links.rs): switch and shown posts.
+const WEB_STATE: &str = "app.burumy.web";
+/// Room tools (join helper switches and join questions live here).
+const ROOM_CONFIG_STATE: &str = "app.burumy.room_config";
+const WEB_POST: &str = "app.burumy.web_post";
 /// Our own mark: this room's public address is listed in search.
 pub(super) const LISTED: &str = "burumy.listed";
 
@@ -42,6 +47,15 @@ pub(super) fn photo_from_link(link: &str) -> Option<Vec<u8>> {
 /// The room photo made small enough for the public listing (a JPEG of at
 /// most MAX_ADDR_PHOTO bytes), or nothing when it can't be read.
 pub(super) fn small_photo(data: &[u8]) -> Vec<u8> {
+    shrink(data, &[(320, 80), (240, 70), (160, 60)], MAX_ADDR_PHOTO)
+}
+
+/// A web page post's photo: bigger than a listing photo, still small.
+fn web_photo(data: &[u8]) -> Vec<u8> {
+    shrink(data, &[(800, 75), (640, 70), (480, 65), (320, 60)], MAX_WEB_PHOTO)
+}
+
+fn shrink(data: &[u8], steps: &[(u32, u8)], max: usize) -> Vec<u8> {
     use image::{ImageReader, Limits, codecs::jpeg::JpegEncoder};
     if data.is_empty() || data.len() > 16 * 1024 * 1024 {
         return vec![];
@@ -56,10 +70,10 @@ pub(super) fn small_photo(data: &[u8]) -> Vec<u8> {
     };
     r.limits(limits);
     let Ok(img) = r.decode() else { return vec![] };
-    for (side, quality) in [(320, 80), (240, 70), (160, 60)] {
+    for &(side, quality) in steps {
         let small = img.thumbnail(side, side).to_rgb8();
         let mut out = Vec::new();
-        if JpegEncoder::new_with_quality(&mut out, quality).encode_image(&small).is_ok() && out.len() <= MAX_ADDR_PHOTO {
+        if JpegEncoder::new_with_quality(&mut out, quality).encode_image(&small).is_ok() && out.len() <= max {
             return out;
         }
     }
@@ -105,6 +119,7 @@ impl MlsTransport {
             uses: had.uses,
             ended: inv.as_ref().is_some_and(|v| v["revoked"] == true),
             label: inv.as_ref().and_then(|v| v["name"].as_str().map(str::to_string)).unwrap_or_default(),
+            questions: Self::st(d, hex, ROOM_CONFIG_STATE, "").and_then(|cfg| d.gate_public(&cfg, code)),
         }
     }
 
@@ -124,11 +139,68 @@ impl MlsTransport {
         let open: Vec<String> = d.join_links(hex)?.into_iter().filter(|(_, l)| !l.ended).map(|(c, _)| c).collect();
         let affected: Vec<String> = match kind {
             INVITE_STATE => vec![format!("j_{key}")].into_iter().filter(|c| open.contains(c)).collect(),
-            k if k == kinds::JOIN_RULE || k == kinds::NAME || k == kinds::TOPIC || k == kinds::AVATAR || k == CANONICAL_ALIAS || k == LISTED => open,
+            k if k == kinds::JOIN_RULE || k == kinds::NAME || k == kinds::TOPIC || k == kinds::AVATAR || k == CANONICAL_ALIAS || k == LISTED || k == ROOM_CONFIG_STATE => open,
             _ => vec![],
         };
         for code in affected {
             self.put_code(d, hex, &code).await?;
+        }
+        if kind == WEB_STATE || kind == WEB_POST || kind == LISTED {
+            self.web_sync(d, hex, kind, key).await?;
+        }
+        Ok(())
+    }
+
+    /// The public address of a chat (its canonical alias), if any.
+    fn public_code(d: &Dev, hex: &str) -> Option<String> {
+        Self::st(d, hex, CANONICAL_ALIAS, "").and_then(|v| v["alias"].as_str().and_then(|a| alias_name(a).ok()))
+    }
+
+    /// One shown post as the web page gets it (words + a small photo).
+    async fn web_post_of(&self, d: &mut Dev, key: &str, c: &Value) -> Option<WebPost> {
+        let ts = c["ts"].as_u64()?;
+        let photo = match c["photo"].as_str().and_then(media_from_link) {
+            Some(r) => d.download(&r).await.map(|b| web_photo(&b)).unwrap_or_default(),
+            None => vec![],
+        };
+        Some(WebPost { id: key.trim_start_matches('$').to_string(), text: c["text"].as_str().unwrap_or_default().to_string(), ts, photo })
+    }
+
+    /// Channel web page on MLS: the admin's phone that made the change
+    /// hands it to our server (signed with the address key). Only shown
+    /// posts leave encryption; everything else stays in the chat.
+    async fn web_sync(&self, d: &mut Dev, hex: &str, kind: &str, key: &str) -> Result<()> {
+        let Some(code) = Self::public_code(d, hex) else { return Ok(()) };
+        let on = Self::st(d, hex, WEB_STATE, "").is_some_and(|v| v["on"] == true);
+        if kind == WEB_POST {
+            if !on {
+                return Ok(());
+            }
+            let c = Self::st(d, hex, WEB_POST, key).unwrap_or(Value::Null);
+            return match self.web_post_of(d, key, &c).await {
+                Some(p) => Ok(d.set_web_page(hex, &code, true, Some(p), vec![]).await?),
+                None => Ok(d.set_web_page(hex, &code, true, None, vec![key.trim_start_matches('$').to_string()]).await?),
+            };
+        }
+        // Switched (or listing changed): the whole page again.
+        let listed = Self::st(d, hex, LISTED, "").is_some_and(|v| v["on"] == true);
+        if !on || !listed {
+            return match d.set_web_page(hex, &code, false, None, vec![]).await {
+                Err(burumy_mls::Error::Ds(e)) if e.code == 404 => Ok(()),
+                r => Ok(r?),
+            };
+        }
+        d.set_web_page(hex, &code, true, None, vec![]).await?;
+        let posts: Vec<(String, Value)> = d
+            .state_all(hex)?
+            .into_iter()
+            .filter(|m| m.kind == WEB_POST && !m.redacted)
+            .filter_map(|m| Some((m.state_key.clone()?, content_of(&m.body))))
+            .collect();
+        for (k, c) in posts {
+            if let Some(p) = self.web_post_of(d, &k, &c).await {
+                d.set_web_page(hex, &code, true, Some(p), vec![]).await?;
+            }
         }
         Ok(())
     }
@@ -187,6 +259,22 @@ impl MlsTransport {
         }
         let hits = self.with(async |d| Ok(d.search_addresses(term, limit).await?)).await?;
         Ok(hits.into_iter().map(|h| to_room(&h.name, h.info, &h.chat)).collect())
+    }
+
+    /// A link's join questions, read from its address card.
+    pub(super) async fn addr_questions(&self, alias: &str) -> Result<Option<Value>> {
+        let code = alias_name(alias)?;
+        self.with(async |d| Ok(d.address_questions(&code).await?)).await
+    }
+
+    /// Right / wrong per quiz answer, checked here (see Device::gate_check).
+    pub(super) async fn addr_check(&self, alias: &str, answers: &[String]) -> Result<Vec<Option<bool>>> {
+        let code = alias_name(alias)?;
+        self.with(async |d| {
+            let qs = d.address_questions(&code).await?.unwrap_or(Value::Null);
+            Ok(d.gate_check(&qs, &code, answers))
+        })
+        .await
     }
 
     pub(super) async fn addr_knock(&self, room_or_alias: &str, reason: Option<String>) -> Result<RoomId> {

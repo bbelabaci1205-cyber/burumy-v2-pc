@@ -629,6 +629,12 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Delete my account (server side), then clear this phone like a log-out.
+  Future<void> deleteAccount(String password) async {
+    await backend.deleteAccount(password);
+    await logout();
+  }
+
   Future<void> logout() async {
     stopLive();
     await backend.logout();
@@ -1452,6 +1458,17 @@ class AppState extends ChangeNotifier {
     // A new phone of mine came in with my ID and password: the 새 로그인
     // card asks about it now, not at the next round.
     if (backend.takeNewPhones().isNotEmpty) unawaited(checkNewLogins(now: true));
+    // My phone's orders for this PC: lock now (log out when no app lock
+    // is set), or it took this PC out (sign out, nothing stays).
+    final (lockNow, unlinked) = backend.takePcOrders();
+    if (unlinked || (lockNow && !await backend.lockIsSet())) {
+      await logout();
+      return;
+    }
+    if (lockNow) {
+      await checkLock();
+      return;
+    }
     try {
       final friends = await _contactIds();
       final all = await backend.ringingCalls();

@@ -24,6 +24,13 @@ async fn new_mailbox_without_losing_messages() {
     for d in [&mut b, &mut c, &mut a] {
         d.sync().await.unwrap();
     }
+    // Both said yes (a chat still waiting for my yes isn't told about a
+    // new mailbox: see server_keeps.rs).
+    b.accept_invite(&chat).await.unwrap();
+    c.accept_invite(&chat).await.unwrap();
+    for d in [&mut a, &mut b, &mut c] {
+        d.sync().await.unwrap();
+    }
     b.set_wake(b"wake-bob").await.unwrap();
     server.take_wakes();
 

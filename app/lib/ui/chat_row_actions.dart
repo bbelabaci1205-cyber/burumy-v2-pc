@@ -7,7 +7,7 @@ import 'dart:math' as math;
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/gestures.dart' show LongPressGestureRecognizer, TapGestureRecognizer, kTouchSlop;
+import 'package:flutter/gestures.dart' show LongPressGestureRecognizer, PointerDeviceKind, TapGestureRecognizer, kTouchSlop;
 import 'package:flutter/physics.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart' show HapticFeedback;
@@ -20,6 +20,7 @@ import '../l10n/app_localizations.dart';
 import '../core/features.dart';
 import 'chat_folders.dart';
 import 'chat_tables.dart';
+import 'chat_windows.dart';
 import 'chat_mute_sheet.dart';
 import 'chat_page.dart' show Veil, veilOf;
 import 'folders_page.dart';
@@ -341,6 +342,9 @@ class _SwipeRowState extends State<SwipeRow> with SingleTickerProviderStateMixin
       builder: (context, box) {
         if (box.maxWidth.isFinite) rowWidth = box.maxWidth;
         return GestureDetector(
+          // PC app: the mouse drags a chat out into its own window instead
+          // (and right-click has every action); fingers and pens still swipe.
+          supportedDevices: ChatWindows.supported ? {for (final k in PointerDeviceKind.values) if (k != PointerDeviceKind.mouse) k} : null,
           // Telegram (Eric 2026-11-25 "여기까지 당겨 줘"): the row can be pulled
           // almost all the way, leaving a side strip, and the capsule fills it.
           onHorizontalDragUpdate: (d) => move(d.delta.dx),
@@ -502,7 +506,7 @@ class ChatPressMenu extends StatelessWidget {
     // 대화 테이블 (Eric 2026-11-28): phones only, its own block on top.
     final tableOk = Features.chatTables && !Wide.on;
     final onTable = tableOk && ChatTables.has(app, c.roomId);
-    final rows = tableOk ? 12 : 11;
+    final rows = (tableOk ? 12 : 11) + (ChatWindows.supported ? 1 : 0);
     final room = mq.size.height - mq.padding.vertical - rows * 44 - Tokens.space[1] * 4 - Tokens.space[3] * 2;
     final peek = room.clamp(120.0, mq.size.height * 0.4);
     final pick = await showMessageMenu(
@@ -513,13 +517,15 @@ class ChatPressMenu extends StatelessWidget {
       reactions: const [],
       iconsFirst: true,
       items: [
+        // PC (Telegram Desktop's first item): this chat in a window of its own.
+        if (ChatWindows.supported) MenuItem('window', l.openInNewWindow, CupertinoIcons.macwindow),
         if (tableOk)
           onTable
               ? MenuItem('table-off', l.chatTableRemove, CupertinoIcons.rectangle_split_3x1, accent: true)
               : MenuItem('table', l.chatTableAdd, CupertinoIcons.rectangle_split_3x1, accent: true, badge: l.chatTableNew),
         c.unread > 0
-            ? MenuItem('read', l.markRead, CupertinoIcons.envelope_open, group: tableOk)
-            : MenuItem('unread', l.markUnread, CupertinoIcons.envelope, group: tableOk),
+            ? MenuItem('read', l.markRead, CupertinoIcons.envelope_open, group: tableOk || ChatWindows.supported)
+            : MenuItem('unread', l.markUnread, CupertinoIcons.envelope, group: tableOk || ChatWindows.supported),
         MenuItem('pin', c.pinned ? l.chatUnpin : l.chatPin, c.pinned ? CupertinoIcons.pin_slash : CupertinoIcons.pin),
         MenuItem('mute', c.muted ? l.chatUnmute : l.chatMute, c.muted ? CupertinoIcons.bell : CupertinoIcons.bell_slash),
         MenuItem('archive', c.archived ? l.chatUnarchive : l.chatArchive, CupertinoIcons.archivebox),
@@ -534,6 +540,8 @@ class ChatPressMenu extends StatelessWidget {
     );
     if (pick == null || !context.mounted) return;
     switch (pick) {
+      case 'window':
+        await ChatWindows.open(c.roomId, c.name);
       case 'table':
         await ChatTables.add(context, c);
       case 'table-off':
@@ -616,7 +624,16 @@ class ChatPressMenu extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => PressLift(onLongPress: () => open(context), child: child);
+  Widget build(BuildContext context) {
+    final row = PressLift(onLongPress: () => open(context), child: child);
+    if (!ChatWindows.supported) return row;
+    // PC: right-click opens the same menu; the left button can drag the
+    // chat out into its own window.
+    return GestureDetector(
+      onSecondaryTapUp: (_) => open(context),
+      child: DragOut(chat: chat, child: row),
+    );
+  }
 }
 
 /// iOS context-menu press (Eric 2026-11-26): the row turns light grey the

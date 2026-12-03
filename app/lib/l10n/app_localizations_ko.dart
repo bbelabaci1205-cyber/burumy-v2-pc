@@ -1517,6 +1517,35 @@ class LKo extends L {
   String get thisDevice => '이 기기';
 
   @override
+  String get pcHide => 'PC에서 숨기기';
+
+  @override
+  String get pcHideInfo =>
+      '켜면 이 대화는 내 PC에 보이지 않아요. PC는 이 대화의 열쇠를 받지 못하고, PC에 남은 기록도 지워져요. 꺼져 있던 PC는 다음에 켤 때 바로 적용돼요. 휴대폰에서만 바꿀 수 있어요.';
+
+  @override
+  String get pcHideOn => '이 대화를 PC에서 숨겼어요';
+
+  @override
+  String get pcHideOff => '이 대화를 PC에서도 볼 수 있어요. 지금부터 오는 메시지만 보여요';
+
+  @override
+  String get pcGroup => '내 PC';
+
+  @override
+  String get pcLockNow => 'PC 지금 잠그기';
+
+  @override
+  String get pcLockSent => 'PC를 잠갔어요';
+
+  @override
+  String get pcUnlink => 'PC 연결 끊기';
+
+  @override
+  String get pcButtonsInfo =>
+      '켜져 있는 PC는 몇 초 안에, 꺼진 PC는 다음에 켤 때 바로 적용돼요. PC에 잠금 비밀번호가 없으면 잠그는 대신 로그아웃돼요.';
+
+  @override
   String get logOutOthers => '다른 모든 기기 로그아웃';
 
   @override
@@ -12079,4 +12108,117 @@ class LKo extends L {
 
   @override
   String get photoRetry => '다시 받기';
+
+  @override
+  String get leaveComment => '댓글 남기기';
+
+  @override
+  String commentsCount(int count) {
+    return '댓글 $count개';
+  }
+
+  @override
+  String get commentHint => '댓글 쓰기';
+
+  @override
+  String get commentsEmpty => '아직 댓글이 없어요. 첫 댓글을 남겨 보세요.';
+
+  @override
+  String get commentDelete => '댓글 삭제';
+
+  @override
+  String get commentDeleted => '댓글을 지웠어요';
+
+  @override
+  String get commentFailed => '댓글을 불러오거나 보내지 못했어요. 잠시 후 다시 해 주세요.';
+
+  @override
+  String get commentKeyChanged => '이 사람의 보안 열쇠가 바뀌었어요';
+
+  @override
+  String get deleteAccount => '계정 삭제';
+
+  @override
+  String get deleteAccountGo => '삭제';
+
+  @override
+  String get deleteAccountFooter =>
+      '아이디, 휴대폰 등록, 로그인 정보, 프로필이 서버에서 지워져요. 아이디는 30일 동안 아무도 쓸 수 없어요.';
+
+  @override
+  String get deleteAccountInfo =>
+      '되돌릴 수 없어요. 모든 대화에서 나가고, 서버에 있는 내 계정 정보가 지워져요. 친구 휴대폰에 이미 있는 메시지는 남아요. 로그인 비밀번호를 넣으면 바로 지워져요.';
+
+  @override
+  String get pcSafetyTitle => '이 PC 지키기';
+
+  @override
+  String get pcSafetyBody =>
+      'PC에서는 부루미 비밀 열쇠를 윈도우가 윈도우 로그인으로 잠가서 보관해요. 윈도우가 열려 있으면 대화도 열려 있는 거예요. 아래 다섯 가지를 켜 두세요.';
+
+  @override
+  String get pcSafetyFooter => '누르면 윈도우 설정이 바로 열려요. 회사·공용 PC에서는 부루미를 쓰지 마세요.';
+
+  @override
+  String get pcSafetyPin => '윈도우 PIN 걸기';
+
+  @override
+  String get pcSafetyPinWhy => 'PIN이 없으면 PC를 켠 누구나 열쇠에 닿아요';
+
+  @override
+  String get pcSafetyDisk => '장치 암호화 켜기';
+
+  @override
+  String get pcSafetyDiskWhy => 'PC를 잃어버려도 하드를 빼서 읽지 못해요';
+
+  @override
+  String get pcSafetyLockWhy => '자리를 비우면 부루미가 스스로 잠겨요';
+
+  @override
+  String get pcSafetyNotify => '잠금 화면 알림 끄기';
+
+  @override
+  String get pcSafetyNotifyWhy => '잠긴 화면에 메시지 내용이 뜨지 않게';
+
+  @override
+  String get pcSafetyClip => '클립보드 기록 끄기';
+
+  @override
+  String get pcSafetyClipWhy => '복사한 대화가 윈도우에 쌓이거나 다른 기기로 가지 않게';
+
+  @override
+  String get linkPcWhereTitle => '이 QR은 어디에 떠 있나요?';
+
+  @override
+  String get linkPcWhereBody =>
+      '누가 보내 준 QR을 찍으면 그 사람 PC가 내 계정에 들어와요. 부루미 직원도 QR을 보내 달라고 하지 않아요.';
+
+  @override
+  String get linkPcWhereMine => '지금 내 PC 화면에 있어요';
+
+  @override
+  String get linkPcWhereSent => '누가 보내 준 사진·메시지·사이트예요';
+
+  @override
+  String get linkPcScam =>
+      '멈췄어요. 남이 보낸 로그인 QR은 계정을 뺏는 사기예요. 보낸 사람에게 답하지 말고 신고해 주세요.';
+
+  @override
+  String get openInNewWindow => '새 창에서 열기';
+
+  @override
+  String get dragOutHint => '창 밖으로 끌어 놓으면 새 창으로 열려요';
+
+  @override
+  String get dragOutLetGo => '놓으면 새 창으로 열려요';
+
+  @override
+  String get pcSafetyRowPreview => '윈도우 PIN·디스크 암호화·앱 잠금을 확인해 보세요';
+
+  @override
+  String get pcSafetyRowSwitch => '대화 목록에 보이기';
+
+  @override
+  String get pcSafetyRowHidden =>
+      '목록에서 뺐어요 · 설정 > 개인정보 및 보안 > 이 PC 지키기에서 다시 켤 수 있어요';
 }

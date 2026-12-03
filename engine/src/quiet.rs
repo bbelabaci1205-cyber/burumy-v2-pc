@@ -399,7 +399,9 @@ impl Engine {
         q.known.clear();
         q.share_due = true;
         self.save_quiet(&q).await?;
-        for room in self.rooms_for(&q.hide).await {
+        let rooms = self.rooms_for(&q.hide).await;
+        let _ = self.notified_up_to_now(&rooms).await;
+        for room in rooms {
             let _ = self.mute(&room, false).await;
         }
         Ok(())

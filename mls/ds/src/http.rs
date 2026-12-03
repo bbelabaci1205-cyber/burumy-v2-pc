@@ -71,6 +71,24 @@ async fn login_put(State(d): S, Json(r): Json<LoginPut>) -> R<serde_json::Value>
 async fn login_get(State(d): S, Json(r): Json<LoginGet>) -> R<LoginGetOk> {
     d.login_get(r).map(Json)
 }
+async fn login_oprf(State(d): S, Json(r): Json<LoginOprf>) -> R<LoginOprfOk> {
+    d.login_oprf(r).map(Json)
+}
+async fn call_key(State(d): S, Json(_r): Json<CallKey>) -> R<CallKeyOk> {
+    d.call_key().map(Json)
+}
+async fn call_tickets(State(d): S, Json(r): Json<CallTickets>) -> R<CallTicketsOk> {
+    d.call_tickets(r).map(Json)
+}
+async fn call_redeem(State(d): S, Json(r): Json<CallRedeem>) -> R<serde_json::Value> {
+    d.call_redeem(r).map(|_| ok())
+}
+async fn account_delete(State(d): S, Json(r): Json<AccountDelete>) -> R<serde_json::Value> {
+    d.account_delete(r).map(|_| ok())
+}
+async fn queue_delete(State(d): S, Json(r): Json<QueueDelete>) -> R<serde_json::Value> {
+    d.queue_delete(r).map(|_| ok())
+}
 async fn backup_delete(State(d): S, Json(r): Json<BackupDelete>) -> R<serde_json::Value> {
     d.backup_delete(r).map(|_| ok())
 }
@@ -113,6 +131,21 @@ async fn addr_put(State(d): S, Json(r): Json<AddrPut>) -> R<serde_json::Value> {
 }
 async fn addr_get(State(d): S, Json(r): Json<AddrGet>) -> R<AddrGetOk> {
     d.addr_get(r).map(Json)
+}
+async fn addr_web_put(State(d): S, Json(r): Json<AddrWebPut>) -> R<serde_json::Value> {
+    d.addr_web_put(r).map(|_| ok())
+}
+async fn addr_web_get(State(d): S, Json(r): Json<AddrWebGet>) -> R<AddrWebGetOk> {
+    d.addr_web_get(r).map(Json)
+}
+async fn addr_web_photo(State(d): S, Json(r): Json<AddrWebPhoto>) -> R<AddrWebPhotoOk> {
+    d.addr_web_photo(r).map(Json)
+}
+async fn addr_web_search(State(d): S, Json(r): Json<AddrWebSearch>) -> R<AddrWebSearchOk> {
+    d.addr_web_search(r).map(Json)
+}
+async fn addr_web_list(State(d): S, Json(r): Json<AddrWebList>) -> R<AddrWebListOk> {
+    d.addr_web_list(r).map(Json)
 }
 async fn addr_del(State(d): S, Json(r): Json<AddrDel>) -> R<serde_json::Value> {
     d.addr_del(r).map(|_| ok())
@@ -198,6 +231,12 @@ pub fn router(ds: Arc<Ds>) -> Router {
         .route("/v0/backup/delete", post(backup_delete))
         .route("/v0/login/put", post(login_put))
         .route("/v0/login/get", post(login_get))
+        .route("/v0/login/oprf", post(login_oprf))
+        .route("/v0/account/delete", post(account_delete))
+        .route("/v0/call/key", post(call_key))
+        .route("/v0/call/tickets", post(call_tickets))
+        .route("/v0/call/redeem", post(call_redeem))
+        .route("/v0/queue/delete", post(queue_delete))
         .route("/v0/seq/init", post(seq_init))
         .route("/v0/seq/commit", post(seq_commit))
         .route("/v0/queue/wake", post(set_wake))
@@ -216,6 +255,11 @@ pub fn router(ds: Arc<Ds>) -> Router {
         .route("/v0/addr/get", post(addr_get))
         .route("/v0/addr/del", post(addr_del))
         .route("/v0/addr/search", post(addr_search))
+        .route("/v0/addr/web/put", post(addr_web_put))
+        .route("/v0/addr/web/get", post(addr_web_get))
+        .route("/v0/addr/web/photo", post(addr_web_photo))
+        .route("/v0/addr/web/list", post(addr_web_list))
+        .route("/v0/addr/web/search", post(addr_web_search))
         .route("/v0/name/check", post(name_check))
         .route("/_matrix/federation/v1/openid/userinfo", axum::routing::get(userinfo))
         .route("/v0/feed/comment", post(feed_comment))

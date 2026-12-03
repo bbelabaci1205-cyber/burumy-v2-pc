@@ -8,7 +8,7 @@ use crate::transport::Transport;
 async fn server() -> String {
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", l.local_addr().unwrap());
-    tokio::spawn(burumy_ds::http::serve(l, Arc::new(burumy_ds::Ds::new())));
+    tokio::spawn(burumy_ds::http::serve(l, Arc::new({ let d = burumy_ds::Ds::new(); d.test_world(); d })));
     base
 }
 
@@ -243,6 +243,136 @@ async fn pc_signs_in_with_my_phones_qr() {
     assert_eq!(texts(b.timeline(&room, 50).await.unwrap()), vec!["before the pc", "hi both", "from the pc"]);
 }
 
+/// 기기 목록 "마지막 사용" and 오래 안 쓴 기기 자동 로그아웃 (v2 server rule
+/// 10), done by my phones themselves on MLS.
+#[tokio::test]
+async fn idle_phone_is_logged_out() {
+    let base = server().await;
+    let a = phone(&base, "idle_ann").await;
+    let d = std::env::temp_dir().join(format!("burumy-engine-active-{}-idle-pc", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    let pc = Engine::open(&base, &d, "pass").await.unwrap();
+    let qr = pc.link_request().await.unwrap();
+    a.link_send(&qr, "pc").await.unwrap();
+    for _ in 0..5 {
+        if pc.link_finish().await.unwrap() {
+            break;
+        }
+    }
+    for _ in 0..3 {
+        a.sync_once().await.unwrap();
+        pc.sync_once().await.unwrap();
+    }
+    let rows = a.t.devices().await.unwrap();
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    assert!(rows.iter().all(|r| r.last_seen_ms > 0), "both phones have a last use: {rows:?}");
+    let pc_id = pc.t.device_id().unwrap().as_str().to_string();
+    // Setting off: nothing happens, however old.
+    let old = crate::format::now_ms() - 9 * 24 * 3600 * 1000;
+    a.t.set_my_data(&format!("burumy.seen.{pc_id}"), serde_json::json!(old)).await.unwrap();
+    a.sync_once().await.unwrap();
+    assert_eq!(a.t.devices().await.unwrap().len(), 2);
+    // 7 days: the pc, silent for 9, is taken out; this phone stays.
+    a.set_privacy_value("device_idle_days", serde_json::json!(7)).await.unwrap();
+    a.sync_once().await.unwrap();
+    let left: Vec<String> = a.t.devices().await.unwrap().into_iter().map(|r| r.id).collect();
+    assert_eq!(left, vec![a.t.device_id().unwrap().as_str().to_string()]);
+}
+
+/// 그룹 안 1:1 막기 (v2 server rule 8) kept by the phones on MLS.
+#[tokio::test]
+async fn no_member_dm_in_a_group() {
+    let base = server().await;
+    let a = phone(&base, "owner_nmd").await;
+    let b = phone(&base, "bea_nmd").await;
+    let c = phone(&base, "cal_nmd").await;
+    let (bid, cid) = (b.user_id().unwrap(), c.user_id().unwrap());
+    let g = a.create_group("동호회", &[bid.clone(), cid.clone()], false).await.unwrap();
+    for e in [&b, &c] {
+        e.sync_once().await.unwrap();
+        e.join(&g).await.unwrap();
+    }
+    a.set_room_config(&g, "no_member_dm", "true").await.unwrap();
+    for e in [&a, &b, &c] {
+        e.sync_once().await.unwrap();
+    }
+    let e = b.create_dm(&cid).await.unwrap_err().to_string();
+    assert!(e.contains("does not allow 1:1"), "{e}");
+    // The owner may still write to a member.
+    a.create_dm(&bid).await.unwrap();
+    b.sync_once().await.unwrap();
+    assert_eq!(b.invitations().await.len(), 1);
+    // Switched off: members may again.
+    a.set_room_config(&g, "no_member_dm", "false").await.unwrap();
+    for e in [&a, &b, &c] {
+        e.sync_once().await.unwrap();
+    }
+    b.create_dm(&cid).await.unwrap();
+}
+
+/// Unread counts on MLS are counted by the phone (the server never sees
+/// messages): new messages count, reading or writing clears them.
+#[tokio::test]
+async fn unread_counts_on_the_phone() {
+    let base = server().await;
+    let a = phone(&base, "unr_ann").await;
+    let b = phone(&base, "unr_bob").await;
+    let room = a.create_dm(&b.user_id().unwrap()).await.unwrap();
+    b.sync_once().await.unwrap();
+    b.join(&room).await.unwrap();
+    a.sync_once().await.unwrap();
+    let unread = |e: &Engine| {
+        let e = e.clone();
+        let room = room.clone();
+        async move { e.chat_list().await.unwrap().into_iter().find(|c| c.room_id == room.as_str()).map(|c| c.unread).unwrap_or(99) }
+    };
+    a.send_text(&room, "one").await.unwrap();
+    a.send_text(&room, "two").await.unwrap();
+    b.sync_once().await.unwrap();
+    assert_eq!(unread(&b).await, 2);
+    assert_eq!(b.notifications(10).await.unwrap().len(), 2);
+    b.mark_read(&room).await.unwrap();
+    assert_eq!(unread(&b).await, 0);
+    a.send_text(&room, "three").await.unwrap();
+    b.sync_once().await.unwrap();
+    assert_eq!(unread(&b).await, 1);
+    b.send_text(&room, "my answer").await.unwrap();
+    assert_eq!(unread(&b).await, 0);
+}
+
+/// Channel web page on MLS (v2: reader account on Matrix): the admin's
+/// phone hands the shown posts to our server; off forgets them all.
+#[tokio::test]
+async fn channel_web_page_on_our_server() {
+    use burumy_mls_proto::{AddrWebGet, AddrWebPhoto};
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", l.local_addr().unwrap());
+    let ds = Arc::new({ let d = burumy_ds::Ds::new(); d.test_world(); d });
+    tokio::spawn(burumy_ds::http::serve(l, ds.clone()));
+    let a = phone(&base, "webamy").await;
+    let ch = a.create_group("한강 러닝", &[], true).await.unwrap();
+    a.set_public_link(&ch, "hangang_run").await.unwrap();
+    a.set_web_page(&ch, true).await.unwrap();
+    let get = || ds.addr_web_get(AddrWebGet { name: "hangang_run".into() }).unwrap();
+    assert!(get().on && get().posts.is_empty());
+    let id = a.send_text(&ch, "토요일 7시 출발").await.unwrap();
+    let big = image::RgbImage::from_fn(1600, 1200, |x, y| image::Rgb([(x % 256) as u8, (y % 256) as u8, ((x ^ y) % 256) as u8]));
+    let mut png = Vec::new();
+    big.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+    a.web_post(&ch, &id, "토요일 7시 출발", 1_000, Some(("image/png".into(), png))).await.unwrap();
+    let g = get();
+    assert_eq!(g.posts.len(), 1);
+    assert_eq!((g.posts[0].text.as_str(), g.posts[0].has_photo), ("토요일 7시 출발", true));
+    let photo = ds.addr_web_photo(AddrWebPhoto { name: "hangang_run".into(), id: g.posts[0].id.clone() }).unwrap().photo;
+    assert!(!photo.is_empty() && photo.len() <= burumy_mls_proto::MAX_WEB_PHOTO);
+    // One post taken off, then the whole page off.
+    a.web_unpost(&ch, &id).await.unwrap();
+    assert!(get().on && get().posts.is_empty());
+    a.web_post(&ch, &id, "다시", 2_000, None).await.unwrap();
+    a.set_web_page(&ch, false).await.unwrap();
+    assert!(!get().on && get().posts.is_empty());
+}
+
 /// A level change made by reading the levels and writing them back (as
 /// 커뮤니티 "everyone may add" does) keeps the owner the owner.
 #[tokio::test]
@@ -255,4 +385,243 @@ async fn levels_read_and_written_back_keep_the_owner() {
     let lv = a.t.levels(&id).await.unwrap();
     assert_eq!(lv.for_user(a.user_id().unwrap().as_str()), 100);
     a.invite_users(&id, &[b.user_id().unwrap().to_string()]).await.unwrap();
+}
+
+/// 가입 심사 도우미 on MLS (v2: helper account on Matrix): the questions
+/// ride in the link's card, the asker's phone checks quiz answers, and the
+/// admin's phone lets in or turns down by the rules, writing the log.
+#[tokio::test]
+async fn join_helper_on_admin_phone() {
+    let base = server().await;
+    let a = phone(&base, "gateamy").await;
+    let b = phone(&base, "gatebo").await;
+    let c = phone(&base, "gatecy").await;
+    let d = phone(&base, "gatedan").await;
+    let room = a.create_group("러닝 크루", &[], false).await.unwrap();
+    a.set_public_link(&room, "run_crew").await.unwrap();
+    a.set_link_approval(&room, true).await.unwrap();
+    assert!(b.gate_questions("public", "run_crew").await.unwrap().is_none());
+    a.set_room_config(&room, "join_questions", r#"["왜 들어오고 싶어요?", {"q":"5km 기록?","choices":["30분 이상","30분 이하"],"right":1}]"#).await.unwrap();
+    a.set_room_config(&room, "gate", r#"{"on":true,"words":["광고"]}"#).await.unwrap();
+    a.set_gate_helper(&room, true).await.unwrap();
+    assert_eq!(a.gate_helper_state(&room).await.unwrap().0, true);
+
+    let qs: serde_json::Value = serde_json::from_str(&b.gate_questions("public", "run_crew").await.unwrap().unwrap()).unwrap();
+    assert_eq!(qs.as_array().unwrap().len(), 2);
+    assert!(qs[1].get("right").is_none() && qs[1]["check"].is_string());
+    assert_eq!(b.gate_check("public", "run_crew", &["좋아서요".into(), "0".into()]).await.unwrap().unwrap(), vec![None, Some(false)]);
+    assert_eq!(b.gate_check("public", "run_crew", &["좋아서요".into(), "1".into()]).await.unwrap().unwrap(), vec![None, Some(true)]);
+
+    // Right answers: in without anyone tapping. Wrong quiz / banned word: out.
+    b.join_link_with("public", "run_crew", &["같이 뛰고 싶어요".into(), "1".into()]).await.unwrap();
+    c.join_link_with("public", "run_crew", &["같이 뛰고 싶어요".into(), "0".into()]).await.unwrap();
+    d.join_link_with("public", "run_crew", &["광고 하러 왔어요".into(), "1".into()]).await.unwrap();
+    a.sync_once().await.unwrap();
+    for e in [&b, &c, &d] {
+        e.sync_once().await.unwrap();
+    }
+    assert_eq!(b.knock_state(&room).await.unwrap(), "in");
+    assert_ne!(c.knock_state(&room).await.unwrap(), "in");
+    assert_ne!(d.knock_state(&room).await.unwrap(), "in");
+    assert!(a.join_requests(&room).await.unwrap().is_empty());
+    a.sync_once().await.unwrap();
+    let log: serde_json::Value = serde_json::from_str(&a.gate_log(&room).await).unwrap();
+    let verdicts: Vec<&str> = log["e"].as_array().unwrap().iter().map(|x| x["v"].as_str().unwrap()).collect();
+    assert_eq!(verdicts, vec!["ok", "quiz", "words"], "{log}");
+    assert!(log["e"][0]["u"].as_str().unwrap().starts_with("@gatebo:"), "{log}");
+}
+
+/// "Sent as my channel" (310) on MLS (v2: our server's send_as rule):
+/// the channel admin's phone signs with the channel's address key, and a
+/// reader who is not in the channel checks it with the address alone.
+#[tokio::test]
+async fn sent_as_my_channel_proof() {
+    let base = server().await;
+    let a = phone(&base, "spkamy").await;
+    let b = phone(&base, "spkbo").await;
+    let ch = a.create_group("아미 소식", &[], true).await.unwrap();
+    a.set_public_link(&ch, "amy_news").await.unwrap();
+    let g = a.create_group("수다방", &[b.user_id().unwrap()], false).await.unwrap();
+    b.sync_once().await.unwrap();
+    b.join(&g).await.unwrap();
+    a.sync_once().await.unwrap();
+    a.set_send_as(&g, &serde_json::json!({ "room": ch.as_str(), "addr": "amy_news" }).to_string()).unwrap();
+    a.send_text(&g, "채널 이름으로 인사").await.unwrap();
+    b.sync_once().await.unwrap();
+    let m = b.messages(&g, 10).await.unwrap().into_iter().find(|m| m.body.as_deref() == Some("채널 이름으로 인사")).unwrap();
+    let pa: serde_json::Value = serde_json::from_str(m.post_as.as_deref().unwrap()).unwrap();
+    let proof = pa["proof"].to_string();
+    let amy = a.user_id().unwrap();
+    assert_eq!(b.check_send_as(&ch, "amy_news", &amy, &proof).await.unwrap(), Some(true));
+    // Someone else claiming the same proof, another channel, or a
+    // made-up signature: no.
+    assert_eq!(b.check_send_as(&ch, "amy_news", &b.user_id().unwrap(), &proof).await.unwrap(), Some(false));
+    let bad = serde_json::json!({ "until": pa["proof"]["until"], "sig": "AAAA" }).to_string();
+    assert_eq!(b.check_send_as(&ch, "amy_news", &amy, &bad).await.unwrap(), Some(false));
+    // A non-admin can't make one.
+    assert!(b.t.speak_proof(&ch, "amy_news").await.is_err());
+}
+
+/// Channels on MLS are feeds (v2 parity #8): followers aren't members (no
+/// one sees them), read the whole history, only admins post; edits and
+/// deletions reach followers; the name comes as a state post.
+#[tokio::test]
+async fn channel_is_a_feed() {
+    let base = server().await;
+    let a = phone(&base, "feedamy").await;
+    let b = phone(&base, "feedbo").await;
+    let ch = a.create_group("아미 소식", &[], true).await.unwrap();
+    assert_eq!(ch.as_str().split(':').next().unwrap().len(), 65, "room id = feed id");
+    let first = a.send_text(&ch, "첫 소식").await.unwrap();
+    a.send_text(&ch, "둘째 소식").await.unwrap();
+    // Follow with the channel's link (address joins: next step).
+    let admin_chat = a.t.with(async |d| Ok(d.chat_of_channel(ch.as_str().trim_start_matches('!').split(':').next().unwrap()).unwrap())).await.unwrap();
+    let link = a.t.with(async |d| Ok(d.channel_link(&admin_chat)?)).await.unwrap();
+    b.t.with(async |d| Ok(d.follow(&link)?)).await.unwrap();
+    b.sync_once().await.unwrap();
+    let list = b.chat_list().await.unwrap();
+    let row = list.iter().find(|c| c.room_id == ch.as_str()).expect("channel in list");
+    assert_eq!(row.name, "아미 소식");
+    let msgs = b.messages(&ch, 20).await.unwrap();
+    let bodies: Vec<_> = msgs.iter().filter_map(|m| m.body.clone()).collect();
+    assert!(bodies.contains(&"첫 소식".to_string()) && bodies.contains(&"둘째 소식".to_string()), "{bodies:?}");
+    assert!(b.send_text(&ch, "구독자 글").await.is_err(), "followers can't post");
+    assert!(b.t.members(&ch, &[crate::transport::Membership::Joined]).await.unwrap().is_empty());
+    // The admin deletes a post: gone for the follower too.
+    a.delete_message(&ch, &first).await.unwrap();
+    b.sync_once().await.unwrap();
+    let msgs = b.messages(&ch, 20).await.unwrap();
+    assert!(!msgs.iter().any(|m| m.body.as_deref() == Some("첫 소식")), "deleted post gone");
+    // Through the channel's public address: following at once, no wait.
+    a.set_public_link(&ch, "amy_feed").await.unwrap();
+    let c = phone(&base, "feedcy").await;
+    let (rid, asked) = c.join_link("public", "amy_feed").await.unwrap();
+    assert_eq!((rid.as_str(), asked), (ch.as_str(), false));
+    c.sync_once().await.unwrap();
+    assert!(c.messages(&ch, 20).await.unwrap().iter().any(|m| m.body.as_deref() == Some("둘째 소식")));
+    assert_eq!(c.search_public("아미", false, 10).await.unwrap()[0].room_id, ch.as_str());
+    // Reactions: counted on each phone, one per person, mine marked.
+    let second = msgs.iter().find(|m| m.body.as_deref() == Some("둘째 소식")).unwrap().event_id.clone();
+    b.react(&ch, &second, "👍").await.unwrap();
+    c.react(&ch, &second, "👍").await.unwrap();
+    c.react(&ch, &second, "🔥").await.unwrap(); // changes Carol's, not adds
+    let r = |m: &Vec<crate::Message>| m.iter().find(|m| m.event_id == second).unwrap().reactions.iter().map(|r| (r.key.clone(), r.count, r.mine.is_some())).collect::<Vec<_>>();
+    assert_eq!(r(&a.messages(&ch, 20).await.unwrap()), vec![("👍".into(), 1, false), ("🔥".into(), 1, false)]);
+    let mine = b.messages(&ch, 20).await.unwrap();
+    assert!(r(&mine).contains(&("👍".into(), 1, true)));
+    let my_id = mine.iter().find(|m| m.event_id == second).unwrap().reactions.iter().find(|x| x.mine.is_some()).unwrap().mine.clone().unwrap();
+    b.delete_message(&ch, &my_id).await.unwrap();
+    assert_eq!(r(&a.messages(&ch, 20).await.unwrap()), vec![("🔥".into(), 1, false)]);
+    // Approval on: asking waits for an admin; the admin's yes sends the
+    // keys to the asker's own inbox (the admins' chat stays admins only).
+    a.set_link_approval(&ch, true).await.unwrap();
+    let e = phone(&base, "feedeve").await;
+    let (rid, asked) = e.join_link_with("public", "amy_feed", &["소식 받고 싶어요".into()]).await.unwrap();
+    assert_eq!((rid.as_str(), asked), (ch.as_str(), true));
+    assert_eq!(e.knock_state(&ch).await.unwrap(), "waiting");
+    a.sync_once().await.unwrap();
+    let reqs = a.join_requests(&ch).await.unwrap();
+    assert_eq!(reqs.len(), 1, "{reqs:?}");
+    a.answer_join_request(&ch, &reqs[0].0, true).await.unwrap();
+    e.sync_once().await.unwrap();
+    assert_eq!(e.knock_state(&ch).await.unwrap(), "in");
+    assert!(e.messages(&ch, 20).await.unwrap().iter().any(|m| m.body.as_deref() == Some("둘째 소식")));
+    assert_eq!(a.t.members(&ch, &[crate::transport::Membership::Joined]).await.unwrap().len(), 1, "only the admin in the admins' chat");
+    // An invite link for one person: the second asker waits.
+    a.set_link_approval(&ch, false).await.unwrap();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    let link = a.make_invite_link(&ch, "한 명", 0, 1, now).await.unwrap();
+    let f = phone(&base, "feedfin").await;
+    let g = phone(&base, "feedgus").await;
+    f.join_link("private", &link.code).await.unwrap();
+    g.join_link("private", &link.code).await.unwrap();
+    a.sync_once().await.unwrap();
+    f.sync_once().await.unwrap();
+    g.sync_once().await.unwrap();
+    assert_eq!(f.knock_state(&ch).await.unwrap(), "in");
+    assert_eq!(g.knock_state(&ch).await.unwrap(), "waiting");
+    // Leaving = unfollowing.
+    b.leave(&ch).await.unwrap();
+    assert!(!b.chat_list().await.unwrap().iter().any(|c| c.room_id == ch.as_str()));
+}
+
+/// A new channel's first followers are asked (an invitation on their
+/// phone), never put in the admins' chat; making someone an admin puts
+/// them in it, and then they post too.
+#[tokio::test]
+async fn channel_invites_and_new_admin() {
+    let base = server().await;
+    let a = phone(&base, "chinvamy").await;
+    let b = phone(&base, "chinvbo").await;
+    let c = phone(&base, "chinvcy").await;
+    let ch = a.create_group("동네 소식", &[b.user_id().unwrap(), c.user_id().unwrap()], true).await.unwrap();
+    a.send_text(&ch, "환영해요").await.unwrap();
+    b.sync_once().await.unwrap();
+    let inv = b.invitations().await;
+    assert_eq!(inv.len(), 1, "{inv:?}");
+    assert_eq!(inv[0].room_id, ch.as_str());
+    b.join(&ch).await.unwrap();
+    b.sync_once().await.unwrap();
+    assert!(b.messages(&ch, 10).await.unwrap().iter().any(|m| m.body.as_deref() == Some("환영해요")));
+    assert_eq!(a.t.members(&ch, &[crate::transport::Membership::Joined]).await.unwrap().len(), 1);
+    // Carol says no: nothing left.
+    c.sync_once().await.unwrap();
+    c.leave(&ch).await.unwrap();
+    assert!(c.invitations().await.is_empty());
+    // Bob becomes an admin: in the admins' chat, may post.
+    a.set_admin(&ch, b.user_id().unwrap().as_str(), true).await.unwrap();
+    b.sync_once().await.unwrap();
+    b.join(&ch).await.unwrap();
+    b.sync_once().await.unwrap();
+    b.send_text(&ch, "부관리자 글").await.unwrap();
+    a.sync_once().await.unwrap();
+    assert!(a.messages(&ch, 10).await.unwrap().iter().any(|m| m.body.as_deref() == Some("부관리자 글")));
+}
+
+/// Channel posts: views counted once per person, comments under a post
+/// (followers see who wrote, the server doesn't), found by message search.
+#[tokio::test]
+async fn channel_views_comments_search() {
+    let base = server().await;
+    let a = phone(&base, "viewamy").await;
+    let b = phone(&base, "viewbo").await;
+    let ch = a.create_group("아미 소식", &[], true).await.unwrap();
+    a.send_text(&ch, "워크숍 장소 안내").await.unwrap();
+    a.set_public_link(&ch, "amy_views").await.unwrap();
+    b.join_link("public", "amy_views").await.unwrap();
+    b.sync_once().await.unwrap();
+    let hits = b.search_all("워크숍", "text", 200, 10).await.unwrap();
+    assert_eq!(hits.len(), 1, "channel post found by search");
+    let hits = b.search(&ch, "워크숍", 200).await.unwrap();
+    assert_eq!(hits.len(), 1, "found in the channel");
+    // Views: once per person, however often the post is shown.
+    let post = hits[0].event_id.clone();
+    let views = |m: Vec<crate::Message>| m.iter().find(|m| m.event_id == post).unwrap().views;
+    b.messages(&ch, 20).await.unwrap();
+    b.messages(&ch, 20).await.unwrap();
+    assert_eq!(views(b.messages(&ch, 20).await.unwrap()), Some(1), "bo counted once");
+    assert_eq!(views(a.messages(&ch, 20).await.unwrap()), Some(2), "amy too");
+    // Comments: anyone following writes; I delete mine, the admin any.
+    let n = b.comment_post(&ch, &post, "저도 가요").await.unwrap();
+    a.comment_post(&ch, &post, "환영해요").await.unwrap();
+    let list = a.post_comments(&ch, &post).await.unwrap();
+    assert_eq!(list.iter().map(|c| (c.text.as_str(), c.mine, c.can_delete)).collect::<Vec<_>>(), vec![("저도 가요", false, true), ("환영해요", true, true)]);
+    assert!(list[0].sender.starts_with("@viewbo"), "{}", list[0].sender);
+    let seen = b.messages(&ch, 20).await.unwrap();
+    assert_eq!(seen.iter().find(|m| m.event_id == post).unwrap().comments, Some(2));
+    let blist = b.post_comments(&ch, &post).await.unwrap();
+    assert!(blist[0].can_delete && !blist[1].can_delete, "a follower deletes only theirs");
+    assert!(b.delete_comment(&ch, &post, blist[1].n).await.is_err());
+    b.delete_comment(&ch, &post, n).await.unwrap();
+    let left = a.post_comments(&ch, &post).await.unwrap();
+    assert_eq!(left.len(), 1);
+    a.delete_comment(&ch, &post, left[0].n).await.unwrap();
+    assert!(b.post_comments(&ch, &post).await.unwrap().is_empty());
+    // 공개 글 검색: posts the channel put on its web page.
+    a.set_web_page(&ch, true).await.unwrap();
+    a.web_post(&ch, &post, "워크숍 장소 안내", 1, None).await.unwrap();
+    let c = phone(&base, "viewcy").await;
+    let found = c.public_posts("워크숍").await.unwrap().unwrap();
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!((found[0].address.as_str(), found[0].name.as_str(), found[0].channel), ("amy_views", "아미 소식", true));
 }

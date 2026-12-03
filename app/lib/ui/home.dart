@@ -27,6 +27,7 @@ import 'accounts_ui.dart';
 import 'settings_page.dart';
 import 'share_in.dart';
 import 'wide.dart';
+import 'pc_safety.dart';
 
 class HomeTabs extends StatefulWidget {
   const HomeTabs({super.key, this.wide = false});
@@ -53,7 +54,11 @@ class _HomeTabsState extends State<HomeTabs> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     ShareInbox.waiting.addListener(shared);
     if (Features.shareLinks) unawaited(ShareInbox.check());
-    WidgetsBinding.instance.addPostFrameCallback((_) => shared());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      shared();
+      // 이 PC 지키기: once, on the first start on Windows.
+      if (mounted) unawaited(PcSafety.maybeShow(context));
+    });
   }
 
   @override
@@ -89,6 +94,9 @@ class _HomeTabsState extends State<HomeTabs> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     ShareInbox.waiting.removeListener(shared);
+    for (final o in observers) {
+      o.dead = true;
+    }
     for (final d in depth) {
       d.dispose();
     }
@@ -205,10 +213,16 @@ class _Depth extends NavigatorObserver {
   final ValueNotifier<int> n;
   int _d = 0;
 
+  /// The home screen is gone (log-out, account deleted while a page was
+  /// open): a pop after that must not touch the disposed counter.
+  bool dead = false;
+
   // Navigator calls these while it rebuilds: tell the bar after the frame.
   void _set(int d) {
     _d = d;
-    SchedulerBinding.instance.addPostFrameCallback((_) => n.value = _d);
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (!dead) n.value = _d;
+    });
   }
 
   @override

@@ -257,6 +257,13 @@ pub fn unpublish_sig_text(user: &str, device: &str, ts: u64) -> Vec<u8> {
 /// Recovery backup: one sealed blob per recovery code. `slot` and `token`
 /// are made from the code; the server can't read the blob or link it to a
 /// person. First put sets the token; later puts must show it.
+///
+/// A recovery backup not refreshed for this long is deleted (Eric 12-03:
+/// "장기간 미접속 시 삭제"). The slot is random, so the server learns no
+/// one's last visit from it.
+pub const BACKUP_KEEP_SECS: u64 = 182 * 24 * 3600;
+/// Phones in use put their backup up again at least this often.
+pub const BACKUP_REFRESH_SECS: u64 = 30 * 24 * 3600;
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct BackupPut {
     #[serde(with = "b64")]
@@ -331,6 +338,76 @@ pub fn login_put_sig_text(user: &str, slots: &[LoginSlot], ts: u64) -> Vec<u8> {
     v.extend_from_slice(&ts.to_be_bytes());
     v
 }
+/// Password hardening with the server's secret (12-03, Eric: fix what
+/// can be fixed now): before using a password key, the phone asks the server to
+/// mix in a secret only the server holds (an oblivious PRF, RFC 9497,
+/// ristretto255). The server never sees the password key (it is blinded),
+/// and someone who copies the server's database can't test passwords
+/// offline without that secret. Counts as one try (see LOGIN_TRIES).
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct LoginOprf {
+    pub user: String,
+    /// Blinded element (32 bytes).
+    #[serde(with = "b64")]
+    pub blinded: Vec<u8>,
+    /// My own phone putting copies: signed with my identity key, then it
+    /// is not a try and works while log-in is locked. Empty for a new phone.
+    #[serde(default)]
+    pub ts: u64,
+    #[serde(with = "b64", default)]
+    pub sig: Vec<u8>,
+}
+pub fn login_oprf_sig_text(user: &str, blinded: &[u8], ts: u64) -> Vec<u8> {
+    let mut v = b"burumy-ds-v0 login oprf".to_vec();
+    v.extend_from_slice(&(user.len() as u32).to_be_bytes());
+    v.extend_from_slice(user.as_bytes());
+    v.extend_from_slice(blinded);
+    v.extend_from_slice(&ts.to_be_bytes());
+    v
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct LoginOprfOk {
+    /// Evaluated element (32 bytes).
+    #[serde(with = "b64")]
+    pub evaluated: Vec<u8>,
+}
+
+/// Delete my whole account (12-03): every phone, cards, log-in copies,
+/// profile. Signed with my identity key. The ID can't be taken again for
+/// ACCOUNT_HOLD_SECS (nobody can pose as me right away).
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct AccountDelete {
+    pub user: String,
+    pub ts: u64,
+    #[serde(with = "b64")]
+    pub sig: Vec<u8>,
+}
+pub const ACCOUNT_HOLD_SECS: u64 = 30 * 24 * 3600;
+pub fn account_delete_sig_text(user: &str, ts: u64) -> Vec<u8> {
+    let mut v = b"burumy-ds-v0 account delete".to_vec();
+    v.extend_from_slice(&(user.len() as u32).to_be_bytes());
+    v.extend_from_slice(user.as_bytes());
+    v.extend_from_slice(&ts.to_be_bytes());
+    v
+}
+
+/// Close one of my mailboxes for good (an old one after rotation, or all of
+/// them when the account goes). Signed with the mailbox key.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct QueueDelete {
+    #[serde(with = "b64")]
+    pub qid: Vec<u8>,
+    pub ts: u64,
+    #[serde(with = "b64")]
+    pub sig: Vec<u8>,
+}
+pub fn queue_delete_sig_text(qid: &[u8], ts: u64) -> Vec<u8> {
+    let mut v = b"burumy-ds-v0 queue delete".to_vec();
+    v.extend_from_slice(qid);
+    v.extend_from_slice(&ts.to_be_bytes());
+    v
+}
+
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct LoginGet {
     pub user: String,
@@ -589,6 +666,9 @@ pub struct PostStats {
     pub reactions: u64,
     #[serde(with = "b64s")]
     pub blobs: Vec<Vec<u8>>,
+    /// Comments under the post (older servers: 0).
+    #[serde(default)]
+    pub comments: u64,
 }
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct FeedStatsOk {
@@ -611,7 +691,13 @@ pub struct AddrInfo {
 }
 pub const MAX_ADDR_PHOTO: usize = 48 * 1024;
 /// The join card: opaque to the server (the phone reads it).
-pub const MAX_ADDR_CARD: usize = 8 * 1024;
+/// "Sent as my channel" (310): an admin's phone signs with the channel's
+/// address key that `user` may speak for chat `chat` at `code` until
+/// `until` (unix seconds).
+pub fn speak_for_sig_text(code: &str, chat: &str, user: &str, until: u64) -> Vec<u8> {
+    format!("burumy speak for v0|{code}|{chat}|{user}|{until}").into_bytes()
+}
+pub const MAX_ADDR_CARD: usize = 16 * 1024;
 /// Take or update an address. The first put claims it for `owner_pub`;
 /// after that every change is signed by the key that holds it.
 /// `info` Some = listed in search.
@@ -636,6 +722,9 @@ pub struct AddrGetOk {
     #[serde(with = "b64")]
     pub card: Vec<u8>,
     pub info: Option<AddrInfo>,
+    /// The key that holds the address (checks what its admins signed).
+    #[serde(with = "b64", default)]
+    pub owner_pub: Vec<u8>,
 }
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct AddrDel {
@@ -717,6 +806,112 @@ pub fn addr_put_sig_text(r: &AddrPut) -> Vec<u8> {
     v.extend_from_slice(&r.ts.to_be_bytes());
     v
 }
+/// A public channel's web page (/ch/<address>, Telegram's t.me/s/…): the
+/// posts its admins chose to show OUTSIDE encryption, so people without
+/// the app can read them. Only for a listed public address; every change
+/// is signed with the address key. One post per call (bodies stay small).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct WebPost {
+    pub id: String,
+    pub text: String,
+    pub ts: u64,
+    /// A small JPEG (≤ MAX_WEB_PHOTO), empty = none. Not sent back by
+    /// `AddrWebGet` (see `AddrWebPhoto`).
+    #[serde(with = "b64", default)]
+    pub photo: Vec<u8>,
+}
+pub const MAX_WEB_POSTS: usize = 50;
+pub const MAX_WEB_TEXT: usize = 16 * 1024;
+pub const MAX_WEB_PHOTO: usize = 96 * 1024;
+/// Page on/off (off forgets every post), plus one post to add or change
+/// and ids to take off.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AddrWebPut {
+    pub name: String,
+    pub on: bool,
+    pub post: Option<WebPost>,
+    #[serde(default)]
+    pub drop: Vec<String>,
+    pub ts: u64,
+    #[serde(with = "b64")]
+    pub sig: Vec<u8>,
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct AddrWebGet {
+    pub name: String,
+}
+/// Posts newest first; `photo` is empty here, `has_photo` says one exists.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct AddrWebGetOk {
+    pub on: bool,
+    pub posts: Vec<WebPostRow>,
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct WebPostRow {
+    pub id: String,
+    pub text: String,
+    pub ts: u64,
+    pub has_photo: bool,
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct AddrWebPhoto {
+    pub name: String,
+    pub id: String,
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct AddrWebPhotoOk {
+    #[serde(with = "b64")]
+    pub photo: Vec<u8>,
+}
+/// Addresses whose web page is on (for 공개 글 검색, public on purpose).
+#[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct AddrWebList {}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct AddrWebListOk {
+    pub names: Vec<String>,
+}
+/// 공개 글 검색: words in the posts public channels put on their web page
+/// (already public at /ch/<address>; the words travel in the body only).
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct AddrWebSearch {
+    pub term: String,
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct AddrWebSearchOk {
+    pub hits: Vec<WebHit>,
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct WebHit {
+    pub name: String,
+    pub info: AddrInfo,
+    pub id: String,
+    pub text: String,
+    pub ts: u64,
+}
+pub const MAX_WEB_HITS: usize = 50;
+pub fn addr_web_sig_text(r: &AddrWebPut) -> Vec<u8> {
+    let mut v = b"burumy-ds-v0 addr web".to_vec();
+    let mut parts: Vec<Vec<u8>> = vec![r.name.as_bytes().to_vec(), vec![r.on as u8]];
+    match &r.post {
+        Some(p) => {
+            parts.push(vec![1]);
+            parts.push(p.id.as_bytes().to_vec());
+            parts.push(p.text.as_bytes().to_vec());
+            parts.push(p.ts.to_be_bytes().to_vec());
+            parts.push(p.photo.clone());
+        }
+        None => parts.push(vec![0]),
+    }
+    for d in &r.drop {
+        parts.push(d.as_bytes().to_vec());
+    }
+    for part in parts {
+        v.extend_from_slice(&(part.len() as u32).to_be_bytes());
+        v.extend_from_slice(&part);
+    }
+    v.extend_from_slice(&r.ts.to_be_bytes());
+    v
+}
 pub fn addr_del_sig_text(name: &str, ts: u64) -> Vec<u8> {
     let mut v = b"burumy-ds-v0 addr del".to_vec();
     v.extend_from_slice(&(name.len() as u32).to_be_bytes());
@@ -742,6 +937,66 @@ pub struct IdTokenOk {
     pub expires_in: u64,
 }
 pub const ID_TOKEN_SECS: u64 = 3600;
+
+/// Call tickets (12-03, Eric: the call server must not learn who calls).
+/// My phone gets blind-signed tickets from the delivery server ahead of
+/// time (signed as me, VOPRF RFC 9497, the server can't see the ticket),
+/// then hands one to the call-pass service with a call: the service asks
+/// the delivery server "is this ticket good and unused?" and learns only
+/// "some Burumy user". The LiveKit name is random per call.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct CallTickets {
+    pub user: String,
+    /// Blinded elements (32 bytes each), at most CALL_TICKETS_PER_ASK.
+    #[serde(with = "b64s")]
+    pub blinded: Vec<Vec<u8>>,
+    pub ts: u64,
+    #[serde(with = "b64")]
+    pub sig: Vec<u8>,
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct CallTicketsOk {
+    /// Evaluated elements, same order.
+    #[serde(with = "b64s")]
+    pub evaluated: Vec<Vec<u8>>,
+    /// One proof for the whole batch (made with the public key below).
+    #[serde(with = "b64")]
+    pub proof: Vec<u8>,
+}
+pub const CALL_TICKETS_PER_ASK: usize = 8;
+/// Tickets one person may get in a day (each call uses one).
+pub const CALL_TICKETS_PER_DAY: u32 = 64;
+pub fn call_tickets_sig_text(user: &str, blinded: &[Vec<u8>], ts: u64) -> Vec<u8> {
+    let mut v = b"burumy-ds-v0 call tickets".to_vec();
+    v.extend_from_slice(&(user.len() as u32).to_be_bytes());
+    v.extend_from_slice(user.as_bytes());
+    for b in blinded {
+        v.extend_from_slice(&(b.len() as u32).to_be_bytes());
+        v.extend_from_slice(b);
+    }
+    v.extend_from_slice(&ts.to_be_bytes());
+    v
+}
+/// The ticket key's public half: phones keep the first one they saw, so
+/// the server can't give each person their own key (that would tie
+/// tickets to people).
+#[derive(Debug, PartialEq, Serialize, Deserialize, Default)]
+pub struct CallKey {}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct CallKeyOk {
+    #[serde(with = "b64")]
+    pub public: Vec<u8>,
+}
+/// Spend a ticket (asked by the call-pass service, not by phones).
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct CallRedeem {
+    /// The random ticket (32 bytes).
+    #[serde(with = "b64")]
+    pub ticket: Vec<u8>,
+    /// The phone's VOPRF output for it (64 bytes).
+    #[serde(with = "b64")]
+    pub output: Vec<u8>,
+}
 pub fn id_token_sig_text(user: &str, ts: u64) -> Vec<u8> {
     let mut v = b"burumy-ds-v0 id token".to_vec();
     v.extend_from_slice(&(user.len() as u32).to_be_bytes());

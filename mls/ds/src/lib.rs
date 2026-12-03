@@ -109,6 +109,9 @@ pub const CLAIMS_PER_USER: u32 = 30;
 /// An upload not finished within this long is dropped (its space was
 /// never counted; this just tidies the reservation).
 pub const UNFINISHED_UPLOAD_SECS: u64 = 24 * 3600;
+/// Photos, videos, files: kept 1 year (Eric 12-03, matches '1 year free
+/// storage' at launch). Letters: 30 days. Channel posts: until deleted.
+pub const MEDIA_KEEP_SECS: u64 = 365 * 24 * 3600;
 pub const CLAIM_WINDOW_SECS: u64 = 600;
 
 pub struct Ds {
@@ -118,6 +121,16 @@ pub struct Ds {
     media_limit: u64,
     /// Wake-ups waiting to go to the push gateway (main.rs sends them).
     wakes_out: Mutex<Vec<Vec<u8>>>,
+    /// When each mailbox last woke its phone (memory only, Eric 12-03: a
+    /// warrant must not find "when a stranger last wrote to this ID").
+    wake_last: Mutex<std::collections::HashMap<Vec<u8>, u64>>,
+    /// Newest profile write per user (memory only; the database keeps
+    /// only the day, Eric 12-03).
+    profile_last: Mutex<std::collections::HashMap<String, u64>>,
+    /// Wrong password tries per ID in a row (memory only, Eric 12-03: no
+    /// record of failed log-ins for a warrant to find; a restart starts
+    /// the count again, which only an operator can cause).
+    login_fails: Mutex<std::collections::HashMap<String, u32>>,
     /// Lookups per person in the current window (memory only, no requester
     /// kept): stops draining someone's join cards and watching their phones.
     claims: Mutex<std::collections::HashMap<String, (u64, u32)>>,
@@ -146,6 +159,20 @@ pub struct Ds {
     /// like `signups`: one address can't push a post's count up by more
     /// than VIEWS_PER_ADDRESS (실전 시험 2026-12-02: 1000 calls = +1000).
     views: Mutex<(u64, std::collections::HashMap<(String, Vec<u8>, u64), u32>)>,
+    /// Server secret for password hardening (`login_oprf`). Real server: a
+    /// key file OUTSIDE the database (BURUMY_DS_LOGIN_KEY_FILE), so a copy
+    /// of the database alone can't be used to test passwords. Tests and
+    /// the in-page world keep it in the database (`secrets`).
+    oprf_seed: Mutex<Vec<u8>>,
+    /// Call-ticket key seed (`call_tickets`). Kept in the database: a copy
+    /// could only make tickets, never tie a ticket to a person.
+    call_seed: Vec<u8>,
+    /// Tickets given today per person: (day, user -> count). Memory only.
+    call_given: Mutex<(u64, std::collections::HashMap<String, u32>)>,
+    /// Real server: refuse push tokens that are not sealed to the wake
+    /// opener (an app built without BURUMY_WAKE_PUB would otherwise leave
+    /// the same token on every mailbox of a phone, linking them).
+    refuse_plain_wakes: std::sync::atomic::AtomicBool,
 }
 
 /// Views of one post one network address can add per hour (a family or a
@@ -275,6 +302,8 @@ CREATE TABLE IF NOT EXISTS login_tries (user TEXT PRIMARY KEY, fails INTEGER NOT
 CREATE TABLE IF NOT EXISTS seqs (gh BLOB PRIMARY KEY, epoch INTEGER NOT NULL, key_hash BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS reports (n INTEGER PRIMARY KEY AUTOINCREMENT, blob BLOB NOT NULL, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS addrs (name TEXT PRIMARY KEY, owner_pub BLOB NOT NULL, card BLOB NOT NULL, info TEXT, search TEXT, members INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS web_on (name TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS web_posts (name TEXT NOT NULL, id TEXT NOT NULL, text TEXT NOT NULL, ts INTEGER NOT NULL, photo BLOB, PRIMARY KEY (name, id));
 CREATE TABLE IF NOT EXISTS wakes (qid BLOB PRIMARY KEY, wake BLOB NOT NULL, last INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS profiles (user TEXT PRIMARY KEY, blob BLOB NOT NULL, ts INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS feeds (id BLOB PRIMARY KEY, write_pub BLOB NOT NULL, next_seq INTEGER NOT NULL);
@@ -285,7 +314,35 @@ CREATE TABLE IF NOT EXISTS blobs (id BLOB PRIMARY KEY, token_hash BLOB NOT NULL,
 CREATE TABLE IF NOT EXISTS chunks (id BLOB NOT NULL, idx INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (id, idx));
 CREATE TABLE IF NOT EXISTS skels (s TEXT PRIMARY KEY, user TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS intro_qids (qid BLOB PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS gone (s TEXT PRIMARY KEY, until INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS secrets (name TEXT PRIMARY KEY, v BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS spent (t BLOB PRIMARY KEY, at INTEGER NOT NULL);
 ";
+
+/// Random for the ticket proofs from the server's own crypto (works in
+/// the browser test world too, no OS random crate needed).
+struct DsRng<'a>(&'a CryptoProvider);
+impl rand_core_06::RngCore for DsRng<'_> {
+    fn next_u32(&mut self) -> u32 {
+        let mut b = [0u8; 4];
+        self.fill_bytes(&mut b);
+        u32::from_le_bytes(b)
+    }
+    fn next_u64(&mut self) -> u64 {
+        let mut b = [0u8; 8];
+        self.fill_bytes(&mut b);
+        u64::from_le_bytes(b)
+    }
+    fn fill_bytes(&mut self, d: &mut [u8]) {
+        let v = self.0.random_vec(d.len()).expect("rng");
+        d.copy_from_slice(&v);
+    }
+    fn try_fill_bytes(&mut self, d: &mut [u8]) -> Result<(), rand_core_06::Error> {
+        self.fill_bytes(d);
+        Ok(())
+    }
+}
+impl rand_core_06::CryptoRng for DsRng<'_> {}
 
 fn dberr(_: rusqlite::Error) -> DsError {
     DsError::Bad("storage")
@@ -298,7 +355,31 @@ impl Ds {
     }
     /// Server that keeps its data in a SQLite file.
     pub fn open(path: &std::path::Path) -> rusqlite::Result<Self> {
-        Ok(Self::with(Connection::open(path)?))
+        let ds = Self::with(Connection::open(path)?);
+        // The password-hardening secret lives in its own file, never in
+        // the database (BURUMY_DS_LOGIN_KEY_FILE; default <db>.login-key,
+        // made on first start with mode 600; keep it off database backups).
+        let kf = std::env::var("BURUMY_DS_LOGIN_KEY_FILE").map(std::path::PathBuf::from).unwrap_or_else(|_| {
+            let mut p = path.as_os_str().to_owned();
+            p.push(".login-key");
+            p.into()
+        });
+        let seed = match std::fs::read(&kf) {
+            Ok(k) if k.len() == 32 => k,
+            Ok(_) => panic!("login key file {} is not 32 bytes", kf.display()),
+            Err(_) => {
+                let k = ds.crypto.random_vec(32).expect("rng");
+                write_secret_file(&kf, &k).expect("write login key file");
+                k
+            }
+        };
+        *ds.oprf_seed.lk() = seed;
+        ds.db.lk().execute("DELETE FROM secrets WHERE name = 'oprf'", []).ok();
+        Ok(ds)
+    }
+    /// Refuse unsealed push tokens (main.rs turns this on).
+    pub fn refuse_plain_wakes(&self, on: bool) {
+        self.refuse_plain_wakes.store(on, std::sync::atomic::Ordering::Relaxed);
     }
     /// The whole server as bytes (the in-browser test server keeps itself
     /// in the page's storage). Memory-only counters are not included.
@@ -319,6 +400,12 @@ impl Ds {
         c.execute_batch(SCHEMA).expect("schema");
         // Databases from before view counts (fails harmlessly when present).
         let _ = c.execute("ALTER TABLE feed_items ADD COLUMN views INTEGER NOT NULL DEFAULT 0", []);
+        // Older databases: drop what the server no longer keeps (Eric 12-03).
+        let _ = c.execute_batch(
+            "DELETE FROM login_tries WHERE fails >= 0; UPDATE wakes SET last = 0 WHERE last <> 0;
+             UPDATE profiles SET ts = ts / 86400 * 86400 WHERE ts % 86400 <> 0;
+             UPDATE items SET at = at / 3600 * 3600 WHERE at % 3600 <> 0 AND qid IN (SELECT qid FROM intro_qids);",
+        );
         // Look-alike guard for accounts made before it existed.
         let users: Vec<String> = c
             .prepare("SELECT user FROM users WHERE user NOT IN (SELECT user FROM skels)")
@@ -327,8 +414,32 @@ impl Ds {
         for u in users {
             let _ = c.execute("INSERT OR IGNORE INTO skels (s, user) VALUES (?1, ?2)", params![id_skeleton(&u), u]);
         }
-        Self { crypto: CryptoProvider::new().expect("crypto"), db: Mutex::new(c), media_limit: 100 << 30,
+        let crypto = CryptoProvider::new().expect("crypto");
+        let seed: Vec<u8> = match c.query_row("SELECT v FROM secrets WHERE name = 'oprf'", [], |x| x.get(0)).optional().ok().flatten() {
+            Some(k) => k,
+            None => {
+                let k = crypto.random_vec(32).expect("rng");
+                let _ = c.execute("INSERT INTO secrets (name, v) VALUES ('oprf', ?1)", params![k]);
+                k
+            }
+        };
+        let call_seed: Vec<u8> = match c.query_row("SELECT v FROM secrets WHERE name = 'call'", [], |x| x.get(0)).optional().ok().flatten() {
+            Some(k) => k,
+            None => {
+                let k = crypto.random_vec(32).expect("rng");
+                let _ = c.execute("INSERT INTO secrets (name, v) VALUES ('call', ?1)", params![k]);
+                k
+            }
+        };
+        Self { crypto, db: Mutex::new(c), media_limit: 100 << 30,
+            oprf_seed: Mutex::new(seed),
+            call_seed,
+            call_given: Mutex::new(Default::default()),
+            refuse_plain_wakes: Default::default(),
             wakes_out: Mutex::new(vec![]),
+            wake_last: Mutex::new(Default::default()),
+            profile_last: Mutex::new(Default::default()),
+            login_fails: Mutex::new(Default::default()),
             claims: Mutex::new(Default::default()),
             claims_max: CLAIMS_PER_USER,
             id_tokens: Mutex::new(Default::default()),
@@ -468,17 +579,23 @@ impl Ds {
         let tx = c.transaction().map_err(dberr)?;
         let seq: i64 = tx.query_row("SELECT next_seq FROM queues WHERE qid = ?1", params![r.qid], |x| x.get(0)).map_err(dberr)?;
         tx.execute("UPDATE queues SET next_seq = next_seq + 1 WHERE qid = ?1", params![r.qid]).map_err(dberr)?;
-        tx.execute("INSERT INTO items (qid, seq, blob, at) VALUES (?1, ?2, ?3, ?4)", params![r.qid, seq, r.blob, now_secs() as i64])
+        // First-contact letters (the one mailbox tied to an ID) keep only
+        // the hour they came (Eric 12-03); other mailboxes are not tied to
+        // anyone and keep the second (phones check message clocks with it).
+        let at = if intro { now_secs() / 3600 * 3600 } else { now_secs() };
+        tx.execute("INSERT INTO items (qid, seq, blob, at) VALUES (?1, ?2, ?3, ?4)", params![r.qid, seq, r.blob, at as i64])
             .map_err(dberr)?;
         // Wake the phone, at most once per WAKE_GAP_SECS (it fetches
-        // everything waiting anyway).
-        let t = now_secs() as i64;
-        let wake: Option<Vec<u8>> = tx
-            .query_row("SELECT wake FROM wakes WHERE qid = ?1 AND last <= ?2", params![r.qid, t - WAKE_GAP_SECS as i64], |x| x.get(0))
-            .optional()
-            .map_err(dberr)?;
+        // everything waiting anyway). The last time lives in memory only.
+        let t = now_secs();
+        let due = self.wake_last.lk().get(&r.qid).is_none_or(|l| *l + WAKE_GAP_SECS <= t);
+        let wake: Option<Vec<u8>> = if due {
+            tx.query_row("SELECT wake FROM wakes WHERE qid = ?1", params![r.qid], |x| x.get(0)).optional().map_err(dberr)?
+        } else {
+            None
+        };
         if wake.is_some() {
-            tx.execute("UPDATE wakes SET last = ?2 WHERE qid = ?1", params![r.qid, t]).map_err(dberr)?;
+            self.wake_last.lk().insert(r.qid.clone(), t);
         }
         tx.commit().map_err(dberr)?;
         if let Some(w) = wake {
@@ -492,6 +609,9 @@ impl Ds {
         Self::fresh(r.ts)?;
         if r.wake.len() > MAX_WAKE {
             return Err(DsError::Bad("size"));
+        }
+        if !r.wake.is_empty() && !r.wake.starts_with(WAKE_MAGIC) && self.refuse_plain_wakes.load(std::sync::atomic::Ordering::Relaxed) {
+            return Err(DsError::Bad("wake: seal it to the wake opener"));
         }
         let c = self.db.lk();
         let (auth_pub, _) = Self::queue_keys(&c, &r.qid)?;
@@ -521,12 +641,23 @@ impl Ds {
             .map_err(dberr)?
             .ok_or(DsError::NotFound)?;
         self.verify(&uik, &profile_sig_text(&r.user, &r.blob, r.ts), &r.sig)?;
-        // Older writes can't replace newer ones (replayed requests).
+        // Older writes can't replace newer ones (replayed requests): the
+        // exact time is checked in memory, the database keeps only the day
+        // (Eric 12-03: no "last changed at" per ID). Requests are only good
+        // for MAX_SKEW_SECS, so a restart opens no real gap.
+        {
+            let mut last = self.profile_last.lk();
+            if last.get(&r.user).is_some_and(|l| r.ts <= *l) {
+                return Err(DsError::Conflict(0));
+            }
+            last.insert(r.user.clone(), r.ts);
+        }
+        let day = (r.ts / 86400 * 86400) as i64;
         let n = c
             .execute(
                 "INSERT INTO profiles (user, blob, ts) VALUES (?1, ?2, ?3)
-                 ON CONFLICT (user) DO UPDATE SET blob = excluded.blob, ts = excluded.ts WHERE excluded.ts > profiles.ts",
-                params![r.user, r.blob, r.ts as i64],
+                 ON CONFLICT (user) DO UPDATE SET blob = excluded.blob, ts = excluded.ts WHERE excluded.ts >= profiles.ts",
+                params![r.user, r.blob, day],
             )
             .map_err(dberr)?;
         if n == 0 {
@@ -705,12 +836,12 @@ impl Ds {
 
     pub fn addr_get(&self, r: AddrGet) -> Result<AddrGetOk, DsError> {
         let c = self.db.lk();
-        let (card, info): (Vec<u8>, Option<String>) = c
-            .query_row("SELECT card, info FROM addrs WHERE name = ?1", params![r.name], |x| Ok((x.get(0)?, x.get(1)?)))
+        let (card, info, owner_pub): (Vec<u8>, Option<String>, Vec<u8>) = c
+            .query_row("SELECT card, info, owner_pub FROM addrs WHERE name = ?1", params![r.name], |x| Ok((x.get(0)?, x.get(1)?, x.get(2)?)))
             .optional()
             .map_err(dberr)?
             .ok_or(DsError::NotFound)?;
-        Ok(AddrGetOk { card, info: info.and_then(|i| serde_json::from_str(&i).ok()) })
+        Ok(AddrGetOk { card, info: info.and_then(|i| serde_json::from_str(&i).ok()), owner_pub })
     }
 
     pub fn addr_del(&self, r: AddrDel) -> Result<(), DsError> {
@@ -720,7 +851,122 @@ impl Ds {
             c.query_row("SELECT owner_pub FROM addrs WHERE name = ?1", params![r.name], |x| x.get(0)).optional().map_err(dberr)?.ok_or(DsError::NotFound)?;
         self.verify(&owner, &addr_del_sig_text(&r.name, r.ts), &r.sig)?;
         c.execute("DELETE FROM addrs WHERE name = ?1", params![r.name]).map_err(dberr)?;
+        c.execute("DELETE FROM web_on WHERE name = ?1", params![r.name]).map_err(dberr)?;
+        c.execute("DELETE FROM web_posts WHERE name = ?1", params![r.name]).map_err(dberr)?;
         Ok(())
+    }
+
+    /// A public channel's web page (see `AddrWebPut`): only a LISTED
+    /// address (public on purpose), changed by its address key.
+    pub fn addr_web_put(&self, r: AddrWebPut) -> Result<(), DsError> {
+        Self::fresh(r.ts)?;
+        if let Some(p) = &r.post
+            && (p.id.is_empty() || p.id.len() > 255 || p.text.len() > MAX_WEB_TEXT || p.photo.len() > MAX_WEB_PHOTO)
+        {
+            return Err(DsError::Bad("web post"));
+        }
+        if r.drop.len() > MAX_WEB_POSTS || r.drop.iter().any(|d| d.len() > 255) {
+            return Err(DsError::Bad("web drop"));
+        }
+        let c = self.db.lk();
+        let (owner, listed): (Vec<u8>, bool) = c
+            .query_row("SELECT owner_pub, info IS NOT NULL FROM addrs WHERE name = ?1", params![r.name], |x| Ok((x.get(0)?, x.get(1)?)))
+            .optional()
+            .map_err(dberr)?
+            .ok_or(DsError::NotFound)?;
+        self.verify(&owner, &addr_web_sig_text(&r), &r.sig)?;
+        if !r.on || !listed {
+            // Off (or no longer public): every post goes.
+            c.execute("DELETE FROM web_on WHERE name = ?1", params![r.name]).map_err(dberr)?;
+            c.execute("DELETE FROM web_posts WHERE name = ?1", params![r.name]).map_err(dberr)?;
+            return if r.on { Err(DsError::Bad("web page: address not public")) } else { Ok(()) };
+        }
+        c.execute("INSERT OR IGNORE INTO web_on (name) VALUES (?1)", params![r.name]).map_err(dberr)?;
+        for d in &r.drop {
+            c.execute("DELETE FROM web_posts WHERE name = ?1 AND id = ?2", params![r.name, d]).map_err(dberr)?;
+        }
+        if let Some(p) = &r.post {
+            let photo = (!p.photo.is_empty()).then_some(&p.photo);
+            c.execute(
+                "INSERT INTO web_posts (name, id, text, ts, photo) VALUES (?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT (name, id) DO UPDATE SET text = excluded.text, ts = excluded.ts, photo = excluded.photo",
+                params![r.name, p.id, p.text, p.ts.min(i64::MAX as u64) as i64, photo],
+            )
+            .map_err(dberr)?;
+            // Keep the newest MAX_WEB_POSTS.
+            c.execute(
+                "DELETE FROM web_posts WHERE name = ?1 AND id NOT IN (SELECT id FROM web_posts WHERE name = ?1 ORDER BY ts DESC LIMIT ?2)",
+                params![r.name, MAX_WEB_POSTS as i64],
+            )
+            .map_err(dberr)?;
+        }
+        Ok(())
+    }
+
+    pub fn addr_web_get(&self, r: AddrWebGet) -> Result<AddrWebGetOk, DsError> {
+        let c = self.db.lk();
+        let on: bool = c.query_row("SELECT 1 FROM web_on WHERE name = ?1", params![r.name], |_| Ok(())).optional().map_err(dberr)?.is_some();
+        if !on {
+            return Ok(AddrWebGetOk { on: false, posts: vec![] });
+        }
+        let mut st = c
+            .prepare("SELECT id, text, ts, photo IS NOT NULL FROM web_posts WHERE name = ?1 ORDER BY ts DESC LIMIT ?2")
+            .map_err(dberr)?;
+        let posts = st
+            .query_map(params![r.name, MAX_WEB_POSTS as i64], |x| {
+                Ok(WebPostRow { id: x.get(0)?, text: x.get(1)?, ts: x.get::<_, i64>(2)?.max(0) as u64, has_photo: x.get(3)? })
+            })
+            .map_err(dberr)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(dberr)?;
+        Ok(AddrWebGetOk { on, posts })
+    }
+
+    pub fn addr_web_photo(&self, r: AddrWebPhoto) -> Result<AddrWebPhotoOk, DsError> {
+        let c = self.db.lk();
+        let photo: Option<Vec<u8>> = c
+            .query_row("SELECT photo FROM web_posts WHERE name = ?1 AND id = ?2", params![r.name, r.id], |x| x.get(0))
+            .optional()
+            .map_err(dberr)?
+            .flatten();
+        photo.map(|photo| AddrWebPhotoOk { photo }).ok_or(DsError::NotFound)
+    }
+
+    /// 공개 글 검색: newest matching web page posts of listed addresses.
+    pub fn addr_web_search(&self, r: AddrWebSearch) -> Result<AddrWebSearchOk, DsError> {
+        let term = r.term.trim().to_lowercase();
+        if term.chars().count() < 2 || term.len() > 64 {
+            return Ok(AddrWebSearchOk { hits: vec![] });
+        }
+        let pat = format!("%{}%", term.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
+        let c = self.db.lk();
+        let mut q = c
+            .prepare(
+                "SELECT p.name, a.info, p.id, p.text, p.ts FROM web_posts p
+                 JOIN web_on w ON w.name = p.name JOIN addrs a ON a.name = p.name
+                 WHERE a.info IS NOT NULL AND lower(p.text) LIKE ?1 ESCAPE '\\'
+                 ORDER BY p.ts DESC LIMIT ?2",
+            )
+            .map_err(dberr)?;
+        let rows = q
+            .query_map(params![pat, MAX_WEB_HITS as i64], |x| {
+                Ok((x.get::<_, String>(0)?, x.get::<_, String>(1)?, x.get::<_, String>(2)?, x.get::<_, String>(3)?, x.get::<_, i64>(4)?))
+            })
+            .map_err(dberr)?;
+        let mut hits = vec![];
+        for row in rows {
+            let (name, info, id, text, ts) = row.map_err(dberr)?;
+            let Ok(info) = serde_json::from_str::<AddrInfo>(&info) else { continue };
+            hits.push(WebHit { name, info, id, text, ts: ts.max(0) as u64 });
+        }
+        Ok(AddrWebSearchOk { hits })
+    }
+
+    pub fn addr_web_list(&self, _r: AddrWebList) -> Result<AddrWebListOk, DsError> {
+        let c = self.db.lk();
+        let mut st = c.prepare("SELECT name FROM web_on ORDER BY name LIMIT 5000").map_err(dberr)?;
+        let names = st.query_map([], |x| x.get(0)).map_err(dberr)?.collect::<Result<Vec<String>, _>>().map_err(dberr)?;
+        Ok(AddrWebListOk { names })
     }
 
     /// May this ID be taken (asked while typing, before any account)? The
@@ -753,7 +999,7 @@ impl Ds {
         if !self.is_test_world() {
             let twin: Option<String> =
                 c.query_row("SELECT user FROM skels WHERE s = ?1", params![id_skeleton(&id)], |x| x.get(0)).optional().map_err(dberr)?;
-            if twin.is_some() {
+            if twin.is_some() || Self::held_after_delete(&c, &id)? {
                 return Ok(NameCheckOk { why: "taken".into(), claim: String::new() });
             }
         }
@@ -943,7 +1189,10 @@ impl Ds {
                 .map_err(dberr)?
                 .collect::<Result<Vec<Vec<u8>>, _>>()
                 .map_err(dberr)?;
-            posts.push(PostStats { seq, views: views as u64, reactions: reactions as u64, blobs });
+            let comments: i64 = c
+                .query_row("SELECT COUNT(*) FROM feed_comments WHERE id = ?1 AND seq = ?2", params![r.id, seq as i64], |x| x.get(0))
+                .map_err(dberr)?;
+            posts.push(PostStats { seq, views: views as u64, reactions: reactions as u64, blobs, comments: comments as u64 });
         }
         Ok(FeedStatsOk { posts })
     }
@@ -979,16 +1228,28 @@ impl Ds {
 
     /// Drop envelopes nobody fetched within `max_age_secs` (run daily).
     pub fn expire(&self, max_age_secs: u64) -> Result<usize, DsError> {
-        let cut = now_secs().saturating_sub(max_age_secs) as i64;
+        self.expire_with(max_age_secs, max_age_secs)
+    }
+
+    /// Letters older than `letters_secs`, media older than `media_secs`
+    /// (Eric 12-03: media kept 1 year, MEDIA_KEEP_SECS).
+    pub fn expire_with(&self, letters_secs: u64, media_secs: u64) -> Result<usize, DsError> {
+        let cut = now_secs().saturating_sub(letters_secs) as i64;
+        let mcut = now_secs().saturating_sub(media_secs) as i64;
         let c = self.db.lk();
         let n = c.execute("DELETE FROM items WHERE at < ?1", params![cut]).map_err(dberr)?;
-        c.execute("DELETE FROM chunks WHERE id IN (SELECT id FROM blobs WHERE at < ?1)", params![cut]).map_err(dberr)?;
-        let m = c.execute("DELETE FROM blobs WHERE at < ?1", params![cut]).map_err(dberr)?;
+        c.execute("DELETE FROM chunks WHERE id IN (SELECT id FROM blobs WHERE at < ?1)", params![mcut]).map_err(dberr)?;
+        let m = c.execute("DELETE FROM blobs WHERE at < ?1", params![mcut]).map_err(dberr)?;
         // Uploads never finished within a day: gone (v3 검수 S2).
         let day = now_secs().saturating_sub(UNFINISHED_UPLOAD_SECS) as i64;
         let stale = "SELECT b.id FROM blobs b WHERE b.at < ?1 AND (SELECT COUNT(*) FROM chunks k WHERE k.id = b.id) < b.chunks";
         c.execute(&format!("DELETE FROM chunks WHERE id IN ({stale})"), params![day]).map_err(dberr)?;
         let u = c.execute(&format!("DELETE FROM blobs WHERE id IN ({stale})"), params![day]).map_err(dberr)?;
+        // Deleted accounts' IDs free again after the hold.
+        c.execute("DELETE FROM gone WHERE until < ?1", params![now_secs() as i64]).map_err(dberr)?;
+        // Recovery backups nobody refreshed for BACKUP_KEEP_SECS (phones in
+        // use put theirs up again every BACKUP_REFRESH_SECS).
+        c.execute("DELETE FROM backups WHERE at < ?1", params![now_secs().saturating_sub(BACKUP_KEEP_SECS) as i64]).map_err(dberr)?;
         Ok(n + m + u)
     }
 
@@ -1123,7 +1384,7 @@ impl Ds {
                     .query_row("SELECT user FROM skels WHERE s = ?1", params![id_skeleton(&r.user)], |x| x.get(0))
                     .optional()
                     .map_err(dberr)?;
-                if twin.is_some_and(|t| t != r.user) {
+                if twin.is_some_and(|t| t != r.user) || Self::held_after_delete(&c, &r.user)? {
                     return Err(DsError::Forbidden);
                 }
             }
@@ -1225,7 +1486,7 @@ impl Ds {
         self.verify(&uik, &login_put_sig_text(&r.user, &r.slots, r.ts), &r.sig)?;
         let tx = c.transaction().map_err(dberr)?;
         tx.execute("DELETE FROM logins WHERE user = ?1", params![r.user]).map_err(dberr)?;
-        tx.execute("DELETE FROM login_tries WHERE user = ?1", params![r.user]).map_err(dberr)?;
+        self.login_fails.lk().remove(&r.user);
         for s in &r.slots {
             tx.execute(
                 "INSERT OR REPLACE INTO logins (user, verifier, blob) VALUES (?1, ?2, ?3)",
@@ -1234,6 +1495,11 @@ impl Ds {
             .map_err(dberr)?;
         }
         tx.commit().map_err(dberr)
+    }
+
+    /// Make a backup look `secs` old (tests of the half-year rule).
+    pub fn backup_age_for_test(&self, slot: &[u8], secs: u64) {
+        let _ = self.db.lk().execute("UPDATE backups SET at = ?2 WHERE slot = ?1", params![slot, now_secs().saturating_sub(secs) as i64]);
     }
 
     /// Sizes of a person's sealed log-in copies (tests: they must all look
@@ -1260,9 +1526,10 @@ impl Ds {
         if slots.is_empty() {
             return Err(DsError::NotFound);
         }
-        let fails: u32 =
-            c.query_row("SELECT fails FROM login_tries WHERE user = ?1", params![r.user], |x| x.get(0)).optional().map_err(dberr)?.unwrap_or(0);
-        if fails >= LOGIN_TRIES {
+        let fails: u32 = self.login_fails.lk().get(&r.user).copied().unwrap_or(0);
+        // `login_oprf` already counted this try (the tenth may still come
+        // here and be answered; past it, locked).
+        if fails > LOGIN_TRIES {
             return Err(DsError::Locked);
         }
         // Every slot is compared (no early exit): the time does not tell
@@ -1275,19 +1542,178 @@ impl Ds {
         }
         match found {
             Some(blob) => {
-                c.execute("DELETE FROM login_tries WHERE user = ?1", params![r.user]).map_err(dberr)?;
+                self.login_fails.lk().remove(&r.user);
                 Ok(LoginGetOk { blob, left: LOGIN_TRIES })
             }
-            None => {
-                let n = fails + 1;
-                c.execute(
-                    "INSERT INTO login_tries (user, fails) VALUES (?1, ?2) ON CONFLICT (user) DO UPDATE SET fails = excluded.fails",
-                    params![r.user, n],
-                )
-                .map_err(dberr)?;
-                Ok(LoginGetOk { blob: vec![], left: LOGIN_TRIES - n })
+            // The try was counted when the phone asked for the server's
+            // half (`login_oprf`); a proof can't be guessed without it.
+            None => Ok(LoginGetOk { blob: vec![], left: LOGIN_TRIES.saturating_sub(fails) }),
+        }
+    }
+
+    /// The server's half of a password key (see `LoginOprf`). Each call is
+    /// one try; at LOGIN_TRIES in a row it stops until my phone puts new
+    /// copies (or a right password comes in). The key differs per user.
+    pub fn login_oprf(&self, r: LoginOprf) -> Result<LoginOprfOk, DsError> {
+        use voprf::{BlindedElement, OprfServer, Ristretto255};
+        if r.user.is_empty() || r.user.len() > 128 || r.blinded.len() != 32 {
+            return Err(DsError::Bad("sizes"));
+        }
+        let blinded = BlindedElement::<Ristretto255>::deserialize(&r.blinded).map_err(|_| DsError::Bad("point"))?;
+        let seed = self.oprf_seed.lk().clone();
+        let server = OprfServer::<Ristretto255>::new_from_seed(&seed, r.user.as_bytes()).map_err(|_| DsError::Bad("key"))?;
+        let c = self.db.lk();
+        let answer = || LoginOprfOk { evaluated: server.blind_evaluate(&blinded).serialize().to_vec() };
+        if !r.sig.is_empty() {
+            // The account's own phone (signed): not a guess, not counted.
+            Self::fresh(r.ts)?;
+            let uik: Vec<u8> = c
+                .query_row("SELECT uik FROM users WHERE user = ?1", params![r.user], |x| x.get(0))
+                .optional()
+                .map_err(dberr)?
+                .ok_or(DsError::NotFound)?;
+            self.verify(&uik, &login_oprf_sig_text(&r.user, &r.blinded, r.ts), &r.sig)?;
+            return Ok(answer());
+        }
+        {
+            let mut f = self.login_fails.lk();
+            let n = f.entry(r.user.clone()).or_insert(0);
+            if *n >= LOGIN_TRIES {
+                return Err(DsError::Locked);
+            }
+            *n += 1;
+        }
+        let _ = &c;
+        Ok(answer())
+    }
+
+    fn call_server(&self) -> Result<voprf::VoprfServer<voprf::Ristretto255>, DsError> {
+        voprf::VoprfServer::<voprf::Ristretto255>::new_from_seed(&self.call_seed, b"burumy call tickets v1").map_err(|_| DsError::Bad("key"))
+    }
+
+    /// Public half of the call-ticket key (phones pin the first one).
+    pub fn call_key(&self) -> Result<CallKeyOk, DsError> {
+        use voprf::Group;
+        Ok(CallKeyOk { public: voprf::Ristretto255::serialize_elem(self.call_server()?.get_public_key()).to_vec() })
+    }
+
+    /// Blind-sign up to CALL_TICKETS_PER_ASK tickets for a signed-in user.
+    /// The server sees only blinded points, so it can't tell later which
+    /// ticket it gave to whom.
+    pub fn call_tickets(&self, r: CallTickets) -> Result<CallTicketsOk, DsError> {
+        use voprf::{BlindedElement, Ristretto255};
+        Self::fresh(r.ts)?;
+        if r.blinded.is_empty() || r.blinded.len() > CALL_TICKETS_PER_ASK || r.blinded.iter().any(|b| b.len() != 32) {
+            return Err(DsError::Bad("sizes"));
+        }
+        {
+            let c = self.db.lk();
+            let uik: Vec<u8> = c
+                .query_row("SELECT uik FROM users WHERE user = ?1", params![r.user], |x| x.get(0))
+                .optional()
+                .map_err(dberr)?
+                .ok_or(DsError::NotFound)?;
+            self.verify(&uik, &call_tickets_sig_text(&r.user, &r.blinded, r.ts), &r.sig)?;
+        }
+        let blinded: Vec<BlindedElement<Ristretto255>> =
+            r.blinded.iter().map(|b| BlindedElement::deserialize(b).map_err(|_| DsError::Bad("point"))).collect::<Result<_, _>>()?;
+        {
+            let day = now_secs() / 86400;
+            let mut g = self.call_given.lk();
+            if g.0 != day {
+                *g = (day, Default::default());
+            }
+            let n = g.1.entry(r.user.clone()).or_insert(0);
+            if *n + blinded.len() as u32 > CALL_TICKETS_PER_DAY {
+                return Err(DsError::TooMany);
+            }
+            *n += blinded.len() as u32;
+        }
+        let server = self.call_server()?;
+        let prepared: Vec<_> = server.batch_blind_evaluate_prepare(blinded.iter()).collect();
+        let res = server
+            .batch_blind_evaluate_finish::<_, _, Vec<_>>(&mut DsRng(&self.crypto), blinded.iter(), &prepared)
+            .map_err(|_| DsError::Bad("evaluate"))?;
+        Ok(CallTicketsOk {
+            evaluated: res.messages.map(|m| m.serialize().to_vec()).collect(),
+            proof: res.proof.serialize().to_vec(),
+        })
+    }
+
+    /// Spend a ticket once (the call-pass service asks). Good + unused =
+    /// Ok; the answer says nothing about who it belonged to.
+    pub fn call_redeem(&self, r: CallRedeem) -> Result<(), DsError> {
+        if r.ticket.len() != 32 || r.output.len() != 64 {
+            return Err(DsError::Bad("sizes"));
+        }
+        let want = self.call_server()?.evaluate(&r.ticket).map_err(|_| DsError::Forbidden)?;
+        if !ct_eq(want.as_slice(), &r.output) {
+            return Err(DsError::Forbidden);
+        }
+        let c = self.db.lk();
+        let n = c
+            .execute("INSERT OR IGNORE INTO spent (t, at) VALUES (?1, ?2)", params![self.sha256(&r.ticket), now_secs() as i64])
+            .map_err(dberr)?;
+        if n == 0 {
+            return Err(DsError::Forbidden);
+        }
+        Ok(())
+    }
+
+    /// Is this ID (or one that reads the same) held after an account was
+    /// deleted?
+    fn held_after_delete(c: &Connection, id: &str) -> Result<bool, DsError> {
+        Ok(c.query_row("SELECT 1 FROM gone WHERE s = ?1 AND until >= ?2", params![id_skeleton(id), now_secs() as i64], |_| Ok(()))
+            .optional()
+            .map_err(dberr)?
+            .is_some())
+    }
+
+    /// Delete a whole account (signed with its identity key): ID, every
+    /// phone and its cards and first-contact mailbox, log-in copies,
+    /// profile. The ID is held ACCOUNT_HOLD_SECS, then free.
+    pub fn account_delete(&self, r: AccountDelete) -> Result<(), DsError> {
+        Self::fresh(r.ts)?;
+        let mut c = self.db.lk();
+        let uik: Vec<u8> = c
+            .query_row("SELECT uik FROM users WHERE user = ?1", params![r.user], |x| x.get(0))
+            .optional()
+            .map_err(dberr)?
+            .ok_or(DsError::NotFound)?;
+        self.verify(&uik, &account_delete_sig_text(&r.user, r.ts), &r.sig)?;
+        let intros: Vec<String> = {
+            let mut st = c.prepare("SELECT intro FROM book WHERE user = ?1").map_err(dberr)?;
+            st.query_map(params![r.user], |x| x.get(0)).map_err(dberr)?.collect::<Result<_, _>>().map_err(dberr)?
+        };
+        let tx = c.transaction().map_err(dberr)?;
+        for i in intros {
+            let Ok(q) = serde_json::from_str::<QueueRef>(&i) else { continue };
+            for t in ["items", "queues", "wakes", "intro_qids"] {
+                tx.execute(&format!("DELETE FROM {t} WHERE qid = ?1"), params![q.qid]).map_err(dberr)?;
             }
         }
+        self.login_fails.lk().remove(&r.user);
+        for t in ["users", "book", "cards", "logins", "login_tries", "profiles", "skels"] {
+            tx.execute(&format!("DELETE FROM {t} WHERE user = ?1"), params![r.user]).map_err(dberr)?;
+        }
+        tx.execute(
+            "INSERT INTO gone (s, until) VALUES (?1, ?2) ON CONFLICT (s) DO UPDATE SET until = excluded.until",
+            params![id_skeleton(&r.user), (now_secs() + ACCOUNT_HOLD_SECS) as i64],
+        )
+        .map_err(dberr)?;
+        tx.commit().map_err(dberr)
+    }
+
+    /// Close one of my mailboxes for good (signed with its key).
+    pub fn queue_delete(&self, r: QueueDelete) -> Result<(), DsError> {
+        Self::fresh(r.ts)?;
+        let c = self.db.lk();
+        let (auth_pub, _) = Self::queue_keys(&c, &r.qid)?;
+        self.verify(&auth_pub, &queue_delete_sig_text(&r.qid, r.ts), &r.sig)?;
+        for t in ["items", "queues", "wakes", "intro_qids"] {
+            c.execute(&format!("DELETE FROM {t} WHERE qid = ?1"), params![r.qid]).map_err(dberr)?;
+        }
+        Ok(())
     }
 
     pub fn unpublish(&self, r: Unpublish) -> Result<(), DsError> {
@@ -1389,6 +1815,19 @@ impl Ds {
         c.execute("UPDATE seqs SET epoch = epoch + 1, key_hash = ?2 WHERE gh = ?1", params![r.gh, r.next_hash]).map_err(dberr)?;
         Ok(SeqOk { epoch: epoch as u64 + 1 })
     }
+}
+
+/// Write a secret file readable only by its owner.
+fn write_secret_file(path: &std::path::Path, k: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut o = std::fs::OpenOptions::new();
+    o.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        o.mode(0o600);
+    }
+    o.open(path)?.write_all(k)
 }
 
 /// Constant-time compare (no early exit on the first different byte).

@@ -43,7 +43,9 @@ pub(crate) use web_store::{load as web_store_load, save as web_store_save};
 
 pub(crate) type Dev = Device<here::Server>;
 mod addr;
+mod chan;
 pub mod here;
+mod seen;
 
 const DB_FILE: &str = "burumy-mls.db";
 const DIRECT: &str = "burumy.direct";
@@ -64,6 +66,8 @@ struct Inner {
     typing: std::sync::Mutex<BTreeMap<RoomId, BTreeSet<UserId>>>,
     /// New device waiting for my phone to answer its QR.
     link: Mutex<Option<burumy_mls::LinkRequest>>,
+    /// Last time this phone noted itself as used (seen.rs).
+    seen_at: std::sync::Mutex<u64>,
     /// Browser: database changes already saved to IndexedDB.
     #[cfg(target_arch = "wasm32")]
     saved: std::sync::Mutex<u64>,
@@ -76,6 +80,12 @@ struct Snap {
     device: Option<String>,
     rooms: BTreeMap<RoomId, RoomInfo>,
     recovery: bool,
+    /// Channels I run: feed hex -> admins' chat hex (chan.rs).
+    chan_admin: BTreeMap<String, String>,
+    /// Every channel I follow or run (feed hex).
+    chan_follow: BTreeSet<String>,
+    /// Channels an admin asked me to follow: feed hex -> who asked.
+    chan_invited: BTreeMap<String, String>,
 }
 
 fn host_of(server: &str) -> String {
@@ -104,6 +114,10 @@ fn tune(d: &mut Dev, server: &str) {
     let here = server.is_empty();
     d.set_send_spread(if cfg!(test) || here { 0 } else { burumy_mls::SPREAD_MS });
     d.set_trust_sender_clock(here);
+    // My mailbox changes by itself every 7-14 days (12-03: built in step
+    // 11 but never called), so the server can't tie months of letters to
+    // one phone. Off in the engine's own tests.
+    d.set_auto_rotate(if cfg!(test) { 0 } else { 7 });
 }
 
 fn media_link(r: &MMedia) -> Result<String> {
@@ -118,9 +132,16 @@ impl MlsTransport {
     fn rid(&self, hex: &str) -> RoomId {
         RoomId::from_trusted(&format!("!{hex}:{}", self.0.host))
     }
+    /// The chat behind a room id. A channel I run stands for its admins'
+    /// chat (chan.rs); a channel I only follow has no chat (its feed hex).
     fn hex(&self, r: &RoomId) -> Result<String> {
         let s = r.as_str().strip_prefix('!').ok_or_else(|| anyhow!("bad room id"))?;
-        Ok(s.split_once(':').map(|(h, _)| h).unwrap_or(s).to_string())
+        let h = s.split_once(':').map(|(h, _)| h).unwrap_or(s);
+        Ok(self.0.snap.read().unwrap().chan_admin.get(h).cloned().unwrap_or_else(|| h.to_string()))
+    }
+    /// Room id of a chat (a channel's admins' chat shows as the channel).
+    fn rid_of(&self, d: &Dev, hex: &str) -> RoomId {
+        self.rid(&d.channel_of_chat(hex).unwrap_or_else(|| hex.to_string()))
     }
     fn uid(&self, user: &str) -> UserId {
         UserId::from_trusted(&format!("@{user}:{}", self.0.host))
@@ -210,12 +231,40 @@ impl MlsTransport {
     /// Rebuild what the sync methods answer from.
     fn refresh(&self, d: &Dev) {
         let mut rooms = BTreeMap::new();
+        let mut chan_admin = BTreeMap::new();
         for hex in d.chats() {
-            rooms.insert(self.rid(&hex), self.info_of(d, &hex));
+            let info = self.info_of(d, &hex);
+            match d.channel_of_chat(&hex) {
+                Some(feed) => {
+                    rooms.insert(self.rid(&feed), info);
+                    chan_admin.insert(feed, hex);
+                }
+                None => {
+                    rooms.insert(self.rid(&hex), info);
+                }
+            }
+        }
+        let chan_follow: BTreeSet<String> = d.following().into_iter().collect();
+        for feed in &chan_follow {
+            if !chan_admin.contains_key(feed) {
+                // Asked, not let in yet: waiting (like a knock).
+                let info = if d.channel_let_in(feed) { Self::follower_info(d, feed) } else { Self::asked_info() };
+                rooms.insert(self.rid(feed), info);
+            }
+        }
+        let mut chan_invited = BTreeMap::new();
+        for inv in d.channel_invites() {
+            rooms.entry(self.rid(&inv.channel)).or_insert_with(|| RoomInfo {
+                name: Some(inv.name.clone()),
+                membership: Some(Membership::Invited),
+                join_rule: Some("public".into()),
+                ..Default::default()
+            });
+            chan_invited.insert(inv.channel, inv.from);
         }
         // Put in by someone else: an invitation until I say yes.
         for (hex, _) in d.invites() {
-            if let Some(i) = rooms.get_mut(&self.rid(&hex)) {
+            if let Some(i) = rooms.get_mut(&self.rid_of(d, &hex)) {
                 i.membership = Some(Membership::Invited);
             }
         }
@@ -228,6 +277,9 @@ impl MlsTransport {
         s.device = Some(d.device.clone());
         s.rooms = rooms;
         s.recovery = d.has_recovery();
+        s.chan_admin = chan_admin;
+        s.chan_follow = chan_follow;
+        s.chan_invited = chan_invited;
     }
 
     fn st(d: &Dev, hex: &str, kind: &str, key: &str) -> Option<Value> {
@@ -336,6 +388,7 @@ impl Transport for MlsTransport {
             snap: RwLock::new(Snap::default()),
             typing: std::sync::Mutex::new(BTreeMap::new()),
             link: Mutex::new(None),
+            seen_at: std::sync::Mutex::new(0),
             #[cfg(target_arch = "wasm32")]
             saved: std::sync::Mutex::new(0),
         }));
@@ -455,6 +508,21 @@ impl Transport for MlsTransport {
     async fn link_send(&self, qr: &str, device_name: &str) -> Result<()> {
         self.with(async |d| Ok(d.send_link(qr, device_name).await?)).await
     }
+    async fn pc_hidden(&self) -> Result<Vec<RoomId>> {
+        let ids = self.with(async |d| Ok(d.pc_hidden())).await?;
+        let g = self.0.dev.lock().await;
+        Ok(ids.iter().map(|c| g.as_ref().map(|d| self.rid_of(d, c)).unwrap_or_else(|| self.rid(c))).collect())
+    }
+    async fn set_pc_hidden(&self, room: &RoomId, on: bool) -> Result<()> {
+        let id = self.hex(room)?;
+        self.with(async |d| Ok(d.set_pc_hidden(&id, on).await?)).await
+    }
+    async fn lock_my_pcs(&self) -> Result<()> {
+        self.with(async |d| Ok(d.lock_my_pcs().await?)).await
+    }
+    async fn my_pcs(&self) -> Result<Vec<String>> {
+        self.with(async |d| Ok(d.my_pcs())).await
+    }
     async fn link_send_skipping(&self, qr: &str, device_name: &str, skip: &[RoomId]) -> Result<()> {
         let skip: Vec<String> = skip.iter().filter_map(|r| self.hex(r).ok()).collect();
         self.with(async |d| Ok(d.send_link_skipping(qr, device_name, skip.clone()).await?)).await
@@ -472,6 +540,9 @@ impl Transport for MlsTransport {
             let db = self.saved_db().await?.ok_or_else(|| anyhow!("no saved device"))?;
             let mut d = Device::open(here::server_for(&self.0.server).await?, db)?.ok_or_else(|| anyhow!("no saved device"))?;
             tune(&mut d, &self.0.server);
+            // A PC follows my phone's orders (chats kept off it, lock,
+            // unlink) before it shows anything. Offline: next sync.
+            let _ = d.pc_presync().await;
             self.refresh(&d);
             *g = Some(d);
         }
@@ -490,6 +561,12 @@ impl Transport for MlsTransport {
         // Signed with my identity key; the services check it at our
         // server's /_matrix/federation/v1/openid/userinfo (same shape).
         self.with(async |d| Ok(d.identity_token().await?)).await
+    }
+    async fn call_ticket(&self) -> Result<Option<String>> {
+        use base64::Engine as _;
+        let e = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+        let t = self.with(async |d| Ok(d.take_call_ticket().await)).await?;
+        Ok(t.map(|(t, o)| format!("ct1.{}.{}", e.encode(t), e.encode(o))))
     }
 
     // ----- 2. Live updates -------------------------------------------------
@@ -513,22 +590,41 @@ impl Transport for MlsTransport {
             let _ = timeout_ms;
             self.with(async |d| Ok(d.sync().await?)).await?
         };
+        self.after_sync_seen().await;
         let mut b = Batch::default();
         let mut typing_changed = BTreeSet::new();
         let g = self.0.dev.lock().await;
         for e in evs {
             match e {
                 MEvent::Message { chat, id, .. } => {
-                    let room = self.rid(&chat);
-                    let m = g.as_ref().and_then(|d| d.message(&chat, &id).ok().flatten());
-                    if let Some(m) = m {
+                    let Some(d) = g.as_ref() else { continue };
+                    let room = self.rid_of(d, &chat);
+                    // A channel's timeline is its feed: the admins' chat
+                    // only tells that its settings may have changed.
+                    if d.channel_of_chat(&chat).is_some() {
+                        b.rooms.entry(room).or_default();
+                        continue;
+                    }
+                    if let Some(m) = d.message(&chat, &id).ok().flatten() {
                         b.rooms.entry(room).or_default().push(self.event(&chat, &m));
                     }
                 }
                 MEvent::Joined { chat } | MEvent::MembersChanged { chat } | MEvent::HistoryArrived { chat, .. } => {
-                    b.rooms.entry(self.rid(&chat)).or_default();
+                    let room = g.as_ref().map(|d| self.rid_of(d, &chat)).unwrap_or_else(|| self.rid(&chat));
+                    b.rooms.entry(room).or_default();
                 }
-                MEvent::Removed { chat } => b.left.push(self.rid(&chat)),
+                MEvent::Removed { chat } => b.left.push(g.as_ref().map(|d| self.rid_of(d, &chat)).unwrap_or_else(|| self.rid(&chat))),
+                MEvent::ChannelInvited { channel } => {
+                    b.invited.entry(self.rid(&channel)).or_default();
+                }
+                MEvent::ChannelPost { channel, seq, id, from, ts, kind, body } => {
+                    let room = self.rid(&channel);
+                    let e = b.rooms.entry(room).or_default();
+                    if !kind.starts_with(burumy_mls::channel::STATE_POST) {
+                        let p = burumy_mls::channel::ChannelPostRow { seq, id, from, ts, kind, body, redacted: false };
+                        e.push(self.post_event(&channel, &p));
+                    }
+                }
                 MEvent::Typing { chat, from, on } => {
                     let room = self.rid(&chat);
                     let user = self.uid(burumy_mls::user_of(&from));
@@ -558,12 +654,13 @@ impl Transport for MlsTransport {
                 MEvent::Redacted { .. }
                 | MEvent::ReadMark { .. }
                 | MEvent::MyDataChanged { .. }
-                | MEvent::ChannelPost { .. }
                 | MEvent::IdentityChanged { .. }
                 | MEvent::IdentityProblem { .. }
                 | MEvent::JoinRefused { .. }
                 | MEvent::RuleBroken { .. } => {}
                 MEvent::PhoneJoined { device, kind } => b.phones_joined.push((device, kind)),
+                MEvent::LockNow => b.lock_now = true,
+                MEvent::Unlinked => b.unlinked = true,
             }
         }
         let t = self.0.typing.lock().unwrap();
@@ -607,6 +704,9 @@ impl Transport for MlsTransport {
     }
     async fn inviter(&self, room: &RoomId) -> Option<UserId> {
         let hex = self.hex(room).ok()?;
+        if let Some(from) = self.0.snap.read().unwrap().chan_invited.get(&hex) {
+            return Some(self.uid(from));
+        }
         let who = self.with(async |d| Ok(d.invites())).await.ok()?.into_iter().find(|(c, _)| *c == hex)?.1;
         Some(self.uid(&who))
     }
@@ -617,6 +717,12 @@ impl Transport for MlsTransport {
         Ok(true)
     }
     async fn members(&self, room: &RoomId, which: &[Membership]) -> Result<Vec<MemberInfo>> {
+        // Followers see nobody (not even the admins' list).
+        if let Some(feed) = self.feed_of(room)
+            && self.chan_admin_chat(&feed).is_none()
+        {
+            return Ok(vec![]);
+        }
         let hex = self.hex(room)?;
         let mut knocked = if which.contains(&Membership::Knocked) { self.knocked(&hex).await? } else { vec![] };
         if !which.contains(&Membership::Joined) {
@@ -625,11 +731,22 @@ impl Transport for MlsTransport {
         let (users, levels, creator) = self
             .with(async |d| {
                 let users: BTreeSet<String> = d.members(&hex)?.iter().map(|m| burumy_mls::user_of(m).to_string()).collect();
-                // Names from each person's own (sealed) profile.
+                // Names and photos from each person's own (sealed) profile;
+                // since when from their join line in this chat.
                 let mut named = BTreeMap::new();
                 for u in users {
                     let p = d.profile(&u).await.ok().flatten().and_then(|b| serde_json::from_slice::<Value>(&b).ok());
-                    named.insert(u, p.and_then(|v| v["name"].as_str().map(str::to_string)));
+                    // The maker has no join line: since the chat began.
+                    let since = d
+                        .state(&hex, kinds::MEMBER, &u)
+                        .ok()
+                        .flatten()
+                        .or_else(|| d.state(&hex, kinds::CREATE, "").ok().flatten().filter(|_| d.creator(&hex).is_ok_and(|c| c == u)))
+                        .map(|m| m.ts * 1000)
+                        .unwrap_or(0);
+                    let name = p.as_ref().and_then(|v| v["name"].as_str().map(str::to_string));
+                    let photo = p.as_ref().and_then(|v| v["avatar_url"].as_str().map(str::to_string));
+                    named.insert(u, (name, photo, since));
                 }
                 Ok((named, d.levels(&hex)?, d.creator(&hex)?))
             })
@@ -637,15 +754,15 @@ impl Transport for MlsTransport {
         let lv = self.levels_out(&levels, &creator);
         Ok(users
             .into_iter()
-            .map(|(u, name)| {
+            .map(|(u, (name, photo, since))| {
                 let id = self.uid(&u);
                 MemberInfo {
                     level: lv.for_user(id.as_str()),
                     user: id,
                     display_name: name,
-                    avatar_url: None,
+                    avatar_url: photo,
                     membership: Membership::Joined,
-                    since: 0,
+                    since,
                     reason: None,
                 }
             })
@@ -656,11 +773,21 @@ impl Transport for MlsTransport {
         Ok(self.members(room, &[Membership::Joined, Membership::Knocked]).await?.into_iter().find(|m| m.user == *user))
     }
     async fn levels(&self, room: &RoomId) -> Result<Levels> {
+        if let Some(feed) = self.feed_of(room)
+            && self.chan_admin_chat(&feed).is_none()
+        {
+            return Ok(Self::follower_levels());
+        }
         let hex = self.hex(room)?;
         let (l, c) = self.with(async |d| Ok((d.levels(&hex)?, d.creator(&hex)?))).await?;
         Ok(self.levels_out(&l, &c))
     }
     async fn state(&self, room: &RoomId, kind: &str, key: &str) -> Result<Option<Value>> {
+        if let Some(feed) = self.feed_of(room)
+            && self.chan_admin_chat(&feed).is_none()
+        {
+            return self.chan_state(&feed, kind, key).await;
+        }
         let hex = self.hex(room)?;
         let key = if kind == kinds::MEMBER { UserId::parse(key).map(|u| Self::name(&u)).unwrap_or(key.to_string()) } else { key.to_string() };
         let m = self.with(async |d| Ok(d.state(&hex, kind, &key)?)).await?;
@@ -676,6 +803,11 @@ impl Transport for MlsTransport {
         Ok(v)
     }
     async fn state_all(&self, room: &RoomId, kind: &str) -> Result<Vec<Value>> {
+        if let Some(feed) = self.feed_of(room)
+            && self.chan_admin_chat(&feed).is_none()
+        {
+            return Ok(self.chan_state(&feed, kind, "").await?.into_iter().collect());
+        }
         let hex = self.hex(room)?;
         let all = self.with(async |d| Ok(d.state_all(&hex)?)).await?;
         let mut out: Vec<Value> = all.iter().filter(|m| m.kind == kind).map(|m| self.state_json(&hex, m)).collect();
@@ -707,17 +839,26 @@ impl Transport for MlsTransport {
         self.state_all(room, kind).await
     }
     async fn cached_events(&self, room: &RoomId) -> Result<Vec<Event>> {
+        if let Some(feed) = self.feed_of(room) {
+            return self.chan_events(&feed, 1000).await;
+        }
         let hex = self.hex(room)?;
         let h = self.with(async |d| Ok(d.history(&hex, 0, 1000)?)).await?;
         Ok(h.iter().map(|m| self.event(&hex, m)).collect())
     }
     async fn event(&self, room: &RoomId, id: &EventId) -> Result<Event> {
+        if let Some(feed) = self.feed_of(room) {
+            return self.chan_event(&feed, id).await;
+        }
         let hex = self.hex(room)?;
         let mid = id.as_str().trim_start_matches('$').to_string();
         let m = self.with(async |d| Ok(d.message(&hex, &mid)?)).await?.ok_or_else(|| anyhow!("no such event"))?;
         Ok(self.event(&hex, &m))
     }
     async fn latest_from_server(&self, room: &RoomId, limit: u32) -> Result<Vec<Event>> {
+        if let Some(feed) = self.feed_of(room) {
+            return Ok(self.chan_events(&feed, limit).await?.into_iter().rev().collect());
+        }
         let hex = self.hex(room)?;
         let h = self.with(async |d| Ok(d.history(&hex, 0, limit)?)).await?;
         Ok(h.iter().rev().map(|m| self.event(&hex, m)).collect())
@@ -727,13 +868,73 @@ impl Transport for MlsTransport {
         Ok(true)
     }
     async fn read_mark(&self, room: &RoomId, user: &UserId) -> Result<Option<(EventId, u64)>> {
+        if self.feed_of(room).is_some() {
+            return Ok(None); // nobody's reading shows in a channel
+        }
         let hex = self.hex(room)?;
         let marks = self.with(async |d| Ok(d.read_marks(&hex)?)).await?;
         Ok(marks.get(user.localpart()).map(|(id, ts)| (EventId::from_trusted(&format!("${id}")), ts * 1000)))
     }
 
+    fn helper_accounts(&self) -> bool {
+        false
+    }
+    async fn feed_stats(&self, room: &RoomId, ids: &[String]) -> Option<BTreeMap<String, FeedStat>> {
+        let feed = self.feed_of(room)?;
+        self.chan_stats(&feed, ids).await.ok()
+    }
+    async fn feed_comments(&self, room: &RoomId, post: &str) -> Result<Vec<FeedComment>> {
+        let feed = self.feed_of(room).ok_or_else(|| anyhow!("not a channel"))?;
+        self.chan_comments(&feed, post).await
+    }
+    async fn feed_comment(&self, room: &RoomId, post: &str, text: &str) -> Result<u64> {
+        let feed = self.feed_of(room).ok_or_else(|| anyhow!("not a channel"))?;
+        self.chan_comment(&feed, post, text).await
+    }
+    async fn feed_uncomment(&self, room: &RoomId, post: &str, n: u64) -> Result<()> {
+        let feed = self.feed_of(room).ok_or_else(|| anyhow!("not a channel"))?;
+        self.chan_uncomment(&feed, post, n).await
+    }
+    async fn public_posts(&self, term: &str) -> Result<Option<Vec<PublicPostHit>>> {
+        let hits = self.with(async |d| Ok(d.search_web_posts(term).await?)).await?;
+        Ok(Some(
+            hits.into_iter()
+                .map(|h| PublicPostHit { address: h.name, name: h.info.name, text: h.text, ts: h.ts * 1000, members: h.info.members, channel: h.info.channel })
+                .collect(),
+        ))
+    }
+    async fn my_read_upto(&self, room: &RoomId) -> Option<Option<(EventId, u64)>> {
+        if let Some(feed) = self.feed_of(room) {
+            let id = self.with(async |d| Ok(d.my_chat_data(&feed, "read").and_then(|b| String::from_utf8(b).ok()))).await.ok()?;
+            let p = match id {
+                Some(i) => self.with(async |d| Ok(d.channel_post_by_id(&feed, &i)?)).await.ok()?,
+                None => None,
+            };
+            return Some(p.map(|p| (EventId::from_trusted(&format!("${}", p.id)), p.ts * 1000)));
+        }
+        let hex = self.hex(room).ok()?;
+        let mark = self
+            .with(async |d| {
+                let me = d.user.clone();
+                let shown = d.read_marks(&hex)?.get(&me).map(|(id, _)| id.clone());
+                let private = d.my_chat_data(&hex, "read").and_then(|b| String::from_utf8(b).ok());
+                // The later of the two in this chat (by local order).
+                let at = |id: &Option<String>| id.as_ref().and_then(|i| d.message(&hex, i).ok().flatten());
+                Ok(match (at(&shown), at(&private)) {
+                    (Some(a), Some(b)) => Some(if b.n > a.n { b } else { a }),
+                    (a, b) => a.or(b),
+                })
+            })
+            .await
+            .ok()?;
+        Some(mark.map(|m| (EventId::from_trusted(&format!("${}", m.id)), m.ts * 1000)))
+    }
+
     // ----- 4. Sending into a room -------------------------------------------
     async fn send(&self, room: &RoomId, kind: &str, content: Value) -> Result<EventId> {
+        if let Some(feed) = self.feed_of(room) {
+            return self.chan_send(&feed, kind, content).await;
+        }
         let hex = self.hex(room)?;
         let b = serde_json::to_vec(&content)?;
         let id = self.with(async |d| Ok(d.send(&hex, kind, &b).await?)).await?;
@@ -753,19 +954,28 @@ impl Transport for MlsTransport {
                 // Join links and the public listing follow the room's state
                 // (best effort: the state change itself went out).
                 let _ = self.after_state(d, &hex, kind, key).await;
+                self.chan_state_copy(d, &hex, kind, key, &b).await;
                 Ok(id)
             })
             .await?;
         Ok(EventId::from_trusted(&format!("${id}")))
     }
     async fn redact(&self, room: &RoomId, id: &EventId, _reason: Option<&str>) -> Result<()> {
+        if let Some(feed) = self.feed_of(room) {
+            return self.chan_redact(&feed, id).await;
+        }
         let hex = self.hex(room)?;
         let mid = id.as_str().trim_start_matches('$').to_string();
         self.with(async |d| Ok(d.redact(&hex, &mid).await.map(|_| ())?)).await
     }
     async fn mark_read(&self, room: &RoomId, id: &EventId, public: bool) -> Result<()> {
-        let hex = self.hex(room)?;
         let mid = id.as_str().trim_start_matches('$').to_string();
+        if let Some(feed) = self.feed_of(room) {
+            // Only my own phones learn how far I read a channel.
+            return self.with(async |d| Ok(d.set_my_chat_data(&feed, "read", mid.as_bytes()).await?)).await;
+        }
+        let hex = self.hex(room)?;
+        let _ = public;
         if public {
             self.with(async |d| Ok(d.mark_read(&hex, &mid).await?)).await
         } else {
@@ -773,6 +983,9 @@ impl Transport for MlsTransport {
         }
     }
     async fn typing(&self, room: &RoomId, on: bool) -> Result<()> {
+        if self.feed_of(room).is_some() {
+            return Ok(());
+        }
         let hex = self.hex(room)?;
         self.with(async |d| Ok(d.typing(&hex, on).await?)).await
     }
@@ -791,12 +1004,19 @@ impl Transport for MlsTransport {
                         bail!("user not found: {u}");
                     }
                 }
-                let hex = d.create_chat().await?;
+                let channel = new.create_content.as_ref().is_some_and(chan::is_channel_create);
+                // A channel: admins' chat + feed (chan.rs); followers come
+                // by link and are never in the chat.
+                let hex = if channel { d.create_channel().await? } else { d.create_chat().await? };
                 if let Some(c) = &new.create_content {
-                    d.send_state(&hex, kinds::CREATE, "", &serde_json::to_vec(c)?).await?;
+                    let b = serde_json::to_vec(c)?;
+                    d.send_state(&hex, kinds::CREATE, "", &b).await?;
+                    self.chan_state_copy(d, &hex, kinds::CREATE, "", &b).await;
                 }
                 if let Some(n) = &new.name {
-                    d.send_state(&hex, kinds::NAME, "", &serde_json::to_vec(&json!({ "name": n }))?).await?;
+                    let b = serde_json::to_vec(&json!({ "name": n }))?;
+                    d.send_state(&hex, kinds::NAME, "", &b).await?;
+                    self.chan_state_copy(d, &hex, kinds::NAME, "", &b).await;
                 }
                 let mut lv = d.levels(&hex)?;
                 if let Some(o) = &new.levels_override {
@@ -817,7 +1037,13 @@ impl Transport for MlsTransport {
                     users.push(me.localpart().to_string());
                     d.send_state(&hex, DIRECT, "", &serde_json::to_vec(&json!({ "users": users }))?).await?;
                 }
-                if !invite.is_empty() {
+                // A channel's first followers are asked, not put in.
+                if channel {
+                    let name = new.name.clone().unwrap_or_default();
+                    for u in &invite {
+                        let _ = d.invite_to_channel(&hex, u, &name).await;
+                    }
+                } else if !invite.is_empty() {
                     let refs: Vec<&str> = invite.iter().map(String::as_str).collect();
                     if let Err(e) = d.add(&hex, &refs).await {
                         // Don't keep a half-made chat with nobody in it.
@@ -825,10 +1051,10 @@ impl Transport for MlsTransport {
                         return Err(e.into());
                     }
                 }
-                Ok(hex)
+                Ok(self.rid_of(d, &hex))
             })
             .await?;
-        Ok(self.rid(&hex))
+        Ok(hex)
     }
     async fn create_dm(&self, with: &UserId) -> Result<RoomId> {
         self.create_room(NewRoom { invite: vec![with.clone()], direct: true, preset: Preset::TrustedPrivate, encrypted: true, ..Default::default() })
@@ -837,6 +1063,9 @@ impl Transport for MlsTransport {
     async fn join(&self, room: &RoomId) -> Result<()> {
         if self.room_info(room).is_some_and(|i| i.membership == Some(Membership::Invited)) {
             let hex = self.hex(room)?;
+            if self.0.snap.read().unwrap().chan_invited.contains_key(&hex) {
+                return self.with(async |d| Ok(d.answer_channel_invite(&hex, true)?)).await;
+            }
             return self.with(async |d| Ok(d.accept_invite(&hex).await?)).await;
         }
         if self.has_room(room) {
@@ -845,6 +1074,23 @@ impl Transport for MlsTransport {
         bail!("on the MLS server you join when a member adds you")
     }
     async fn leave(&self, room: &RoomId, reason: Option<&str>) -> Result<()> {
+        if let Ok(h) = self.hex(room)
+            && self.0.snap.read().unwrap().chan_invited.contains_key(&h)
+        {
+            return self.with(async |d| Ok(d.answer_channel_invite(&h, false)?)).await;
+        }
+        if let Some(feed) = self.feed_of(room) {
+            // Unfollow; an admin also leaves the admins' chat.
+            let chat = self.chan_admin_chat(&feed);
+            return self
+                .with(async |d| {
+                    if let Some(c) = &chat {
+                        d.leave(c).await?;
+                    }
+                    Ok(d.unfollow(&feed)?)
+                })
+                .await;
+        }
         let hex = self.hex(room)?;
         // The reason goes first as my own small state (best effort): MLS
         // join/leave lines come from the change itself and carry no words.
@@ -860,6 +1106,18 @@ impl Transport for MlsTransport {
     async fn invite(&self, room: &RoomId, user: &UserId) -> Result<()> {
         let hex = self.hex(room)?;
         let u = Self::name(user);
+        // A channel: asked to follow (never put in the admins' chat).
+        if self.feed_of(room).is_some() {
+            let name = self.room_info(room).and_then(|i| i.name).unwrap_or_default();
+            return self
+                .with(async |d| {
+                    if d.join_request(&hex, &u)?.is_some() {
+                        return Ok(d.answer_join(&hex, &u, true).await?);
+                    }
+                    Ok(d.invite_to_channel(&hex, &u, &name).await?)
+                })
+                .await;
+        }
         self.with(async |d| {
             // Someone who asked through a link: this is the admin's yes.
             if d.join_request(&hex, &u)?.is_some() {
@@ -894,7 +1152,12 @@ impl Transport for MlsTransport {
     async fn set_level(&self, room: &RoomId, user: &UserId, level: i64) -> Result<()> {
         let hex = self.hex(room)?;
         let u = Self::name(user);
+        let channel = self.feed_of(room).is_some();
         self.with(async |d| {
+            // A channel's new admin joins the admins' chat first.
+            if channel && level >= 50 && !d.members(&hex)?.iter().any(|m| burumy_mls::user_of(m) == u) {
+                d.add(&hex, &[&u]).await?;
+            }
             let mut lv = d.levels(&hex)?;
             lv.users.insert(u, level);
             d.send_state(&hex, kinds::LEVELS, "", &serde_json::to_vec(&lv)?).await?;
@@ -934,7 +1197,13 @@ impl Transport for MlsTransport {
     // ----- 7. My account and devices -----------------------------------------
     async fn devices(&self) -> Result<Vec<DeviceInfo>> {
         let ds = self.with(async |d| Ok(d.my_devices())).await?;
-        Ok(ds.into_iter().map(|id| DeviceInfo { name: id.clone(), id, last_seen_ms: 0, verified: true }).collect())
+        let me = self.device_id();
+        let mut out = vec![];
+        for id in ds {
+            let last_seen_ms = if me.as_ref().is_some_and(|m| m.as_str() == id) { crate::format::now_ms() } else { self.seen_of(&id).await };
+            out.push(DeviceInfo { name: id.clone(), id, last_seen_ms, verified: true });
+        }
+        Ok(out)
     }
     async fn log_out_devices(&self, ids: &[DeviceId], _password: &str) -> Result<()> {
         for id in ids {
@@ -947,6 +1216,14 @@ impl Transport for MlsTransport {
             bail!("wrong password");
         }
         self.set_login_password(0, Some(new)).await
+    }
+    async fn delete_account(&self, password: &str) -> Result<()> {
+        if self.login_password_is(password).await == Some(false) {
+            bail!("wrong password");
+        }
+        self.with(async |d| Ok(d.delete_account().await?)).await?;
+        // Nothing of the account is left to unpublish; forget this device.
+        self.logout().await
     }
     async fn logout(&self) -> Result<()> {
         // This device leaves: out of the phone book (no new chat adds it)
@@ -1125,13 +1402,43 @@ impl Transport for MlsTransport {
     async fn public_rooms(&self, term: &str, limit: u32) -> Result<Vec<PublicRoom>> {
         self.addr_search(term, limit).await
     }
-    async fn join_alias(&self, _alias: &str) -> Result<RoomId> {
-        // On MLS nobody joins by themselves: an admin's phone lets people
-        // in. "Forbidden" makes the engine ask (knock) instead.
+    async fn join_alias(&self, alias: &str) -> Result<RoomId> {
+        // A channel's address carries its follow link: follow at once
+        // (nobody is added to anything, nobody learns who follows).
+        let code = addr::alias_name(alias)?;
+        let follow = self
+            .with(async |d| {
+                let Some((ch, link)) = d.address_follow(&code).await? else { return Ok(None) };
+                d.follow(&link)?;
+                Ok(Some(ch))
+            })
+            .await?;
+        if let Some(ch) = follow {
+            return Ok(self.rid(&ch));
+        }
+        // On MLS nobody joins a chat by themselves: an admin's phone lets
+        // people in. "Forbidden" makes the engine ask (knock) instead.
         bail!("M_FORBIDDEN: ask to join (an admin's phone lets you in)")
     }
     async fn knock(&self, room_or_alias: &str, reason: Option<String>) -> Result<RoomId> {
         self.addr_knock(room_or_alias, reason).await
+    }
+    async fn speak_proof(&self, room: &RoomId, addr: &str) -> Result<Option<Value>> {
+        let hex = self.hex(room)?;
+        let (until, sig) = self.with(async |d| Ok(d.speak_proof(&hex, addr)?)).await?;
+        Ok(Some(serde_json::json!({ "until": until, "sig": base64::engine::general_purpose::STANDARD.encode(sig) })))
+    }
+    async fn check_speak_proof(&self, room: &RoomId, addr: &str, user: &UserId, proof: &Value) -> Result<Option<bool>> {
+        let hex = self.hex(room)?;
+        let (Some(until), Some(sig)) = (proof["until"].as_u64(), proof["sig"].as_str().and_then(|s| base64::engine::general_purpose::STANDARD.decode(s).ok())) else { return Ok(Some(false)) };
+        let who = user.localpart().to_string();
+        Ok(Some(self.with(async |d| Ok(d.check_speak_proof(&hex, addr, &who, until, &sig).await?)).await?))
+    }
+    async fn join_questions(&self, alias: &str) -> Result<Option<Value>> {
+        self.addr_questions(alias).await
+    }
+    async fn join_check(&self, alias: &str, answers: &[String]) -> Result<Option<Vec<Option<bool>>>> {
+        Ok(Some(self.addr_check(alias, answers).await?))
     }
 
     // ----- 10. Files ----------------------------------------------------------

@@ -47,6 +47,7 @@ import 'storage_page.dart';
 import 'downloads_ui.dart';
 import 'id_key_page.dart';
 import 'settings_kit.dart';
+import 'stories.dart' show showStoryToast;
 import 'my_profile_page.dart' show PublicPhotoTile;
 import 'login_safety_ui.dart' show showDeviceSheet, IdleLogoutRow;
 import 'link_pc.dart' show openLinkPc;
@@ -65,6 +66,7 @@ import 'tidy_chats.dart';
 import 'swipe_settings.dart';
 import '../core/ai_age.dart';
 import 'ai_age_ui.dart';
+import 'pc_safety.dart';
 
 // ---------------------------------------------------------------- appearance
 
@@ -1325,6 +1327,14 @@ class _PrivacyPageState extends State<PrivacyPage> {
             value: lockSet == true ? l.appLockOn : l.appLockOff,
             onTap: () => open(const AppLockPage()),
           ),
+          if (PcSafety.here)
+            NavRow(
+              key: const Key('pc-safety-row'),
+              color: Palette.tileOrange,
+              icon: CupertinoIcons.desktopcomputer,
+              title: l.pcSafetyTitle,
+              onTap: () => open(const PcSafetyPage()),
+            ),
           NavRow(
             key: const Key('hide-delete-row'),
             color: Palette.tileBlue,
@@ -1350,6 +1360,21 @@ class _PrivacyPageState extends State<PrivacyPage> {
           ),
           NavRow(color: paletteOf(context).tileBlack, icon: CupertinoIcons.device_laptop, title: l.devices, onTap: () => open(const DevicesPage())),
           NavRow(color: Palette.tileIndigo, icon: CupertinoIcons.lock_shield, title: l.encryptionKeys, onTap: () => open(const KeysPage())),
+        ]),
+        // Delete my account (Eric 12-03): removes it from the server too.
+        group(context, footer: l.deleteAccountFooter, [
+          IosTile(
+            key: const Key('delete-account'),
+            title: Text(l.deleteAccount, style: const TextStyle(color: Palette.tileRed)),
+            onTap: () {
+              final s = AppScope.of(context);
+              Navigator.of(context).push<bool>(
+                IosPageRoute(
+                  builder: (_) => PasswordCheckPage(title: l.deleteAccount, info: l.deleteAccountInfo, danger: true, run: s.deleteAccount),
+                ),
+              );
+            },
+          ),
         ]),
         // 1b. Emergencies (v1 11-3, 11-4): lock timing, remote and idle wipe.
         group(context, header: l.emergencyHeader, footer: kIsWeb ? l.emergencyWebInfo : l.autoLockInfo, [
@@ -1771,6 +1796,9 @@ class DevicesPage extends StatefulWidget {
 class _DevicesPageState extends State<DevicesPage> {
   List<DeviceRow>? list;
 
+  /// My PCs, when this phone may lock / disconnect them (new engine).
+  List<String> pcs = const [];
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -1778,8 +1806,15 @@ class _DevicesPageState extends State<DevicesPage> {
   }
 
   Future<void> load() async {
-    final v = await AppScope.of(context).backend.devices().catchError((_) => <DeviceRow>[]);
-    if (mounted) setState(() => list = v);
+    final b = AppScope.of(context).backend;
+    final v = await b.devices().catchError((_) => <DeviceRow>[]);
+    final pc = await b.pcGuardHere() ? await b.myPcs().catchError((_) => const <String>[]) : const <String>[];
+    if (mounted) {
+      setState(() {
+        list = v;
+        pcs = pc;
+      });
+    }
   }
 
   @override
@@ -1826,6 +1861,35 @@ class _DevicesPageState extends State<DevicesPage> {
         if (mine.isNotEmpty) group(context, header: l.thisDevice, footer: l.devicesPlatforms, [for (final d in mine) row(d)]),
         if (others.isNotEmpty) ...[
           group(context, header: l.otherDevices, [for (final d in others) row(d)]),
+          // PC 지금 잠그기 / PC 연결 끊기 (2026-12-03), from my phone.
+          if (pcs.isNotEmpty)
+            group(context, header: l.pcGroup, footer: l.pcButtonsInfo, [
+              IosTile(
+                key: const Key('pc-lock-now'),
+                leading: iconTile(Palette.tileOrange, CupertinoIcons.lock_fill),
+                title: Text(l.pcLockNow),
+                onTap: () async {
+                  try {
+                    await AppScope.of(context).backend.lockMyPcs();
+                    if (context.mounted) showStoryToast(context, l.pcLockSent);
+                  } catch (_) {}
+                },
+              ),
+              IosTile(
+                key: const Key('pc-unlink'),
+                leading: iconTile(Palette.tileRed, CupertinoIcons.xmark_circle_fill),
+                title: Text(l.pcUnlink, style: const TextStyle(color: Palette.tileRed)),
+                onTap: () async {
+                  final ids = [...pcs];
+                  final ok = await Navigator.of(context).push<bool>(
+                    IosPageRoute(
+                      builder: (_) => PasswordCheckPage(title: l.pcUnlink, run: (pw) => AppScope.of(context).backend.logOutDevices(ids, pw)),
+                    ),
+                  );
+                  if (ok == true) await load();
+                },
+              ),
+            ]),
           group(context, footer: l.devicesHeaderInfo, [
             IosTile(
               key: const Key('logout-others'),
@@ -1904,9 +1968,15 @@ Future<void> showAddDevice(BuildContext context) {
 
 /// Asks for my account password once, then runs [run] with it.
 class PasswordCheckPage extends StatefulWidget {
-  const PasswordCheckPage({super.key, required this.title, required this.run});
+  const PasswordCheckPage({super.key, required this.title, required this.run, this.info, this.danger = false});
   final String title;
   final Future<void> Function(String password) run;
+
+  /// Text under the field (default: "enter your password again").
+  final String? info;
+
+  /// The done button in red (a step that can't be undone).
+  final bool danger;
   @override
   State<PasswordCheckPage> createState() => _PasswordCheckPageState();
 }
@@ -1939,11 +2009,11 @@ class _PasswordCheckPageState extends State<PasswordCheckPage> {
           key: const Key('pw-go'),
           padding: EdgeInsets.zero,
           onPressed: go,
-          child: Text(l.done, style: TextStyle(color: p.accent)),
+          child: Text(widget.danger ? l.deleteAccountGo : l.done, style: TextStyle(color: widget.danger ? Palette.tileRed : p.accent)),
         ),
       ],
       children: [
-        group(context, footer: error ?? l.passwordAgainInfo, error: error != null, [
+        group(context, footer: error ?? widget.info ?? l.passwordAgainInfo, error: error != null, [
           CupertinoTextField(
             key: const Key('pw-field'),
             controller: field,

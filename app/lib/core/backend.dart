@@ -116,8 +116,15 @@ class Msg {
     this.blur,
     this.mediaW,
     this.mediaH,
+    this.views,
+    this.comments,
   });
   final String id;
+
+  /// New-engine channel posts: people who saw it, and comments under it
+  /// (null: not counted here).
+  final int? views;
+  final int? comments;
 
   /// 설명 위로 (Telegram tip 452): the words show above the photo or video.
   final bool captionAbove;
@@ -252,6 +259,8 @@ class Msg {
     ChecklistInfo? checklist,
     MeetupInfo? meetup,
     CardInfo? card,
+    int? views,
+    int? comments,
   }) => Msg(
     id: id,
     sender: sender,
@@ -289,6 +298,8 @@ class Msg {
     blur: blur,
     mediaW: mediaW,
     mediaH: mediaH,
+    views: views ?? this.views,
+    comments: comments ?? this.comments,
     captionAbove: captionAbove,
     mediaFrom: mediaFrom,
     mediaChanged: mediaChanged,
@@ -336,6 +347,8 @@ class Msg {
     blur: mediaFrom != null ? null : blur,
     mediaW: mediaFrom != null ? null : mediaW,
     mediaH: mediaFrom != null ? null : mediaH,
+    views: views,
+    comments: comments,
   );
 
   /// Same message with another link card (or none).
@@ -381,17 +394,45 @@ class Msg {
     blur: blur,
     mediaW: mediaW,
     mediaH: mediaH,
+    views: views,
+    comments: comments,
   );
+}
+
+/// A comment under a new-engine channel post.
+class PostComment {
+  const PostComment({
+    required this.n,
+    required this.sender,
+    required this.time,
+    required this.text,
+    this.mine = false,
+    this.canDelete = false,
+    this.keyChanged = false,
+  });
+  final int n;
+  final String sender;
+  final DateTime time;
+  final String text;
+  final bool mine;
+  final bool canDelete;
+
+  /// The writer's key differs from the one this phone knew: maybe not them.
+  final bool keyChanged;
 }
 
 /// 보내는 이름 (channel batch #15): [channel] = an admin posting as the
 /// channel itself in a channel that shows authors (472); [room] + [address]
 /// = sent as one of the sender's public channels (310).
 class PostAs {
-  const PostAs.channel() : channel = true, room = '', address = '';
-  const PostAs.of(this.room, this.address) : channel = false;
+  const PostAs.channel() : channel = true, room = '', address = '', proof = '';
+  const PostAs.of(this.room, this.address, {this.proof = ''}) : channel = false;
   final bool channel;
   final String room, address;
+
+  /// New engine: the channel admins' signed proof (JSON), checked on the
+  /// reader's phone; empty on the old engine (our server checks).
+  final String proof;
 
   static PostAs? fromJson(String? json) {
     if (json == null || json.isEmpty) return null;
@@ -399,8 +440,8 @@ class PostAs {
       final v = jsonDecode(json);
       if (v is! Map) return null;
       if (v['ch'] == true) return const PostAs.channel();
-      final r = v['room'], a = v['addr'];
-      if (r is String && r.startsWith('!')) return PostAs.of(r, a is String ? a : '');
+      final r = v['room'], a = v['addr'], p = v['proof'];
+      if (r is String && r.startsWith('!')) return PostAs.of(r, a is String ? a : '', proof: p is Map ? jsonEncode(p) : '');
     } catch (_) {}
     return null;
   }
@@ -1236,6 +1277,25 @@ abstract class Backend {
   /// last call (the 새 로그인 card then checks my devices at once).
   List<String> takeNewPhones() => const [];
 
+  // PC에서 숨기기 + PC 잠그기 / 연결 끊기 (2026-12-03, new engine only).
+
+  /// This device can keep chats off my PCs and lock them (a phone on the
+  /// new engine).
+  Future<bool> pcGuardHere() async => false;
+
+  /// Chats kept off my PCs.
+  Future<List<String>> pcHidden() async => const [];
+  Future<void> setPcHidden(String roomId, bool on) async {}
+
+  /// "PC 지금 잠그기".
+  Future<void> lockMyPcs() async {}
+
+  /// My PCs (device ids).
+  Future<List<String>> myPcs() async => const [];
+
+  /// My phone's orders since the last call: (lock now, unlinked).
+  (bool, bool) takePcOrders() => (false, false);
+
   // 내 기기끼리 (Telegram tips 241 + 329).
 
   /// 임시 글 이어쓰기: my draft for [roomId] (empty = sent or cleared) to my
@@ -1588,6 +1648,14 @@ abstract class Backend {
   /// Posts on public channels' web pages with these words (공개 글).
   Future<List<PublicPost>> searchPublicPosts(String term);
 
+  /// Comments under a new-engine channel post ([Msg.comments] != null),
+  /// oldest first. Followers see who wrote; the server sees nothing.
+  Future<List<PostComment>> postComments(String roomId, String eventId);
+  Future<void> commentPost(String roomId, String eventId, String text);
+
+  /// Mine, or anyone's in a channel I run ([PostComment.canDelete]).
+  Future<void> deleteComment(String roomId, String eventId, int n);
+
   // Chat list order: pin on top, archive, mute alerts.
   Future<void> setChatPinned(String roomId, bool on);
   Future<void> setChatArchived(String roomId, bool on);
@@ -1699,6 +1767,11 @@ abstract class Backend {
   Future<List<DeviceRow>> devices();
   Future<void> logOutDevices(List<String> ids, String password);
   Future<void> changePassword(String old, String newPassword);
+
+  /// Delete my account on the server (Eric 12-03): leave every chat, remove
+  /// my ID, phones, cards, log-in copies and profile; the ID is held 30
+  /// days. Needs the log-in password. Logs this phone out afterwards.
+  Future<void> deleteAccount(String password);
 
   /// [identity key, this device's key].
   Future<List<String>> myKeys();
@@ -1821,7 +1894,7 @@ abstract class Backend {
 
   /// 310: is [userId] really an owner or admin of the public channel
   /// [channel]? Asked only for someone who shares [inRoom] with me.
-  Future<bool> checkSendAs(String channel, String userId, String inRoom);
+  Future<bool> checkSendAs(String channel, String userId, String inRoom, {String address = '', String proof = ''});
 
   /// 정지 (server rule 13): is my account paused, why, and where my 이의
   /// 신청 is. Null when the server can't be asked.

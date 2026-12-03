@@ -69,6 +69,9 @@ pub struct ChatMessage {
     /// Photo size in pixels from the sender (keeps the box shape).
     pub media_w: Option<u32>,
     pub media_h: Option<u32>,
+    /// New-engine channel posts: people who saw it, comments under it.
+    pub views: Option<u64>,
+    pub comments: Option<u64>,
 }
 
 /// 임시 글 이어쓰기: a draft from another of my devices (empty = cleared).
@@ -170,6 +173,28 @@ pub struct RoomLinkRow {
 pub struct FoundRow {
     pub room_id: String,
     pub message: ChatMessage,
+}
+
+/// A comment under a new-engine channel post.
+pub struct CommentRow {
+    pub n: u64,
+    pub sender: String,
+    pub ts: u64,
+    pub text: String,
+    pub mine: bool,
+    pub can_delete: bool,
+    /// "known", "new", "changed" or "unchecked" (writer's key check).
+    pub key: String,
+}
+
+/// A post a public channel put on its web page (공개 글 검색).
+pub struct PublicPostRow {
+    pub address: String,
+    pub name: String,
+    pub text: String,
+    pub ts: u64,
+    pub members: u64,
+    pub channel: bool,
 }
 
 /// A public group or channel from the server's public list.
@@ -539,6 +564,8 @@ fn msg(m: burumy_engine::Message) -> ChatMessage {
         blur: m.blur,
         media_w: m.media_w,
         media_h: m.media_h,
+        views: m.views,
+        comments: m.comments,
         thread_root: m.thread_root,
         topic: m.topic,
         edited: m.edited,
@@ -777,6 +804,33 @@ impl BurumyDevice {
         self.engine.take_new_phones()
     }
 
+    /// Chats kept off my PCs ("PC에서 숨기기").
+    pub async fn pc_hidden(&self) -> Result<Vec<String>> {
+        Ok(self.engine.pc_hidden().await?.into_iter().map(|r| r.to_string()).collect())
+    }
+
+    /// Keep a chat off my PCs (phones only).
+    pub async fn set_pc_hidden(&self, room_id: String, on: bool) -> Result<()> {
+        self.engine.set_pc_hidden(&RoomId::parse(room_id)?, on).await
+    }
+
+    /// "PC 지금 잠그기".
+    pub async fn lock_my_pcs(&self) -> Result<()> {
+        self.engine.lock_my_pcs().await
+    }
+
+    /// My PCs (device ids).
+    pub async fn my_pcs(&self) -> Result<Vec<String>> {
+        self.engine.my_pcs().await
+    }
+
+    /// My phone's orders since the last call: [lock now, unlinked].
+    #[frb(sync)]
+    pub fn take_pc_orders(&self) -> Vec<bool> {
+        let (l, u) = self.engine.take_pc_orders();
+        vec![l, u]
+    }
+
     pub async fn enable_recovery(&self) -> Result<String> {
         self.engine.enable_recovery().await
     }
@@ -887,6 +941,34 @@ impl BurumyDevice {
     }
 
     /// Messages in one chat containing the words, newest first (on this phone only).
+    /// Comments under a new-engine channel post, oldest first.
+    pub async fn post_comments(&self, room_id: String, event_id: String) -> Result<Vec<CommentRow>> {
+        Ok(self
+            .engine
+            .post_comments(&RoomId::parse(room_id)?, &event_id)
+            .await?
+            .into_iter()
+            .map(|c| CommentRow { n: c.n, sender: c.sender, ts: c.ts, text: c.text, mine: c.mine, can_delete: c.can_delete, key: c.key })
+            .collect())
+    }
+
+    pub async fn comment_post(&self, room_id: String, event_id: String, text: String) -> Result<u64> {
+        self.engine.comment_post(&RoomId::parse(room_id)?, &event_id, &text).await
+    }
+
+    pub async fn delete_comment(&self, room_id: String, event_id: String, n: u64) -> Result<()> {
+        self.engine.delete_comment(&RoomId::parse(room_id)?, &event_id, n).await
+    }
+
+    /// 공개 글 검색 on the new engine's server; None = ask the link service.
+    pub async fn public_posts(&self, term: String) -> Result<Option<Vec<PublicPostRow>>> {
+        Ok(self.engine.public_posts(&term).await?.map(|v| {
+            v.into_iter()
+                .map(|p| PublicPostRow { address: p.address, name: p.name, text: p.text, ts: p.ts, members: p.members, channel: p.channel })
+                .collect()
+        }))
+    }
+
     pub async fn search_messages(&self, room_id: String, term: String) -> Result<Vec<ChatMessage>> {
         Ok(self
             .engine
@@ -1207,6 +1289,12 @@ impl BurumyDevice {
     #[frb(sync)]
     pub fn set_send_as(&self, room_id: String, as_json: String) -> Result<()> {
         self.engine.set_send_as(&RoomId::parse(room_id)?, &as_json)
+    }
+
+    /// Checks a "sent as my channel" proof on this phone (new engine).
+    /// None = nothing to check here; ask the server.
+    pub async fn check_send_as_proof(&self, channel: String, address: String, user_id: String, proof: String) -> Result<Option<bool>> {
+        self.engine.check_send_as(&RoomId::parse(channel)?, &address, &UserId::parse(user_id)?, &proof).await
     }
 
     /// 부분 인용 답장 / 다른 대화에서 답장 (tip 399); `to_event` "" = from
@@ -2093,6 +2181,19 @@ impl BurumyDevice {
             .collect())
     }
 
+    /// A link's join questions as JSON (no right answers), when this phone
+    /// reads them itself (new engine). None = none / ask the join helper.
+    pub async fn gate_questions(&self, kind: String, code: String) -> Result<Option<String>> {
+        self.engine.gate_questions(&kind, &code).await
+    }
+
+    /// Quiz answers checked on this phone (new engine): "y", "n", or ""
+    /// for a written question. None = ask the join helper service.
+    pub async fn gate_check(&self, kind: String, code: String, answers: Vec<String>) -> Result<Option<Vec<String>>> {
+        let r = self.engine.gate_check(&kind, &code, &answers).await?;
+        Ok(r.map(|v| v.into_iter().map(|x| match x { Some(true) => "y".into(), Some(false) => "n".into(), None => String::new() }).collect()))
+    }
+
     /// Like join_link, sending answers to the join questions with a request.
     pub async fn join_link_with(&self, kind: String, code: String, answers: Vec<String>) -> Result<Vec<String>> {
         let (id, asked) = self.engine.join_link_with(&kind, &code, &answers).await?;
@@ -2586,6 +2687,12 @@ impl BurumyDevice {
 
     pub async fn logout(&self) -> Result<()> {
         self.engine.logout().await
+    }
+
+    /// Delete my whole account (new engine only; needs my password when
+    /// one is set).
+    pub async fn delete_account(&self, password: String) -> Result<()> {
+        self.engine.delete_account(&password).await
     }
 }
 

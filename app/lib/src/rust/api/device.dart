@@ -78,10 +78,16 @@ abstract class BurumyDevice implements RustOpaqueInterface {
 
   Future<List<ChatRow>> chatList();
 
+  /// Checks a "sent as my channel" proof on this phone (new engine).
+  /// None = nothing to check here; ask the server.
+  Future<bool?> checkSendAsProof({required String channel, required String address, required String userId, required String proof});
+
   /// Maker only: close a card; a giveaway draws its winners.
   Future<List<String>> closeCard({required String roomId, required String cardId});
 
   Future<void> closePoll({required String roomId, required String pollId});
+
+  Future<BigInt> commentPost({required String roomId, required String eventId, required String text});
 
   Future<List<CommunityRow>> communities();
 
@@ -129,6 +135,12 @@ abstract class BurumyDevice implements RustOpaqueInterface {
 
   /// Turn down an invitation because only contacts may add me (tip 385).
   Future<void> declineBlocked({required String roomId});
+
+  /// Delete my whole account (new engine only; needs my password when
+  /// one is set).
+  Future<void> deleteAccount({required String password});
+
+  Future<void> deleteComment({required String roomId, required String eventId, required BigInt n});
 
   Future<void> deleteCommunity({required String id});
 
@@ -212,10 +224,18 @@ abstract class BurumyDevice implements RustOpaqueInterface {
   /// Passes a message on to another chat.
   Future<String> forward({required String fromRoom, required String eventId, required String toRoom});
 
+  /// Quiz answers checked on this phone (new engine): "y", "n", or ""
+  /// for a written question. None = ask the join helper service.
+  Future<List<String>?> gateCheck({required String kind, required String code, required List<String> answers});
+
   Future<GateHelperRow> gateHelperState({required String roomId});
 
   /// The helper's decision log as JSON ({"e": [...]}).
   Future<String> gateLog({required String roomId});
+
+  /// A link's join questions as JSON (no right answers), when this phone
+  /// reads them itself (new engine). None = none / ask the join helper.
+  Future<String?> gateQuestions({required String kind, required String code});
 
   /// 누가 읽었는지 (384): "user\tread up to ms\twhen ms" per member
   /// (groups of up to 100; empty otherwise).
@@ -287,6 +307,9 @@ abstract class BurumyDevice implements RustOpaqueInterface {
   /// The decrypted clip of a 움직이는 사진 (its bytes; always MP4/MOV).
   Future<Uint8List> liveVideo({required String roomId, required String eventId});
 
+  /// "PC 지금 잠그기".
+  Future<void> lockMyPcs();
+
   Future<void> logOutDevices({required List<String> ids, required String password});
 
   Future<String> login({required String username, required String password, required String deviceName});
@@ -329,6 +352,9 @@ abstract class BurumyDevice implements RustOpaqueInterface {
 
   Future<String> myName();
 
+  /// My PCs (device ids).
+  Future<List<String>> myPcs();
+
   Future<Uint8List?> myPhoto();
 
   Future<String> myRole({required String roomId});
@@ -359,6 +385,9 @@ abstract class BurumyDevice implements RustOpaqueInterface {
   /// Short-lived OpenID token for our trust service (badges, reports).
   Future<String> openidToken();
 
+  /// Chats kept off my PCs ("PC에서 숨기기").
+  Future<List<String>> pcHidden();
+
   Future<LinkPeekRow> peekAddress({required String address});
 
   Future<List<PeerKey>> peerKeys({required String userId});
@@ -371,6 +400,10 @@ abstract class BurumyDevice implements RustOpaqueInterface {
 
   /// A poll's photo, decrypted: slot "" = under the question, else answer id.
   Future<Uint8List> pollPhoto({required String roomId, required String pollId, required String slot});
+
+  /// Messages in one chat containing the words, newest first (on this phone only).
+  /// Comments under a new-engine channel post, oldest first.
+  Future<List<CommentRow>> postComments({required String roomId, required String eventId});
 
   /// One upload, several stories (tip 525: parts of a long video, each
   /// with its own `extras` entry). `room` empty: to my 1:1 friends; else
@@ -403,6 +436,9 @@ abstract class BurumyDevice implements RustOpaqueInterface {
   Future<String> privacyJson();
 
   Future<ProfileCardRow> profileOf({required String userId});
+
+  /// 공개 글 검색 on the new engine's server; None = ask the link service.
+  Future<List<PublicPostRow>?> publicPosts({required String term});
 
   /// [hide list, delete list] (user ids and chat ids).
   Future<List<List<String>>> quietLists();
@@ -488,7 +524,6 @@ abstract class BurumyDevice implements RustOpaqueInterface {
   /// "music" or "voice"; newest first, at most `limit`.
   Future<List<FoundRow>> searchAll({required String term, required String kind, required int limit});
 
-  /// Messages in one chat containing the words, newest first (on this phone only).
   Future<List<ChatMessage>> searchMessages({required String roomId, required String term});
 
   Future<List<PersonRow>> searchPeople({required String term});
@@ -635,6 +670,9 @@ abstract class BurumyDevice implements RustOpaqueInterface {
 
   Future<void> setNoticeTextHidden({required bool on_});
 
+  /// Keep a chat off my PCs (phones only).
+  Future<void> setPcHidden({required String roomId, required bool on_});
+
   /// Changes one account privacy setting; `value_json` "null" removes it.
   Future<void> setPrivacyValue({required String key, required String valueJson});
 
@@ -716,6 +754,9 @@ abstract class BurumyDevice implements RustOpaqueInterface {
 
   /// New phones of mine that came in by password since the last call.
   List<String> takeNewPhones();
+
+  /// My phone's orders since the last call: [lock now, unlinked].
+  List<bool> takePcOrders();
 
   /// Hidden signals that arrived since the last call.
   List<SignalRow> takeSignals();
@@ -1029,6 +1070,10 @@ class ChatMessage {
   final int? mediaW;
   final int? mediaH;
 
+  /// New-engine channel posts: people who saw it, comments under it.
+  final BigInt? views;
+  final BigInt? comments;
+
   const ChatMessage({
     required this.eventId,
     required this.sender,
@@ -1069,6 +1114,8 @@ class ChatMessage {
     this.blur,
     this.mediaW,
     this.mediaH,
+    this.views,
+    this.comments,
   });
 
   @override
@@ -1111,7 +1158,9 @@ class ChatMessage {
       postAs.hashCode ^
       blur.hashCode ^
       mediaW.hashCode ^
-      mediaH.hashCode;
+      mediaH.hashCode ^
+      views.hashCode ^
+      comments.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1156,7 +1205,9 @@ class ChatMessage {
           postAs == other.postAs &&
           blur == other.blur &&
           mediaW == other.mediaW &&
-          mediaH == other.mediaH;
+          mediaH == other.mediaH &&
+          views == other.views &&
+          comments == other.comments;
 }
 
 /// One row of the chat list.
@@ -1271,6 +1322,45 @@ class ChecklistRow {
           items == other.items &&
           othersMark == other.othersMark &&
           othersAdd == other.othersAdd;
+}
+
+/// A comment under a new-engine channel post.
+class CommentRow {
+  final BigInt n;
+  final String sender;
+  final BigInt ts;
+  final String text;
+  final bool mine;
+  final bool canDelete;
+
+  /// "known", "new", "changed" or "unchecked" (writer's key check).
+  final String key;
+
+  const CommentRow({
+    required this.n,
+    required this.sender,
+    required this.ts,
+    required this.text,
+    required this.mine,
+    required this.canDelete,
+    required this.key,
+  });
+
+  @override
+  int get hashCode => n.hashCode ^ sender.hashCode ^ ts.hashCode ^ text.hashCode ^ mine.hashCode ^ canDelete.hashCode ^ key.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CommentRow &&
+          runtimeType == other.runtimeType &&
+          n == other.n &&
+          sender == other.sender &&
+          ts == other.ts &&
+          text == other.text &&
+          mine == other.mine &&
+          canDelete == other.canDelete &&
+          key == other.key;
 }
 
 /// One chat inside a community.
@@ -1971,6 +2061,33 @@ class ProfileCardRow {
           bio == other.bio &&
           birthday == other.birthday &&
           private == other.private;
+}
+
+/// A post a public channel put on its web page (공개 글 검색).
+class PublicPostRow {
+  final String address;
+  final String name;
+  final String text;
+  final BigInt ts;
+  final BigInt members;
+  final bool channel;
+
+  const PublicPostRow({required this.address, required this.name, required this.text, required this.ts, required this.members, required this.channel});
+
+  @override
+  int get hashCode => address.hashCode ^ name.hashCode ^ text.hashCode ^ ts.hashCode ^ members.hashCode ^ channel.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PublicPostRow &&
+          runtimeType == other.runtimeType &&
+          address == other.address &&
+          name == other.name &&
+          text == other.text &&
+          ts == other.ts &&
+          members == other.members &&
+          channel == other.channel;
 }
 
 /// A public group or channel from the server's public list.

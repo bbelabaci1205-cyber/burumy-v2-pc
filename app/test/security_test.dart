@@ -139,4 +139,35 @@ void main() {
     expect(calls.where((c) => c.$1 == 'secure').map((c) => c.$2), [true, false]);
     expect(ViewOncePage, isNotNull);
   });
+
+  testWidgets('delete my account: wrong password refused, right one logs out (ko)', (t) async {
+    final fake = FakeBackend();
+    final state = AppState(fake, locale: const Locale('ko'));
+    await fake.login(id: 'me', password: 'demo');
+    await state.refresh();
+    await t.pumpWidget(BurumyApp(state: state));
+    await t.pumpAndSettle();
+    await t.tap(find.text('설정').last);
+    await t.pumpAndSettle();
+    await t.scrollUntilVisible(find.byKey(const Key('privacy-row')), 150, scrollable: find.byType(Scrollable).last);
+    unawaited(Scrollable.ensureVisible(t.element(find.byKey(const Key('privacy-row'))), alignment: 0.5));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('privacy-row')));
+    await t.pumpAndSettle();
+    await t.scrollUntilVisible(find.byKey(const Key('delete-account')), 150, scrollable: find.byType(Scrollable).last);
+    unawaited(Scrollable.ensureVisible(t.element(find.byKey(const Key('delete-account'))), alignment: 0.5));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('delete-account')));
+    await t.pumpAndSettle();
+    expect(find.textContaining('되돌릴 수 없어요'), findsOneWidget);
+    await t.enterText(find.byKey(const Key('pw-field')), 'wrong999');
+    await t.tap(find.byKey(const Key('pw-go')));
+    await t.pumpAndSettle();
+    expect(find.text('비밀번호가 맞지 않아요'), findsOneWidget);
+    expect(fake.loggedIn, isTrue);
+    await t.enterText(find.byKey(const Key('pw-field')), 'demo');
+    await t.tap(find.byKey(const Key('pw-go')));
+    await t.pumpAndSettle();
+    expect(fake.loggedIn, isFalse);
+  });
 }

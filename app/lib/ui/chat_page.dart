@@ -63,6 +63,7 @@ import '../core/imported.dart' show mergeImported;
 import 'unread_summary.dart';
 import 'voice_text.dart';
 import 'post_summary.dart';
+import 'post_comments.dart';
 import 'reader_page.dart';
 import 'music_player.dart';
 import '../core/audio_dock.dart' show AudioDock;
@@ -156,6 +157,7 @@ import 'topics.dart';
 import '../core/suggest_post.dart';
 import 'suggest_post.dart';
 import 'emoji_suggest.dart';
+import 'chat_windows.dart' show ChatWindows, ChatWindowScope;
 import 'sticker_sets_ui.dart' show StickerSetBubble;
 
 /// Opens a chat over the whole screen (tab bar hidden, like Telegram).
@@ -166,6 +168,9 @@ final chatJump = ValueNotifier<(String, String)?>(null);
 Future<void> openChat(BuildContext context, String roomId, String title, {String? jump, String? dmInbox, bool up = false}) async {
   final s = AppScope.read(context);
   if (s.on('marked_unread:$roomId')) unawaited(s.setOn('marked_unread:$roomId', false));
+  // PC: a chat that has its own window comes to the front there.
+  if (ChatWindowScope.of(context)?.roomId != roomId && await ChatWindows.focus(roomId)) return;
+  if (!context.mounted) return;
   if (Wide.on) {
     // Two panes: the chat shows on the right, in place of the last one.
     s.openRoom = roomId;
@@ -2709,7 +2714,7 @@ class _ChatPageState extends State<ChatPage> {
 
   Future<void> _checkClaim(PostAs as, String sender, String k) async {
     final b = state!.backend;
-    var ok = await b.checkSendAs(as.room, sender, widget.roomId).catchError((_) => false);
+    var ok = await b.checkSendAs(as.room, sender, widget.roomId, address: as.address, proof: as.proof).catchError((_) => false);
     if (ok && as.address.isNotEmpty && !asPeek.containsKey(as.room)) {
       try {
         final p = await b.peekAddress(as.address);
@@ -4322,11 +4327,17 @@ class _ChatPageState extends State<ChatPage> {
       String nameOfMember(Member m) => m.name.trim().isEmpty ? displayId(m.userId).replaceFirst('@', '') : m.name;
       final mine = owner.userId == me;
       lines.add(noticePill(mine ? l.groupCreatedLineMine : l.groupCreatedLine(nameOfMember(owner)), const Key('group-created-line')));
-      final invited = [for (final m in memberOf.values) if (m.userId != owner.userId) m];
+      final invited = [
+        for (final m in memberOf.values)
+          if (m.userId != owner.userId) m,
+      ];
       if (invited.isNotEmpty && rows.length <= 20) {
         // "나" never goes into the name list: Korean needs 나를 / 나와, not "나 님을".
         final meToo = invited.any((m) => m.userId == me);
-        final others = [for (final m in invited) if (m.userId != me) m];
+        final others = [
+          for (final m in invited)
+            if (m.userId != me) m,
+        ];
         final names = [for (final m in others.take(3)) nameOfMember(m)].join(', ');
         final all = others.length > 3 ? l.namesAndMore(names, others.length - 3) : names;
         final by = nameOfMember(owner);
@@ -4916,11 +4927,14 @@ class _ChatPageState extends State<ChatPage> {
           : GlassTopBar.nav(
               fade: false,
               // Hold: the chats I came through (Telegram tip 321).
-              leading: Builder(
-                builder: (bc) => GlassBack(
-                  onLongPress: () => openBackTrail(bc, widget.roomId, wide: Wide.on, open: (id, name) => openChat(bc, id, name)),
-                ),
-              ),
+              // A PC chat window's own chat has nothing to go back to.
+              leading: ChatWindowScope.isRoot(context)
+                  ? null
+                  : Builder(
+                      builder: (bc) => GlassBack(
+                        onLongPress: () => openBackTrail(bc, widget.roomId, wide: Wide.on, open: (id, name) => openChat(bc, id, name)),
+                      ),
+                    ),
               // v1 layout, Telegram sizes: a glass capsule with the lock,
               // name and '끝까지 잠김' (or who is typing); photo on the right.
               middle: GestureDetector(
@@ -5377,7 +5391,9 @@ class _ChatPageState extends State<ChatPage> {
                                                         ? () => sharePost(m)
                                                         : null,
                                                     onQuickForward: Features.channelTips ? (to) => quickForward(m, to) : null,
-                                                    onComments: isChannel && discussionName(state!, cfg) != null
+                                                    onComments: isChannel && m.comments != null
+                                                        ? () => openPostComments(context, widget.roomId, m).then((_) => load())
+                                                        : isChannel && discussionName(state!, cfg) != null
                                                         ? () => openChat(context, cfg['discussion'] as String, discussionName(state!, cfg)!)
                                                         : null,
                                                   ),
@@ -5707,7 +5723,9 @@ class _ChatPageState extends State<ChatPage> {
                                                   ? () => sharePost(m)
                                                   : null,
                                               onQuickForward: Features.channelTips ? (to) => quickForward(m, to) : null,
-                                              onComments: isChannel && discussionName(state!, cfg) != null
+                                              onComments: isChannel && m.comments != null
+                                                  ? () => openPostComments(context, widget.roomId, m).then((_) => load())
+                                                  : isChannel && discussionName(state!, cfg) != null
                                                   ? () => openChat(context, cfg['discussion'] as String, discussionName(state!, cfg)!)
                                                   : null,
                                             ),
@@ -6419,6 +6437,16 @@ class Bubble extends StatelessWidget {
     final meta = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
+        // New-engine channel posts: how many people saw it (Telegram look).
+        if (msg.views case final v? when v > 0) ...[
+          Icon(CupertinoIcons.eye, key: const Key('views'), size: 12, color: fg.withValues(alpha: 0.6)),
+          const SizedBox(width: 2),
+          Text(
+            '${NumberFormat.compact(locale: Localizations.localeOf(context).languageCode).format(v)} ',
+            key: const Key('views-count'),
+            style: Tokens.bubbleMeta.style.copyWith(color: fg.withValues(alpha: 0.6)),
+          ),
+        ],
         // A live location moves by edits; that isn't "edited".
         if (msg.edited && !(msg.kind == 'location' && (msg.body ?? '').contains(';live=')))
           Text(
@@ -7120,7 +7148,12 @@ class Bubble extends StatelessWidget {
     final code = Features.tipsD1 && !mine && onCopyCode != null && msg.kind == 'text' ? findCode(msg.body ?? '') : null;
     final extra = [
       if (code != null) pill(Key('copy-code-${msg.id}'), CupertinoIcons.doc_on_doc, l.copyCodeButton(code), () => onCopyCode!(code)),
-      if (onComments != null) pill(Key('comments-${msg.id}'), CupertinoIcons.chat_bubble_2, l.comments, onComments!),
+      if (onComments != null)
+        pill(Key('comments-${msg.id}'), CupertinoIcons.chat_bubble_2, switch (msg.comments) {
+          null => l.comments,
+          0 => l.leaveComment,
+          final n => l.commentsCount(n),
+        }, onComments!),
       if (onThread != null && threadCount > 0) pill(Key('thread-${msg.id}'), CupertinoIcons.text_bubble, l.threadReplies(threadCount), onThread!),
     ];
     final comments = extra.isEmpty

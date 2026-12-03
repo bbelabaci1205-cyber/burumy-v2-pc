@@ -39,6 +39,7 @@ mod profile;
 pub mod channel;
 mod call;
 pub mod privacy;
+pub mod pcguard;
 mod local;
 pub mod report;
 pub mod joins;
@@ -104,6 +105,8 @@ pub type ChatId = String;
 pub enum Event {
     /// I was added to a chat.
     Joined { chat: ChatId },
+    /// An admin asked me to follow their channel (see `channel_invites`).
+    ChannelInvited { channel: String },
     /// A message. `from` is "user/device", proven by the sender's MLS
     /// signature. `id` is the same on every phone (made by the sender);
     /// `ts` is the sender's clock (seconds), so only a hint.
@@ -128,6 +131,10 @@ pub enum Event {
     MembersChanged { chat: ChatId },
     /// I was removed from a chat.
     Removed { chat: ChatId },
+    /// (A PC) my phone said "lock now": show the lock screen.
+    LockNow,
+    /// (Any device) my phone took this device out: sign out and wipe.
+    Unlinked,
     /// A person's identity key is not the one I saw before (new phone setup,
     /// or someone pretending). Compare the safety number before trusting.
     IdentityChanged { user: String },
@@ -285,6 +292,17 @@ enum Sealed {
         #[serde(with = "b64")]
         sig: Vec<u8>,
     },
+    /// "Follow my channel" from one of its admins (to each phone's intro
+    /// box), signed with the admin's identity key.
+    ChannelInvite {
+        from: String,
+        to: String,
+        link: String,
+        name: String,
+        ts: u64,
+        #[serde(with = "b64")]
+        sig: Vec<u8>,
+    },
     /// Private channel: all its keys so far (newest last), signed with the
     /// channel's write key (to a follower's inbox).
     ChannelKeys {
@@ -304,6 +322,9 @@ enum Sealed {
         ts: u64,
         #[serde(with = "b64")]
         sig: Vec<u8>,
+        /// Asking to follow a channel: where its keys go once let in.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        inbox: Option<QueueRef>,
     },
     /// Existing phone -> new phone: old messages of one chat, signed with
     /// the identity key.
@@ -468,6 +489,8 @@ pub struct Device<D: DsApi> {
     /// Rule-breaking changes this phone undoes (it is the room's first
     /// admin present).
     heal_todo: Vec<Heal>,
+    /// (A PC) the newest "lock now" already followed (ms).
+    pc_lock_seen: u64,
     /// Big chat changes still to fetch from the file store.
     mls_waiting: Vec<WaitingWelcome>,
     /// Events found while doing something else (e.g. during a change retry).
@@ -479,6 +502,12 @@ pub struct Device<D: DsApi> {
     /// Recovery code secret (if turned on) and what was last backed up.
     recovery: Option<Vec<u8>>,
     backed_up: Vec<u8>,
+    /// When the backup was last put up (refreshed every BACKUP_REFRESH_SECS
+    /// so the server doesn't delete it while I still use the app).
+    backed_up_at: u64,
+    /// Call-ticket key I pinned and my unused tickets (call.rs).
+    call_pin: Vec<u8>,
+    call_stock: Vec<(Vec<u8>, Vec<u8>)>,
     /// Password log-in copies to keep on the server (login.rs) and what
     /// was last put up.
     login_keys: Vec<login::LoginKey>,
@@ -487,6 +516,12 @@ pub struct Device<D: DsApi> {
     subs: Vec<channel::Sub>,
     /// Earlier private mailboxes still read until the time given (rotation).
     old_private: Vec<(Mailbox, u64)>,
+    /// Chats still to be told my new mailbox (rotation in progress).
+    rotate_todo: Vec<ChatId>,
+    /// When my mailbox changes by itself next (0 = not planned yet).
+    next_rotate: u64,
+    /// Auto change every this many days (0 = off; engine sets it per run).
+    rotate_days: u64,
     /// One-time cards used up by joining chats since the last batch went
     /// in the phone book (a new batch goes in at half, see publish_cards).
     cards_used: u32,
@@ -685,6 +720,8 @@ struct Saved {
     #[serde(default)]
     heal_todo: Vec<Heal>,
     #[serde(default)]
+    pc_lock_seen: u64,
+    #[serde(default)]
     mls_waiting: Vec<WaitingWelcome>,
     #[serde(default)]
     commits_todo: Vec<Vec<u8>>,
@@ -695,6 +732,12 @@ struct Saved {
     #[serde(default)]
     backed_up: Vec<u8>,
     #[serde(default)]
+    backed_up_at: u64,
+    #[serde(default)]
+    call_pin: Vec<u8>,
+    #[serde(default)]
+    call_stock: Vec<(Vec<u8>, Vec<u8>)>,
+    #[serde(default)]
     login_keys: Vec<login::LoginKey>,
     #[serde(default)]
     login_put: Vec<u8>,
@@ -702,6 +745,10 @@ struct Saved {
     subs: Vec<channel::Sub>,
     #[serde(default)]
     old_private: Vec<(SavedMailbox, u64)>,
+    #[serde(default)]
+    rotate_todo: Vec<ChatId>,
+    #[serde(default)]
+    next_rotate: u64,
     #[serde(default)]
     cards_used: u32,
     #[serde(with = "b64", default)]
@@ -838,16 +885,23 @@ impl<D: DsApi> Device<D> {
                 link_skip: vec![],
                 welcome_waiting: vec![],
                 heal_todo: vec![],
+                pc_lock_seen: now_ms(),
                 mls_waiting: vec![],
                 held: vec![],
                 commits_todo: vec![],
                 rejoin_todo: vec![],
                 recovery: None,
                 backed_up: vec![],
+                backed_up_at: 0,
+                call_pin: vec![],
+                call_stock: vec![],
                 login_keys: vec![],
                 login_put: vec![],
                 subs: vec![],
                 old_private: vec![],
+                rotate_todo: vec![],
+                next_rotate: 0,
+                rotate_days: 0,
                 cards_used: 0,
                 wake: vec![],
                 wake_key: vec![],
@@ -908,16 +962,23 @@ impl<D: DsApi> Device<D> {
             link_skip: sv.link_skip,
             welcome_waiting: sv.welcome_waiting,
             heal_todo: sv.heal_todo,
+            pc_lock_seen: sv.pc_lock_seen,
             mls_waiting: sv.mls_waiting,
             held: vec![],
             commits_todo: sv.commits_todo,
             rejoin_todo: sv.rejoin_todo,
             recovery: sv.recovery,
             backed_up: sv.backed_up,
+            backed_up_at: sv.backed_up_at,
+            call_pin: sv.call_pin,
+            call_stock: sv.call_stock,
             login_keys: sv.login_keys,
             login_put: sv.login_put,
             subs: sv.subs,
             old_private,
+            rotate_todo: sv.rotate_todo,
+            next_rotate: sv.next_rotate,
+            rotate_days: 0,
             cards_used: sv.cards_used,
             wake: sv.wake,
             wake_key: sv.wake_key,
@@ -960,15 +1021,21 @@ impl<D: DsApi> Device<D> {
             link_skip: self.link_skip.clone(),
             welcome_waiting: self.welcome_waiting.clone(),
             heal_todo: self.heal_todo.clone(),
+            pc_lock_seen: self.pc_lock_seen,
             mls_waiting: self.mls_waiting.clone(),
             commits_todo: self.commits_todo.clone(),
             rejoin_todo: self.rejoin_todo.clone(),
             recovery: self.recovery.clone(),
             backed_up: self.backed_up.clone(),
+            backed_up_at: self.backed_up_at,
+            call_pin: self.call_pin.clone(),
+            call_stock: self.call_stock.clone(),
             login_keys: self.login_keys.clone(),
             login_put: self.login_put.clone(),
             subs: self.subs.clone(),
             old_private: self.old_private.iter().map(|(m, t)| (sm(m), *t)).collect(),
+            rotate_todo: self.rotate_todo.clone(),
+            next_rotate: self.next_rotate,
             cards_used: self.cards_used,
             wake: self.wake.clone(),
             wake_key: self.wake_key.clone(),
@@ -1085,6 +1152,12 @@ impl<D: DsApi> Device<D> {
     /// Like `send_link`, but the new phone is never added to `skip` (chats
     /// hidden or erased on this phone right now).
     pub async fn send_link_skipping(&mut self, qr: &str, new_device: &str, skip: Vec<ChatId>) -> Result<()> {
+        let mut skip = skip;
+        for c in self.skip_for_new_device(new_device) {
+            if !skip.contains(&c) {
+                skip.push(c);
+            }
+        }
         let bad = || Error::Other("not a link QR");
         let q: QueueRef = if let Some(v1) = qr.trim().strip_prefix("burumy-link:v1:") {
             let (b, size) = v1.split_once('.').ok_or_else(bad)?;
@@ -1454,7 +1527,12 @@ impl<D: DsApi> Device<D> {
                     PinState::Changed { .. } => return Err(Error::IdentityChanged(u.to_string())),
                 }
                 kps.push(kp);
-                intros.push((ident, d.intro));
+                // A phone I already share a chat with gets the invitation
+                // in its private mailbox (which wakes it); only strangers'
+                // go to the first-contact mailbox, which carries no push
+                // token (Eric 12-03: no record joins ID and phone account).
+                let known = self.chats.values().find_map(|c| c.roster.get(&ident).cloned());
+                intros.push((ident, known.unwrap_or(d.intro)));
             }
         }
         if kps.is_empty() {
@@ -1892,6 +1970,7 @@ impl<D: DsApi> Device<D> {
             self.save()?;
             ev.append(&mut std::mem::take(&mut self.held));
         }
+        self.guard_pc(&mut ev).await?;
         while let Some(h) = self.heal_todo.first().cloned() {
             self.heal(&h).await?;
             self.heal_todo.remove(0);
@@ -1905,6 +1984,12 @@ impl<D: DsApi> Device<D> {
             ev.append(&mut std::mem::take(&mut self.held));
         }
         self.backup_if_needed().await?;
+        // My mailbox changes by itself now and then (best effort; a chat
+        // that couldn't be told is tried again next sync).
+        let _ = self.rotate_if_due().await;
+        // Anonymous call tickets for later calls (best effort).
+        let _ = self.refill_call_tickets_if_low().await;
+        ev.append(&mut std::mem::take(&mut self.held));
         // Best effort: the server may be an old one without log-in.
         let _ = self.login_if_needed().await;
         // Half the one-time cards used: a new batch (best effort, next sync
@@ -2035,7 +2120,7 @@ impl<D: DsApi> Device<D> {
         let b = Backup { user: self.user.clone(), uik_sk: self.uik.0.clone(), uik_pub: self.uik.1.clone(), chats };
         let plain = serde_json::to_vec(&b).map_err(mls)?;
         let h = self.sha(&plain)?;
-        if h == self.backed_up {
+        if h == self.backed_up && now() < self.backed_up_at.saturating_add(BACKUP_REFRESH_SECS) {
             return Ok(());
         }
         let slot = self.rk_part(&rk, b"burumy backup slot v0")?;
@@ -2051,6 +2136,7 @@ impl<D: DsApi> Device<D> {
         );
         self.ds.backup_put(BackupPut { slot, token, blob }).await?;
         self.backed_up = h;
+        self.backed_up_at = now();
         self.save()
     }
 
@@ -2131,7 +2217,9 @@ impl<D: DsApi> Device<D> {
                     let mb = self.mailbox(which);
                     // A broken or foreign envelope is skipped, never fatal.
                     if let Some(s) = self.open_envelope(mb, &it.blob) {
-                        self.arrived = it.at;
+                        // First-contact letters carry only the hour (the
+                        // server keeps no exact time there): no clock check.
+                        self.arrived = if which == 0 { 0 } else { it.at };
                         self.handle(s, &mut events).await;
                         self.arrived = 0;
                     }
@@ -2147,8 +2235,14 @@ impl<D: DsApi> Device<D> {
         }
         // Old mailboxes past their time are emptied and dropped.
         let t = now();
-        if self.old_private.iter().any(|(_, until)| *until < t) {
-            self.old_private.retain(|(_, until)| *until >= t);
+        if self.rotate_todo.is_empty() && self.old_private.iter().any(|(_, until)| *until < t) {
+            // Closed on the server too (best effort; 30-day clean-up else).
+            for i in (0..self.old_private.len()).rev() {
+                if self.old_private[i].1 < t {
+                    let _ = self.close_mailbox(i + 2).await;
+                    self.old_private.remove(i);
+                }
+            }
             self.save()?;
         }
         Ok(events)
@@ -2464,6 +2558,7 @@ impl<D: DsApi> Device<D> {
                 }
             }
             Sealed::Direct { gh, from, id, kind, body, sig } => self.receive_direct(&gh, from, id, kind, body, sig, ev),
+            Sealed::ChannelInvite { from, to, link, name, ts, sig } => self.take_channel_invite(from, to, link, name, ts, sig, ev).await,
             // Only a new phone reads Link (in finish_link); channel
             // envelopes come in channel boxes (channel.rs).
             Sealed::Link { .. } | Sealed::ChannelJoin { .. } | Sealed::ChannelKeys { .. } | Sealed::GroupJoin { .. } => {}
@@ -2594,6 +2689,7 @@ impl<D: DsApi> Device<D> {
                 for member in problems {
                     ev.push(Event::IdentityProblem { chat: chat.clone(), member });
                 }
+                let was_mine = self.is_my_chat(gh);
                 let Some(c) = self.chats.get_mut(gh) else { return };
                 let before = room::users_in(&c.mls);
                 let left = room::leavers(&c.mls, &sc);
@@ -2618,6 +2714,10 @@ impl<D: DsApi> Device<D> {
                         let _ = self.db.drop_msgs(gh);
                     }
                     let _ = self.save();
+                    // Out of my own "my phones" chat: my phone unlinked me.
+                    if was_mine && removed_me {
+                        ev.push(Event::Unlinked);
+                    }
                     ev.push(Event::Removed { chat });
                     return;
                 }

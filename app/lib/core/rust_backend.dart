@@ -188,6 +188,8 @@ class RustBackend implements Backend {
     blur: m.blur,
     mediaW: m.mediaW,
     mediaH: m.mediaH,
+    views: m.views?.toInt(),
+    comments: m.comments?.toInt(),
     meetup: m.meetup == null
         ? null
         : MeetupInfo(
@@ -437,6 +439,35 @@ class RustBackend implements Backend {
   }
 
   @override
+  Future<bool> pcGuardHere() async {
+    if (!_mls) return false;
+    try {
+      return (await devices()).any((d) => d.thisDevice && !d.id.startsWith('pc'));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<List<String>> pcHidden() => _d.pcHidden();
+  @override
+  Future<void> setPcHidden(String roomId, bool on) => _d.setPcHidden(roomId: roomId, on_: on);
+  @override
+  Future<void> lockMyPcs() => _d.lockMyPcs();
+  @override
+  Future<List<String>> myPcs() => _d.myPcs();
+
+  @override
+  (bool, bool) takePcOrders() {
+    try {
+      final o = _d.takePcOrders();
+      return (o[0], o[1]);
+    } catch (_) {
+      return (false, false);
+    }
+  }
+
+  @override
   List<String> takeNewPhones() {
     try {
       return _d.takeNewPhones();
@@ -529,11 +560,18 @@ class RustBackend implements Backend {
   /// server answers (rule 11: only for someone who shares [inRoom] with me,
   /// only for public channels).
   @override
-  Future<bool> checkSendAs(String channel, String userId, String inRoom) async {
+  Future<bool> checkSendAs(String channel, String userId, String inRoom, {String address = '', String proof = ''}) async {
     try {
       final m = (await members(channel)).where((x) => x.userId == userId).firstOrNull;
       if (m != null) return m.role == 'owner' || m.role == 'admin';
     } catch (_) {}
+    // New engine: the admins' signed proof, checked here.
+    try {
+      final own = await _d.checkSendAsProof(channel: channel, address: address, userId: userId, proof: proof);
+      if (own != null) return own;
+    } catch (_) {
+      if (proof.isNotEmpty) return false;
+    }
     try {
       final tok = ((jsonDecode(_d.sessionJson()) as Map)['tokens'] as Map?)?['access_token'] as String?;
       if (tok == null || _server.isEmpty) return false;
@@ -925,6 +963,12 @@ class RustBackend implements Backend {
 
   @override
   Future<List<GateQuestion>?> gateQuestions(String kind, String code) async {
+    // New engine: the questions ride in the link itself.
+    final own = await _d.gateQuestions(kind: kind, code: code).catchError((_) => null);
+    if (own != null) {
+      final qs = [for (final v in (jsonDecode(own) as List? ?? const [])) ?GateQuestion.fromJson(v)];
+      return qs.isEmpty ? null : qs;
+    }
     if (_gate.isEmpty) return null;
     try {
       final r = await http
@@ -941,6 +985,8 @@ class RustBackend implements Backend {
 
   @override
   Future<List<bool?>> gateCheck(String kind, String code, List<String> answers) async {
+    final own = await _d.gateCheck(kind: kind, code: code, answers: answers);
+    if (own != null) return [for (final v in own) v == 'y' ? true : (v == 'n' ? false : null)];
     final r = await http
         .post(
           Uri.parse('$_gate/_gate/v1/check?alias=${Uri.encodeQueryComponent(_gateAlias(kind, code))}'),
@@ -1193,6 +1239,25 @@ class RustBackend implements Backend {
   Future<List<PublicPost>> searchPublicPosts(String term) async {
     final t = term.trim();
     if (t.length < 2) return const [];
+    // New engine: our own server keeps the web page posts.
+    try {
+      final own = await _d.publicPosts(term: t);
+      if (own != null) {
+        return [
+          for (final p in own)
+            PublicPost(
+              address: p.address,
+              name: p.name,
+              text: p.text,
+              time: DateTime.fromMillisecondsSinceEpoch(p.ts.toInt()),
+              members: p.members.toInt(),
+              channel: p.channel,
+            ),
+        ];
+      }
+    } catch (_) {
+      return const [];
+    }
     try {
       final r = await http
           .post(Uri.https(Brand.linkHost, '/api/posts'), headers: {'content-type': 'application/json'}, body: jsonEncode({'q': t}))
@@ -1216,6 +1281,26 @@ class RustBackend implements Backend {
       return const [];
     }
   }
+
+  @override
+  Future<List<PostComment>> postComments(String roomId, String eventId) async => [
+    for (final c in await _d.postComments(roomId: roomId, eventId: eventId))
+      PostComment(
+        n: c.n.toInt(),
+        sender: c.sender,
+        time: DateTime.fromMillisecondsSinceEpoch(c.ts.toInt()),
+        text: c.text,
+        mine: c.mine,
+        canDelete: c.canDelete,
+        keyChanged: c.key == 'changed',
+      ),
+  ];
+
+  @override
+  Future<void> commentPost(String roomId, String eventId, String text) => _d.commentPost(roomId: roomId, eventId: eventId, text: text);
+
+  @override
+  Future<void> deleteComment(String roomId, String eventId, int n) => _d.deleteComment(roomId: roomId, eventId: eventId, n: BigInt.from(n));
 
   @override
   Future<List<Msg>> searchMessages(String roomId, String term) async => [for (final m in await _d.searchMessages(roomId: roomId, term: term)) _msg(m)];
@@ -1393,6 +1478,8 @@ class RustBackend implements Backend {
   @override
   Future<void> changePassword(String old, String newPassword) => _d.changePassword(old: old, new_: newPassword);
   @override
+  Future<void> deleteAccount(String password) => _d.deleteAccount(password: password);
+  @override
   Future<List<String>> myKeys() => _d.myKeys();
   @override
   Future<bool> thisDeviceVerified() => _d.thisDeviceVerified();
@@ -1439,7 +1526,7 @@ class RustBackend implements Backend {
   @override
   Future<void> trustSeen(String name, {String photo = ''}) async {
     if (_trust.isEmpty) return;
-    await _trustPost('seen', {'name': name, if (photo.isNotEmpty) 'photo': photo});
+    await _trustPost('seen', {'name': nameTag(name), if (photo.isNotEmpty) 'photo': photo});
   }
 
   @override

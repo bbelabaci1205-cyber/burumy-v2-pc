@@ -27,6 +27,9 @@ tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "sync", "
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
 burumy_mls_proto = { path = "proto" }
+# Password hardening with a server secret: oblivious PRF (RFC 9497,
+# ristretto255), Meta's voprf, MIT. 0.5.0 = newest stable.
+voprf = { version = "=0.5.0", default-features = false, features = ["ristretto255-ciphersuite"] }
 
 # openmls_sqlite_storage is an optional openmls dependency we never use; an
 # empty stand-in keeps rusqlite 0.37 out of the lock (see the stub's Cargo.toml).

@@ -2959,6 +2959,60 @@ abstract class L {
   /// **'이 기기'**
   String get thisDevice;
 
+  /// No description provided for @pcHide.
+  ///
+  /// In ko, this message translates to:
+  /// **'PC에서 숨기기'**
+  String get pcHide;
+
+  /// No description provided for @pcHideInfo.
+  ///
+  /// In ko, this message translates to:
+  /// **'켜면 이 대화는 내 PC에 보이지 않아요. PC는 이 대화의 열쇠를 받지 못하고, PC에 남은 기록도 지워져요. 꺼져 있던 PC는 다음에 켤 때 바로 적용돼요. 휴대폰에서만 바꿀 수 있어요.'**
+  String get pcHideInfo;
+
+  /// No description provided for @pcHideOn.
+  ///
+  /// In ko, this message translates to:
+  /// **'이 대화를 PC에서 숨겼어요'**
+  String get pcHideOn;
+
+  /// No description provided for @pcHideOff.
+  ///
+  /// In ko, this message translates to:
+  /// **'이 대화를 PC에서도 볼 수 있어요. 지금부터 오는 메시지만 보여요'**
+  String get pcHideOff;
+
+  /// No description provided for @pcGroup.
+  ///
+  /// In ko, this message translates to:
+  /// **'내 PC'**
+  String get pcGroup;
+
+  /// No description provided for @pcLockNow.
+  ///
+  /// In ko, this message translates to:
+  /// **'PC 지금 잠그기'**
+  String get pcLockNow;
+
+  /// No description provided for @pcLockSent.
+  ///
+  /// In ko, this message translates to:
+  /// **'PC를 잠갔어요'**
+  String get pcLockSent;
+
+  /// No description provided for @pcUnlink.
+  ///
+  /// In ko, this message translates to:
+  /// **'PC 연결 끊기'**
+  String get pcUnlink;
+
+  /// No description provided for @pcButtonsInfo.
+  ///
+  /// In ko, this message translates to:
+  /// **'켜져 있는 PC는 몇 초 안에, 꺼진 PC는 다음에 켤 때 바로 적용돼요. PC에 잠금 비밀번호가 없으면 잠그는 대신 로그아웃돼요.'**
+  String get pcButtonsInfo;
+
   /// No description provided for @logOutOthers.
   ///
   /// In ko, this message translates to:
@@ -21984,6 +22038,216 @@ abstract class L {
   /// In ko, this message translates to:
   /// **'다시 받기'**
   String get photoRetry;
+
+  /// No description provided for @leaveComment.
+  ///
+  /// In ko, this message translates to:
+  /// **'댓글 남기기'**
+  String get leaveComment;
+
+  /// No description provided for @commentsCount.
+  ///
+  /// In ko, this message translates to:
+  /// **'댓글 {count}개'**
+  String commentsCount(int count);
+
+  /// No description provided for @commentHint.
+  ///
+  /// In ko, this message translates to:
+  /// **'댓글 쓰기'**
+  String get commentHint;
+
+  /// No description provided for @commentsEmpty.
+  ///
+  /// In ko, this message translates to:
+  /// **'아직 댓글이 없어요. 첫 댓글을 남겨 보세요.'**
+  String get commentsEmpty;
+
+  /// No description provided for @commentDelete.
+  ///
+  /// In ko, this message translates to:
+  /// **'댓글 삭제'**
+  String get commentDelete;
+
+  /// No description provided for @commentDeleted.
+  ///
+  /// In ko, this message translates to:
+  /// **'댓글을 지웠어요'**
+  String get commentDeleted;
+
+  /// No description provided for @commentFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'댓글을 불러오거나 보내지 못했어요. 잠시 후 다시 해 주세요.'**
+  String get commentFailed;
+
+  /// No description provided for @commentKeyChanged.
+  ///
+  /// In ko, this message translates to:
+  /// **'이 사람의 보안 열쇠가 바뀌었어요'**
+  String get commentKeyChanged;
+
+  /// No description provided for @deleteAccount.
+  ///
+  /// In ko, this message translates to:
+  /// **'계정 삭제'**
+  String get deleteAccount;
+
+  /// No description provided for @deleteAccountGo.
+  ///
+  /// In ko, this message translates to:
+  /// **'삭제'**
+  String get deleteAccountGo;
+
+  /// No description provided for @deleteAccountFooter.
+  ///
+  /// In ko, this message translates to:
+  /// **'아이디, 휴대폰 등록, 로그인 정보, 프로필이 서버에서 지워져요. 아이디는 30일 동안 아무도 쓸 수 없어요.'**
+  String get deleteAccountFooter;
+
+  /// No description provided for @deleteAccountInfo.
+  ///
+  /// In ko, this message translates to:
+  /// **'되돌릴 수 없어요. 모든 대화에서 나가고, 서버에 있는 내 계정 정보가 지워져요. 친구 휴대폰에 이미 있는 메시지는 남아요. 로그인 비밀번호를 넣으면 바로 지워져요.'**
+  String get deleteAccountInfo;
+
+  /// No description provided for @pcSafetyTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'이 PC 지키기'**
+  String get pcSafetyTitle;
+
+  /// No description provided for @pcSafetyBody.
+  ///
+  /// In ko, this message translates to:
+  /// **'PC에서는 부루미 비밀 열쇠를 윈도우가 윈도우 로그인으로 잠가서 보관해요. 윈도우가 열려 있으면 대화도 열려 있는 거예요. 아래 다섯 가지를 켜 두세요.'**
+  String get pcSafetyBody;
+
+  /// No description provided for @pcSafetyFooter.
+  ///
+  /// In ko, this message translates to:
+  /// **'누르면 윈도우 설정이 바로 열려요. 회사·공용 PC에서는 부루미를 쓰지 마세요.'**
+  String get pcSafetyFooter;
+
+  /// No description provided for @pcSafetyPin.
+  ///
+  /// In ko, this message translates to:
+  /// **'윈도우 PIN 걸기'**
+  String get pcSafetyPin;
+
+  /// No description provided for @pcSafetyPinWhy.
+  ///
+  /// In ko, this message translates to:
+  /// **'PIN이 없으면 PC를 켠 누구나 열쇠에 닿아요'**
+  String get pcSafetyPinWhy;
+
+  /// No description provided for @pcSafetyDisk.
+  ///
+  /// In ko, this message translates to:
+  /// **'장치 암호화 켜기'**
+  String get pcSafetyDisk;
+
+  /// No description provided for @pcSafetyDiskWhy.
+  ///
+  /// In ko, this message translates to:
+  /// **'PC를 잃어버려도 하드를 빼서 읽지 못해요'**
+  String get pcSafetyDiskWhy;
+
+  /// No description provided for @pcSafetyLockWhy.
+  ///
+  /// In ko, this message translates to:
+  /// **'자리를 비우면 부루미가 스스로 잠겨요'**
+  String get pcSafetyLockWhy;
+
+  /// No description provided for @pcSafetyNotify.
+  ///
+  /// In ko, this message translates to:
+  /// **'잠금 화면 알림 끄기'**
+  String get pcSafetyNotify;
+
+  /// No description provided for @pcSafetyNotifyWhy.
+  ///
+  /// In ko, this message translates to:
+  /// **'잠긴 화면에 메시지 내용이 뜨지 않게'**
+  String get pcSafetyNotifyWhy;
+
+  /// No description provided for @pcSafetyClip.
+  ///
+  /// In ko, this message translates to:
+  /// **'클립보드 기록 끄기'**
+  String get pcSafetyClip;
+
+  /// No description provided for @pcSafetyClipWhy.
+  ///
+  /// In ko, this message translates to:
+  /// **'복사한 대화가 윈도우에 쌓이거나 다른 기기로 가지 않게'**
+  String get pcSafetyClipWhy;
+
+  /// No description provided for @linkPcWhereTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'이 QR은 어디에 떠 있나요?'**
+  String get linkPcWhereTitle;
+
+  /// No description provided for @linkPcWhereBody.
+  ///
+  /// In ko, this message translates to:
+  /// **'누가 보내 준 QR을 찍으면 그 사람 PC가 내 계정에 들어와요. 부루미 직원도 QR을 보내 달라고 하지 않아요.'**
+  String get linkPcWhereBody;
+
+  /// No description provided for @linkPcWhereMine.
+  ///
+  /// In ko, this message translates to:
+  /// **'지금 내 PC 화면에 있어요'**
+  String get linkPcWhereMine;
+
+  /// No description provided for @linkPcWhereSent.
+  ///
+  /// In ko, this message translates to:
+  /// **'누가 보내 준 사진·메시지·사이트예요'**
+  String get linkPcWhereSent;
+
+  /// No description provided for @linkPcScam.
+  ///
+  /// In ko, this message translates to:
+  /// **'멈췄어요. 남이 보낸 로그인 QR은 계정을 뺏는 사기예요. 보낸 사람에게 답하지 말고 신고해 주세요.'**
+  String get linkPcScam;
+
+  /// No description provided for @openInNewWindow.
+  ///
+  /// In ko, this message translates to:
+  /// **'새 창에서 열기'**
+  String get openInNewWindow;
+
+  /// No description provided for @dragOutHint.
+  ///
+  /// In ko, this message translates to:
+  /// **'창 밖으로 끌어 놓으면 새 창으로 열려요'**
+  String get dragOutHint;
+
+  /// No description provided for @dragOutLetGo.
+  ///
+  /// In ko, this message translates to:
+  /// **'놓으면 새 창으로 열려요'**
+  String get dragOutLetGo;
+
+  /// No description provided for @pcSafetyRowPreview.
+  ///
+  /// In ko, this message translates to:
+  /// **'윈도우 PIN·디스크 암호화·앱 잠금을 확인해 보세요'**
+  String get pcSafetyRowPreview;
+
+  /// No description provided for @pcSafetyRowSwitch.
+  ///
+  /// In ko, this message translates to:
+  /// **'대화 목록에 보이기'**
+  String get pcSafetyRowSwitch;
+
+  /// No description provided for @pcSafetyRowHidden.
+  ///
+  /// In ko, this message translates to:
+  /// **'목록에서 뺐어요 · 설정 > 개인정보 및 보안 > 이 PC 지키기에서 다시 켤 수 있어요'**
+  String get pcSafetyRowHidden;
 }
 
 class _LDelegate extends LocalizationsDelegate<L> {

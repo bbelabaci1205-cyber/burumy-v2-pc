@@ -32,6 +32,9 @@ rusqlite = { version = "0.40.2", features = ["bundled", "serialize"] }
 argon2 = "0.5"
 # Clock that also works in the browser (same as std elsewhere; MIT/Apache).
 web-time = "1.1"
+voprf.workspace = true
+# Random blinding for voprf (its rand_core line), from the OS / browser.
+rand_core_06 = { package = "rand_core", version = "0.6", features = ["getrandom"] }
 
 # Browser build: random numbers from the browser.
 [target.'cfg(target_arch = "wasm32")'.dependencies]

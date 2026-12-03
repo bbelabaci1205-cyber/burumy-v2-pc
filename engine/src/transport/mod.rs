@@ -297,6 +297,10 @@ pub struct Batch {
     /// New phones of mine that came in with my ID and a password: (phone,
     /// 0 normal / 1 hide / 2 delete password).
     pub phones_joined: Vec<(String, u8)>,
+    /// (A PC) my phone said "lock now".
+    pub lock_now: bool,
+    /// My phone took this device out: sign out and wipe.
+    pub unlinked: bool,
 }
 
 /// What a room is like, as this device knows it right now (local, fast).
@@ -442,6 +446,45 @@ pub struct PublicRoom {
     pub join_rule: String,
 }
 
+/// One channel post's counts (MLS feeds, read on this phone).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FeedStat {
+    /// (emoji, count, my reaction's id), most first.
+    pub reactions: Vec<(String, u32, Option<String>)>,
+    pub views: u64,
+    pub comments: u64,
+}
+
+/// A comment under a channel post. The writer signs it and followers
+/// check the signature; the server only holds a sealed blob.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FeedComment {
+    /// Its number under the post (for deleting).
+    pub n: u64,
+    pub sender: String,
+    /// Written at (ms).
+    pub ts: u64,
+    pub text: String,
+    pub mine: bool,
+    /// I may delete it (mine, or I run the channel).
+    pub can_delete: bool,
+    /// "known" (same key as before), "new" (first time seen), "changed"
+    /// (their key changed: warn) or "unchecked" (key not found).
+    pub key: String,
+}
+
+/// A post a public channel put on its web page (공개 글 검색).
+#[derive(Clone, Debug, PartialEq)]
+pub struct PublicPostHit {
+    pub address: String,
+    pub name: String,
+    pub text: String,
+    /// ms.
+    pub ts: u64,
+    pub members: u64,
+    pub channel: bool,
+}
+
 /// How to make a new room (everything the engine sets at birth).
 #[derive(Clone, Debug, Default)]
 pub struct NewRoom {
@@ -553,6 +596,12 @@ pub trait Transport: Clone + Sized + 'static {
     /// A short-lived proof of who I am for our own small services (call
     /// pass, trust list, links …). They check it with the home server.
     async fn identity_token(&self) -> Result<String>;
+    /// An anonymous call ticket for the call-pass service
+    /// ("ct1.<ticket>.<output>"): proves "a Burumy user", not who. None on
+    /// engines without tickets (the old one uses `identity_token`).
+    async fn call_ticket(&self) -> Result<Option<String>> {
+        Ok(None)
+    }
 
     // ----- 2. Live updates -------------------------------------------------
     /// Waits up to `timeout_ms` for anything new and returns it.
@@ -600,6 +649,66 @@ pub trait Transport: Clone + Sized + 'static {
     async fn load_older(&self, room: &RoomId, limit: u16) -> Result<bool>;
     /// The latest "read up to here" mark of one person: (event id, ms).
     async fn read_mark(&self, room: &RoomId, user: &UserId) -> Result<Option<(EventId, u64)>>;
+    /// Servers that count unread messages (Matrix) answer None and the
+    /// room's `unread` is used. A server that can't (MLS: it never sees
+    /// messages) answers this phone's own "read up to here": the newer of
+    /// my shown and my private read mark as (event id, ms), `Some(None)`
+    /// when I read nothing yet; the engine counts from the messages it holds.
+    async fn my_read_upto(&self, _room: &RoomId) -> Option<Option<(EventId, u64)>> {
+        None
+    }
+    /// Our server's helper accounts (channel web page reader, 가입 심사
+    /// 도우미) can be room members: true on Matrix. False on MLS, where
+    /// nobody without the keys can be in a chat: the admin's phone hands the
+    /// web page to the server itself and runs the join helper's rules.
+    fn helper_accounts(&self) -> bool {
+        true
+    }
+    /// A join link's public questions (no right answers), read before
+    /// asking to join, when the transport keeps them itself (MLS: in the
+    /// address card). None = ask the join helper service (Matrix).
+    async fn join_questions(&self, _alias: &str) -> Result<Option<Value>> {
+        Ok(None)
+    }
+    /// "Sent as my channel" (310): a proof, made by this phone, that I
+    /// speak for `room` at public address `addr` (MLS). None = the server
+    /// answers instead (Matrix rule 11).
+    async fn speak_proof(&self, _room: &RoomId, _addr: &str) -> Result<Option<Value>> {
+        Ok(None)
+    }
+    /// Checks someone's [speak_proof]. None = ask the server instead.
+    async fn check_speak_proof(&self, _room: &RoomId, _addr: &str, _user: &UserId, _proof: &Value) -> Result<Option<bool>> {
+        Ok(None)
+    }
+    /// Channel posts' counts read on this phone (MLS feeds: reactions are
+    /// sealed per person, no reaction events), by event id. Showing them
+    /// counts my view (once per person). None = not a feed: the
+    /// timeline's reaction events count.
+    async fn feed_stats(&self, _room: &RoomId, _ids: &[String]) -> Option<BTreeMap<String, FeedStat>> {
+        None
+    }
+    /// Comments under a channel post, oldest first (MLS feeds).
+    async fn feed_comments(&self, _room: &RoomId, _post: &str) -> Result<Vec<FeedComment>> {
+        anyhow::bail!("comments: not on this server")
+    }
+    /// Writes a comment under a channel post; returns its number.
+    async fn feed_comment(&self, _room: &RoomId, _post: &str, _text: &str) -> Result<u64> {
+        anyhow::bail!("comments: not on this server")
+    }
+    /// Deletes a comment: my own, or anyone's in a channel I run.
+    async fn feed_uncomment(&self, _room: &RoomId, _post: &str, _n: u64) -> Result<()> {
+        anyhow::bail!("comments: not on this server")
+    }
+    /// 공개 글 검색 on our own server (posts public channels put on their
+    /// web page). None = ask the link service instead (Matrix).
+    async fn public_posts(&self, _term: &str) -> Result<Option<Vec<PublicPostHit>>> {
+        Ok(None)
+    }
+    /// Right / wrong per quiz answer for [join_questions] (None per written
+    /// question). None = ask the join helper service (Matrix).
+    async fn join_check(&self, _alias: &str, _answers: &[String]) -> Result<Option<Vec<Option<bool>>>> {
+        Ok(None)
+    }
 
     // ----- 4. Sending into a room -------------------------------------------
     /// Sends app data into a room (end-to-end encrypted when the room is).
@@ -645,6 +754,12 @@ pub trait Transport: Clone + Sized + 'static {
     async fn change_password(&self, old: &str, new: &str) -> Result<()>;
     /// Ends this device's login.
     async fn logout(&self) -> Result<()>;
+    /// Deletes my whole account (12-03, new engine only): I leave every
+    /// chat and the server forgets my ID, phones and profile. `password` =
+    /// my log-in password when one is set.
+    async fn delete_account(&self, _password: &str) -> Result<()> {
+        anyhow::bail!("deleting the account is not available here")
+    }
 
     /// People I blocked (their messages and invitations do not reach me).
     async fn blocked(&self) -> Vec<String>;
@@ -658,6 +773,22 @@ pub trait Transport: Clone + Sized + 'static {
     /// My-data is end-to-end between my own devices (no server reads it).
     fn my_data_private(&self) -> bool {
         false
+    }
+    /// Chats kept off my PCs ("PC에서 숨기기"; MLS only).
+    async fn pc_hidden(&self) -> Result<Vec<RoomId>> {
+        Ok(vec![])
+    }
+    async fn set_pc_hidden(&self, room: &RoomId, on: bool) -> Result<()> {
+        let _ = (room, on);
+        anyhow::bail!("not on this server")
+    }
+    /// "PC 지금 잠그기" from a phone.
+    async fn lock_my_pcs(&self) -> Result<()> {
+        anyhow::bail!("not on this server")
+    }
+    /// My PCs (device ids).
+    async fn my_pcs(&self) -> Result<Vec<String>> {
+        Ok(vec![])
     }
     /// Phone notifications through our push gateway; the server sends only
     /// the message id, never text or names.

@@ -37,6 +37,7 @@ import 'chat_tables.dart';
 import '../core/ai_friend.dart';
 import '../core/best_friend.dart';
 import 'ai_friend_page.dart' show AiFriendRow;
+import 'pc_safety.dart' show PcSafety, PcSafetyRow;
 import '../core/memories.dart';
 import '../core/shot_alert.dart';
 import 'common.dart';
@@ -864,7 +865,9 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
     // 문의함 (tip 526): a channel's subscriber messages as one row.
     final boxed = Features.channelTips && q.isEmpty && !editing ? ChannelDm.fold(app, folded) : folded;
     // AI 친구 (우리식): its own row right under 저장한 메시지 (all chats only).
-    final listed = Features.ownWay && q.isEmpty && !editing && filter == 'all' && AiFriend.listed(app) ? withAiFriend(boxed, app.savedRoomId) : boxed;
+    final withAi = Features.ownWay && q.isEmpty && !editing && filter == 'all' && AiFriend.listed(app) ? withAiFriend(boxed, app.savedRoomId) : boxed;
+    // 이 PC 지키기 (PC only): its own row under 저장한 메시지 / AI 친구 (Eric 12-03).
+    final listed = q.isEmpty && !editing && filter == 'all' && PcSafety.listed(app) ? withPcSafety(withAi, app.savedRoomId) : withAi;
     final archived = [
       for (final c in all)
         if (c.archived) c,
@@ -882,40 +885,50 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
     final tableTop = editing || Wide.on ? null : ChatTables.listTop(context, app);
     final page = CupertinoPageScaffold(
       backgroundColor: p.list,
-      navigationBar: tableTop != null ? null : GlassTopBar(
-        lift: Tokens.listBarLift,
-        ownEdge: true,
-        title: barText,
-        middle: barTitle(context, barText, showStories),
-        leading: editing
-            ? [GlassPill(key: const Key('list-edit-done'), text: l.done, onTap: endEdit)]
-            : [
-                GlassCircle(key: const Key('chats-menu'), onTap: startEdit, child: GlassCircle.icon(context, CupertinoIcons.ellipsis)),
-                GlassCircle(key: const Key('side-menu-button'), onTap: () => setMenu(!menu), child: GlassCircle.icon(context, CupertinoIcons.sidebar_left)),
-              ],
-        trailing: editing
-            ? [
-                // Pin / mute every picked chat (Telegram tip 184).
-                if (picked.isNotEmpty) ...[
-                  GlassCircle(key: const Key('edit-pin'), onTap: () => editAction('pin', chats), child: GlassCircle.icon(context, CupertinoIcons.pin)),
-                  GlassCircle(key: const Key('edit-mute'), onTap: () => editAction('mute', chats), child: GlassCircle.icon(context, CupertinoIcons.bell_slash)),
-                ],
-              ]
-            : [
-                // Tip 322: files still coming → the ⬇ ring (tap = list).
-                const DownloadsButton(),
-                // v1: camera (stories) next to "new chat".
-                GlassCircle(
-                  key: const Key('story-camera'),
-                  onTap: () async {
-                    await newStory(context);
-                    await app.refresh();
-                  },
-                  child: GlassCircle.icon(context, CupertinoIcons.camera),
-                ),
-                GlassCircle(key: const Key('new-chat'), onTap: () => newChat(context), child: GlassCircle.icon(context, CupertinoIcons.square_pencil)),
-              ],
-      ),
+      navigationBar: tableTop != null
+          ? null
+          : GlassTopBar(
+              lift: Tokens.listBarLift,
+              ownEdge: true,
+              title: barText,
+              middle: barTitle(context, barText, showStories),
+              leading: editing
+                  ? [GlassPill(key: const Key('list-edit-done'), text: l.done, onTap: endEdit)]
+                  : [
+                      GlassCircle(key: const Key('chats-menu'), onTap: startEdit, child: GlassCircle.icon(context, CupertinoIcons.ellipsis)),
+                      GlassCircle(
+                        key: const Key('side-menu-button'),
+                        onTap: () => setMenu(!menu),
+                        child: GlassCircle.icon(context, CupertinoIcons.sidebar_left),
+                      ),
+                    ],
+              trailing: editing
+                  ? [
+                      // Pin / mute every picked chat (Telegram tip 184).
+                      if (picked.isNotEmpty) ...[
+                        GlassCircle(key: const Key('edit-pin'), onTap: () => editAction('pin', chats), child: GlassCircle.icon(context, CupertinoIcons.pin)),
+                        GlassCircle(
+                          key: const Key('edit-mute'),
+                          onTap: () => editAction('mute', chats),
+                          child: GlassCircle.icon(context, CupertinoIcons.bell_slash),
+                        ),
+                      ],
+                    ]
+                  : [
+                      // Tip 322: files still coming → the ⬇ ring (tap = list).
+                      const DownloadsButton(),
+                      // v1: camera (stories) next to "new chat".
+                      GlassCircle(
+                        key: const Key('story-camera'),
+                        onTap: () async {
+                          await newStory(context);
+                          await app.refresh();
+                        },
+                        child: GlassCircle.icon(context, CupertinoIcons.camera),
+                      ),
+                      GlassCircle(key: const Key('new-chat'), onTap: () => newChat(context), child: GlassCircle.icon(context, CupertinoIcons.square_pencil)),
+                    ],
+            ),
       child: Stack(
         children: [
           // 당겨서 카메라: a glass circle grows under the bar while pulling.
@@ -942,7 +955,10 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
                 // No table: the list runs up under the bar (its first
                 // sliver keeps the bar's room), so rows fade there.
                 final top = tableTop == null ? 0.0 : tableTop + (normal - tableTop) * gone;
-                return Padding(padding: EdgeInsets.only(top: top), child: child);
+                return Padding(
+                  padding: EdgeInsets.only(top: top),
+                  child: child,
+                );
               },
               child: NotificationListener<ScrollNotification>(
                 onNotification: onScroll,
@@ -1011,40 +1027,6 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
                       ),
                     // 음악 미니 플레이어 (tips 108 + 199): stays while music plays.
                     if (Features.tipsAudio) const SliverToBoxAdapter(child: AudioMiniBar()),
-                    // 새 로그인 경고 (tip 398): on top, until answered.
-                    for (final d in AppScope.of(context).newLogins)
-                      SliverToBoxAdapter(
-                        child: NewLoginCard(key: Key('new-login-card-${d.id}'), device: d),
-                      ),
-                    for (final who in AppScope.of(context).erasedBy)
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          key: Key('erased-$who'),
-                          padding: EdgeInsets.fromLTRB(Tokens.space[3], 0, Tokens.space[3], Tokens.space[1]),
-                          child: Container(
-                            padding: EdgeInsets.fromLTRB(Tokens.space[2], Tokens.space[1], 0, Tokens.space[1]),
-                            decoration: BoxDecoration(color: p.card, borderRadius: BorderRadius.circular(Tokens.radius[2])),
-                            child: Row(
-                              children: [
-                                Icon(CupertinoIcons.trash, size: Tokens.listIcon, color: p.secondaryLabel),
-                                SizedBox(width: Tokens.space[1]),
-                                Expanded(
-                                  child: Text(l.erasedByFriend(displayId(who)), style: Tokens.caption.style.copyWith(color: p.secondaryLabel)),
-                                ),
-                                CupertinoButton(
-                                  padding: EdgeInsets.zero,
-                                  onPressed: () => AppScope.of(context).dismissErased(who),
-                                  child: Icon(CupertinoIcons.xmark, size: Tokens.listIcon - 4, color: p.secondaryLabel),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    for (final inv in AppScope.of(context).invites)
-                      SliverToBoxAdapter(
-                        child: InviteRow(key: Key('invite-${inv.roomId}'), invite: inv),
-                      ),
                     // Tier 1 스토리, tier 3 보관함: each slides up
                     // under the bar on its own (see [tiers]).
                     if (showStories && !collapsed[0])
@@ -1084,13 +1066,15 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
                         pinned: true,
                         delegate: FolderTabsHeader(
                           solid: tableTop != null,
-                          edge: tableTop != null ? null : ScrollEdgeFade(
-                            color: p.list,
-                            top: MediaQuery.paddingOf(context).top,
-                            total: _BarRoom.fadeEnd(MediaQuery.paddingOf(context).top, FolderTabsHeader.extent),
-                            from: MediaQuery.paddingOf(context).top + GlassTopBar.height,
-                            blur: Glass.level != 'solid',
-                          ),
+                          edge: tableTop != null
+                              ? null
+                              : ScrollEdgeFade(
+                                  color: p.list,
+                                  top: MediaQuery.paddingOf(context).top,
+                                  total: _BarRoom.fadeEnd(MediaQuery.paddingOf(context).top, FolderTabsHeader.extent),
+                                  from: MediaQuery.paddingOf(context).top + GlassTopBar.height,
+                                  blur: Glass.level != 'solid',
+                                ),
                           FolderTabs(
                             key: const Key('folder-tabs'),
                             selected: filter,
@@ -1100,6 +1084,42 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
                               ..insert(allPos(app, folders.length), ('all', l.filterAll, 0)),
                           ),
                         ),
+                      ),
+                    // 새 로그인 경고 (tip 398): under the search and folder tabs (Telegram
+                    // puts its notices there), until answered. Above the tiers it pushed
+                    // the stories/search math off and left a gap on PC (Eric 12-03).
+                    for (final d in AppScope.of(context).newLogins)
+                      SliverToBoxAdapter(
+                        child: NewLoginCard(key: Key('new-login-card-${d.id}'), device: d),
+                      ),
+                    for (final who in AppScope.of(context).erasedBy)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          key: Key('erased-$who'),
+                          padding: EdgeInsets.fromLTRB(Tokens.space[3], 0, Tokens.space[3], Tokens.space[1]),
+                          child: Container(
+                            padding: EdgeInsets.fromLTRB(Tokens.space[2], Tokens.space[1], 0, Tokens.space[1]),
+                            decoration: BoxDecoration(color: p.card, borderRadius: BorderRadius.circular(Tokens.radius[2])),
+                            child: Row(
+                              children: [
+                                Icon(CupertinoIcons.trash, size: Tokens.listIcon, color: p.secondaryLabel),
+                                SizedBox(width: Tokens.space[1]),
+                                Expanded(
+                                  child: Text(l.erasedByFriend(displayId(who)), style: Tokens.caption.style.copyWith(color: p.secondaryLabel)),
+                                ),
+                                CupertinoButton(
+                                  padding: EdgeInsets.zero,
+                                  onPressed: () => AppScope.of(context).dismissErased(who),
+                                  child: Icon(CupertinoIcons.xmark, size: Tokens.listIcon - 4, color: p.secondaryLabel),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    for (final inv in AppScope.of(context).invites)
+                      SliverToBoxAdapter(
+                        child: InviteRow(key: Key('invite-${inv.roomId}'), invite: inv),
                       ),
                     // 메시지 요청 (v1): strangers' 1:1 chats wait in one row on top.
                     if (q.isEmpty && !editing && requests.isNotEmpty)
@@ -1284,6 +1304,8 @@ class ChatRows extends StatelessWidget {
           ),
           itemBuilder: (c, i) => shown[i].roomId == AiFriend.rowId
               ? const AiFriendRow()
+              : shown[i].roomId == PcSafety.rowId
+              ? const PcSafetyRow()
               : shown[i].roomId.startsWith(communityRowPrefix)
               ? CommunityListRow(row: shown[i])
               : shown[i].roomId.startsWith(ChannelDm.rowPrefix)
@@ -1406,10 +1428,7 @@ class ArchiveRow extends StatelessWidget {
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      colors: [
-                        Avatar.topOf(requests ? Palette.tileBlue : p.tileGreen),
-                        requests ? Palette.tileBlue : p.tileGreen,
-                      ],
+                      colors: [Avatar.topOf(requests ? Palette.tileBlue : p.tileGreen), requests ? Palette.tileBlue : p.tileGreen],
                     ),
                   ),
                   child: Icon(
@@ -1892,6 +1911,16 @@ List<ChatPreview> withAiFriend(List<ChatPreview> chats, String? saved) {
   return [...chats.take(at), row, ...chats.skip(at)];
 }
 
+/// [chats] with the 이 PC 지키기 row after 저장한 메시지 and AI 친구 (or first).
+List<ChatPreview> withPcSafety(List<ChatPreview> chats, String? saved) {
+  final row = ChatPreview(roomId: PcSafety.rowId, name: '', isDirect: false, encrypted: true, unread: 0);
+  var at = 0;
+  while (at < chats.length && at < 2 && (chats[at].roomId == saved || chats[at].roomId == AiFriend.rowId)) {
+    at++;
+  }
+  return [...chats.take(at), row, ...chats.skip(at)];
+}
+
 /// Settings > 대화 > 아래로 당겨 카메라 열기 (on by default).
 const pullCameraPref = 'pull_camera';
 
@@ -2319,13 +2348,8 @@ class _BarRoom extends SliverPersistentHeaderDelegate {
   double get maxExtent => minExtent;
 
   @override
-  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) => ScrollEdgeFade(
-    color: color,
-    top: top,
-    total: fadeEnd(top, below),
-    to: below > 0 ? minExtent : null,
-    blur: blur,
-  );
+  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) =>
+      ScrollEdgeFade(color: color, top: top, total: fadeEnd(top, below), to: below > 0 ? minExtent : null, blur: blur);
 
   @override
   bool shouldRebuild(_BarRoom old) => old.top != top || old.below != below || old.color != color || old.blur != blur;

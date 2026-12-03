@@ -578,6 +578,30 @@ impl Engine {
     /// The same, sending answers to the room's join questions with the
     /// request (the knock reason, which the room's admins and its join
     /// helper read). Answers are not encrypted: the app says so.
+    /// The questions a link's room asks before a join request (right
+    /// answers left out) as JSON, when the transport keeps them (MLS).
+    /// None = none, or ask the join helper service (Matrix).
+    pub async fn gate_questions(&self, kind: &str, code: &str) -> Result<Option<String>> {
+        let alias = self.link_alias(kind, code)?;
+        Ok(self.t.join_questions(&alias).await?.map(|v| v.to_string()))
+    }
+
+    /// Right / wrong per quiz answer (None per written question), checked
+    /// on this phone (MLS). None = ask the join helper service.
+    pub async fn gate_check(&self, kind: &str, code: &str, answers: &[String]) -> Result<Option<Vec<Option<bool>>>> {
+        let alias = self.link_alias(kind, code)?;
+        self.t.join_check(&alias, answers).await
+    }
+
+    fn link_alias(&self, kind: &str, code: &str) -> Result<String> {
+        let local = match kind {
+            "public" => alias_local("public", &code.trim().to_ascii_lowercase()),
+            "private" => alias_local("private", &check_code(&code.to_ascii_lowercase())?),
+            _ => bail!("bad link"),
+        };
+        Ok(self.alias(&local)?.to_string())
+    }
+
     pub async fn join_link_with(&self, kind: &str, code: &str, answers: &[String]) -> Result<(String, bool)> {
         let local = match kind {
             "public" => alias_local("public", &code.trim().to_ascii_lowercase()),
@@ -633,6 +657,10 @@ impl Engine {
     /// log), and is invited. Off: it is taken out.
     pub async fn set_gate_helper(&self, room_id: &RoomId, on: bool) -> Result<()> {
         let room = self.room_or_err(room_id)?;
+        if !self.t.helper_accounts() {
+            // MLS: the admins' phones run the rules (gate.on in the config).
+            return Ok(());
+        }
         let helper = self.gate_user()?;
         let pl = room.levels().await?;
         // Edit the levels as they are, keeping every other field.
@@ -674,6 +702,11 @@ impl Engine {
     /// it has (must be 0: then it can't get any room key).
     pub async fn gate_helper_state(&self, room_id: &RoomId) -> Result<(bool, usize)> {
         let room = self.room_or_err(room_id)?;
+        if !self.t.helper_accounts() {
+            // MLS: "in" while the rules are on; it never has keys.
+            let cfg: serde_json::Value = serde_json::from_str(&self.room_config(room_id).await).unwrap_or_default();
+            return Ok((cfg["gate"]["on"] == true, 0));
+        }
         let helper = self.gate_user()?;
         let joined = room.is_joined(&helper).await.unwrap_or(false);
         let devices = self.t.peer_devices(&helper).await?.len();
@@ -684,6 +717,27 @@ impl Engine {
     /// as JSON: {"e": [{"u","n","v","t"}, ...]}, newest last.
     pub async fn gate_log(&self, room_id: &RoomId) -> String {
         let v = self.state_of(room_id, GATE_LOG, "").await;
+        if !self.t.helper_accounts() {
+            // MLS: written by an admin's phone (it ran the rules); only an
+            // admin's entry counts. Ids there are bare user names.
+            let Some(room) = self.room(room_id) else { return "{}".into() };
+            let Ok(Some(raw)) = room.state(GATE_LOG, "").await else { return "{}".into() };
+            let by = raw["sender"].as_str().unwrap_or_default().to_owned();
+            let admin = room.levels().await.is_ok_and(|l| l.for_user(&by) >= 50);
+            if !admin {
+                return "{}".into();
+            }
+            let host = self.server_name().unwrap_or_default();
+            let mut v = v;
+            if let Some(e) = v["e"].as_array_mut() {
+                for x in e {
+                    if let Some(u) = x["u"].as_str().filter(|u| !u.starts_with('@')) {
+                        x["u"] = serde_json::json!(format!("@{u}:{host}"));
+                    }
+                }
+            }
+            return v.to_string();
+        }
         let helper = self.gate_user().map(|u| u.to_string()).unwrap_or_default();
         // Only entries the helper itself wrote count.
         let room = self.room(room_id);
@@ -739,6 +793,15 @@ impl Engine {
         room.send_state(WEB_STATE, "", serde_json::json!({ "on": on }))
             .await
             .map_err(to_err)?;
+        if !self.t.helper_accounts() {
+            // MLS: the transport hands the page to our server (after_state).
+            if !on {
+                for id in self.web_post_ids_on_server(room_id).await? {
+                    room.send_state(WEB_POST, &id, serde_json::json!({})).await.map_err(to_err)?;
+                }
+            }
+            return Ok(());
+        }
         let reader = self.web_reader()?;
         if on {
             if let Err(e) = room.invite_user_by_id(&reader).await {

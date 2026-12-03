@@ -45,6 +45,7 @@ import 'ui/theme_fade.dart';
 import 'ui/bubbles.dart';
 import 'ui/auth_page.dart';
 import 'ui/home.dart';
+import 'ui/chat_windows.dart';
 import 'ui/switcher_cover.dart';
 import 'ui/wide.dart';
 import 'ui/lock_page.dart';
@@ -242,7 +243,7 @@ Future<void> main() async {
   // Android: Google's AI only after "만 18세 이상이에요" (core/ai_age.dart).
   LocalAi.blocked = () => !AiAge.allowed(accounts.state);
   registerExtraLicenses();
-  runApp(AccountsHost(accounts: accounts));
+  runBurumy(AccountsHost(accounts: accounts));
   unawaited(checkDesktopUpdate());
 }
 
@@ -254,13 +255,22 @@ class AccountsHost extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: accounts,
-    builder: (_, _) => BurumyApp(key: ValueKey('account-${accounts.active}'), state: accounts.state),
+    builder: (_, _) {
+      // PC chat windows (새 창에서 열기) show the account on screen and
+      // close when it changes.
+      ChatWindows.bind(accounts.state);
+      ChatWindows.builder = (w) => BurumyApp(key: ValueKey('window-${w.view}-${accounts.active}'), state: accounts.state, window: w);
+      return BurumyApp(key: ValueKey('account-${accounts.active}'), state: accounts.state);
+    },
   );
 }
 
 class BurumyApp extends StatelessWidget {
-  const BurumyApp({super.key, required this.state});
+  const BurumyApp({super.key, required this.state, this.window});
   final AppState state;
+
+  /// Set in a PC chat window: the app shows just that chat.
+  final ChatWindowInfo? window;
 
   @override
   Widget build(BuildContext context) {
@@ -319,7 +329,9 @@ class BurumyApp extends StatelessWidget {
                 ),
               );
             },
-            home: !s.loggedIn ? const AuthPage() : (s.locked ? const LockPage() : const _Home()),
+            home: window != null
+                ? (!s.loggedIn || s.locked ? const SizedBox.shrink() : ChatWindowHome(info: window!))
+                : (!s.loggedIn ? const AuthPage() : (s.locked ? const LockPage() : const _Home())),
           );
         },
       ),

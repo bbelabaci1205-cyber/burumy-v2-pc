@@ -26,6 +26,9 @@ axum = { workspace = true, optional = true }
 rusqlite = { version = "0.40.2", features = ["bundled", "serialize"] }
 # Clock that also works in the browser (same as std elsewhere; MIT/Apache).
 web-time = "1.1"
+voprf.workspace = true
+# Random for the call ticket proofs (voprf's rand_core line).
+rand_core_06 = { package = "rand_core", version = "0.6" }
 
 [[bin]]
 name = "burumy-ds"

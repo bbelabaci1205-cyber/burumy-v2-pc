@@ -60,6 +60,21 @@ impl DsApi for Local {
     async fn login_get(&self, r: LoginGet) -> Result<LoginGetOk, DsErr> {
         self.0.login_get(r).map_err(e)
     }
+    async fn login_oprf(&self, r: LoginOprf) -> Result<LoginOprfOk, DsErr> {
+        self.0.login_oprf(r).map_err(e)
+    }
+    async fn account_delete(&self, r: AccountDelete) -> Result<(), DsErr> {
+        self.0.account_delete(r).map_err(e)
+    }
+    async fn call_key(&self, _r: CallKey) -> Result<CallKeyOk, DsErr> {
+        self.0.call_key().map_err(e)
+    }
+    async fn call_tickets(&self, r: CallTickets) -> Result<CallTicketsOk, DsErr> {
+        self.0.call_tickets(r).map_err(e)
+    }
+    async fn queue_delete(&self, r: QueueDelete) -> Result<(), DsErr> {
+        self.0.queue_delete(r).map_err(e)
+    }
     async fn seq_init(&self, r: SeqInit) -> Result<SeqOk, DsErr> {
         self.0.seq_init(r).map_err(e)
     }
@@ -125,6 +140,12 @@ impl DsApi for Local {
     }
     async fn addr_search(&self, r: AddrSearch) -> Result<AddrSearchOk, DsErr> {
         self.0.addr_search(r).map_err(e)
+    }
+    async fn addr_web_put(&self, r: AddrWebPut) -> Result<(), DsErr> {
+        self.0.addr_web_put(r).map_err(e)
+    }
+    async fn addr_web_get(&self, r: AddrWebGet) -> Result<AddrWebGetOk, DsErr> {
+        self.0.addr_web_get(r).map_err(e)
     }
     async fn feed_comment(&self, r: FeedComment) -> Result<FeedCommentOk, DsErr> {
         self.0.feed_comment(r).map_err(e)

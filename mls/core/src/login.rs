@@ -18,6 +18,13 @@
 //!
 //! The server sees three same-size slots for everyone (unused ones are
 //! random), so it can't tell who has hide or delete passwords.
+//!
+//! Server secret (12-03): the copy key and the proof are not made from the
+//! password key alone. The phone first asks the server for its half
+//! (`harden`: an oblivious PRF, RFC 9497 / ristretto255, per-user key from
+//! a secret kept outside the server's database). The server never sees the
+//! password key (blinded), and a stolen database alone is useless for
+//! guessing passwords: every guess needs the server, which counts it.
 use super::*;
 
 /// Argon2id for the log-in key: 64 MiB, 3 passes (RFC 9106 second
@@ -37,6 +44,9 @@ pub struct LoginKey {
     kind: u8,
     /// Chats a phone opened with this password must not get.
     skip: Vec<ChatId>,
+    /// The server's half for this key (asked once, then kept here).
+    #[serde(with = "b64", default)]
+    hk: Vec<u8>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -60,6 +70,34 @@ pub fn login_key(user: &str, password: &str) -> Result<Vec<u8>> {
     let mut out = vec![0u8; 32];
     a.hash_password_into(password.as_bytes(), &salt, &mut out).map_err(|_| Error::Other("argon2"))?;
     Ok(out)
+}
+
+/// The server's half of a password key: blind, ask, unblind. 64 bytes.
+/// `owner` = my identity key (my own phone: not counted as a try).
+pub async fn harden<D: DsApi>(ds: &D, user: &str, rk: &[u8], owner: Option<&[u8]>) -> Result<Vec<u8>> {
+    use voprf::{EvaluationElement, OprfClient, Ristretto255};
+    let mut rng = rand_core_06::OsRng;
+    let b = OprfClient::<Ristretto255>::blind(rk, &mut rng).map_err(|_| Error::Other("oprf"))?;
+    let blinded = b.message.serialize().to_vec();
+    let (ts, sig) = match owner {
+        Some(sk) => {
+            let ts = now();
+            let c = store::safe_crypto::SafeCrypto::new().map_err(mls)?;
+            (ts, c.sign(SignatureScheme::ED25519, &login_oprf_sig_text(user, &blinded, ts), sk).map_err(mls)?)
+        }
+        None => (0, vec![]),
+    };
+    let got = ds.login_oprf(LoginOprf { user: user.to_string(), blinded, ts, sig }).await?;
+    let ev = EvaluationElement::<Ristretto255>::deserialize(&got.evaluated).map_err(|_| Error::Other("oprf answer"))?;
+    let out = b.state.finalize(rk, &ev).map_err(|_| Error::Other("oprf answer"))?;
+    Ok(out.to_vec())
+}
+
+/// Key material for the copy: password key + the server's half.
+fn mixed(rk: &[u8], hk: &[u8]) -> Vec<u8> {
+    let mut v = rk.to_vec();
+    v.extend_from_slice(hk);
+    v
 }
 
 fn part(rk: &[u8], label: &[u8]) -> Result<Vec<u8>> {
@@ -94,7 +132,14 @@ impl<D: DsApi> Device<D> {
             return Err(Error::Other("bad log-in keys"));
         }
         let off = keys.is_empty();
-        self.login_keys = keys.into_iter().map(|(rk, kind, skip)| LoginKey { rk, kind, skip }).collect();
+        let had = std::mem::take(&mut self.login_keys);
+        self.login_keys = keys
+            .into_iter()
+            .map(|(rk, kind, skip)| {
+                let hk = had.iter().find(|k| k.rk == rk).map(|k| k.hk.clone()).unwrap_or_default();
+                LoginKey { rk, kind, skip, hk }
+            })
+            .collect();
         self.login_put.clear();
         self.save()?;
         if off {
@@ -119,7 +164,7 @@ impl<D: DsApi> Device<D> {
         let skip = self.login_keys.iter().find(|k| k.kind == kind).map(|k| k.skip.clone()).unwrap_or_default();
         self.login_keys.retain(|k| k.kind != kind);
         if let Some(rk) = rk {
-            self.login_keys.push(LoginKey { rk, kind, skip });
+            self.login_keys.push(LoginKey { rk, kind, skip, hk: vec![] });
             self.login_keys.sort_by_key(|k| k.kind);
         }
         if !self.login_keys.iter().any(|k| k.kind == 0) {
@@ -168,6 +213,15 @@ impl<D: DsApi> Device<D> {
             v.sort_by(|a, b| a.0.cmp(&b.0));
             v
         };
+        // The server's half of each key, once (signed as my own phone: not
+        // a try, and works while log-in is locked).
+        for i in 0..self.login_keys.len() {
+            if self.login_keys[i].hk.is_empty() {
+                let hk = harden(&self.ds, &self.user, &self.login_keys[i].rk, Some(&self.uik.0)).await?;
+                self.login_keys[i].hk = hk;
+                self.save()?;
+            }
+        }
         let pk = self.profile_key_now().map(|k| hex(&k)).unwrap_or_default();
         let mut plains = vec![];
         for k in &self.login_keys {
@@ -178,6 +232,7 @@ impl<D: DsApi> Device<D> {
         let mut h = vec![];
         for (k, p) in &plains {
             h.extend_from_slice(&k.rk);
+            h.extend_from_slice(&k.hk);
             h.extend_from_slice(p);
         }
         let h = self.sha(&h)?;
@@ -193,8 +248,9 @@ impl<D: DsApi> Device<D> {
         let rand = self.provider.rand();
         let mut slots = vec![];
         for (k, p) in &plains {
-            let key = part(&k.rk, b"burumy login key v1")?;
-            let proof = part(&k.rk, b"burumy login proof v1")?;
+            let m = mixed(&k.rk, &k.hk);
+            let key = part(&m, b"burumy login key v2")?;
+            let proof = part(&m, b"burumy login proof v2")?;
             let mut padded = (p.len() as u32).to_be_bytes().to_vec();
             padded.extend_from_slice(p);
             padded.resize(size, 0);
@@ -238,8 +294,10 @@ impl<D: DsApi> Device<D> {
     /// [`Error::WrongPassword`] with the tries left; locked: server 423;
     /// no copies put up: server 404.
     pub async fn login(user: &str, rk: &[u8], device: &str, ds: D, db: Db) -> Result<(Self, u8)> {
-        let proof = part(rk, b"burumy login proof v1")?;
-        let key = part(rk, b"burumy login key v1")?;
+        let hk = harden(&ds, user, rk, None).await?;
+        let m = mixed(rk, &hk);
+        let proof = part(&m, b"burumy login proof v2")?;
+        let key = part(&m, b"burumy login key v2")?;
         let got = ds.login_get(LoginGet { user: user.to_string(), proof }).await?;
         if got.blob.is_empty() {
             return Err(Error::WrongPassword(got.left));

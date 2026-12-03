@@ -60,10 +60,21 @@ impl<D: DsApi> Device<D> {
         Ok(op_frame(WAKE_MAGIC, ct.kem_output.as_slice(), ct.ciphertext.as_slice()))
     }
 
+    /// A fresh sealed copy of my wake (tests: copies must differ).
+    #[cfg(feature = "test-hooks")]
+    pub fn sealed_wake_for_test(&self) -> Result<Vec<u8>> {
+        self.wake_for()
+    }
+
     /// Give the wake bytes to these mailboxes (see `mailbox`).
     pub(crate) async fn apply_wake(&self, which: &[usize]) -> Result<()> {
-        for mb in which.iter().map(|i| self.mailbox(*i)) {
-            let wake = self.wake_for()?;
+        for &i in which {
+            let mb = self.mailbox(i);
+            // The first-contact mailbox is the one tied to my ID in the
+            // phone book: it never carries a push token (Eric 12-03), so
+            // no record joins "ID" and "Apple/Google account". Strangers'
+            // first letters show when the app next syncs.
+            let wake = if i == 0 { vec![] } else { self.wake_for()? };
             let ts = now();
             let sig = mb.auth.sign(&wake_sig_text(&mb.r.qid, &wake, ts)).map_err(mls)?;
             self.ds.set_wake(QueueWake { qid: mb.r.qid.clone(), wake, ts, sig }).await?;

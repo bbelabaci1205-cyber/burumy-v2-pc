@@ -11,6 +11,7 @@ import 'package:flutter/cupertino.dart';
 import '../design/tokens.dart';
 import '../l10n/app_localizations.dart';
 import 'chat_page.dart' show ChatPage;
+import 'chat_windows.dart' show ChatWindows;
 import 'common.dart';
 import 'glass.dart';
 import 'home.dart';
@@ -32,7 +33,9 @@ class Wide {
   /// The chat open on the right (its row in the list is marked).
   static final selected = ValueNotifier<String?>(null);
 
-  static bool get on => detail.currentState != null;
+  /// Two panes are shown, and the person is using the main window (in a
+  /// PC chat window, pages stay in that window).
+  static bool get on => detail.currentState != null && !ChatWindows.inChatWindow;
 
   /// Shows [route] on the right, in place of what was there.
   static Future<T?> show<T>(Route<T> route, {String? roomId}) {

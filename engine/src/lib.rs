@@ -26,6 +26,7 @@ pub mod preview;
 pub mod search;
 mod quiet;
 mod login_pw;
+mod pc_guard;
 pub mod signal;
 pub mod streak;
 pub mod topic;
@@ -224,6 +225,10 @@ pub struct Message {
     /// Photo/video size in pixels from the sender (keeps the box shape).
     pub media_w: Option<u32>,
     pub media_h: Option<u32>,
+    /// New-engine channel posts: how many people saw it, and comments
+    /// under it (None: not a channel post).
+    pub views: Option<u64>,
+    pub comments: Option<u64>,
 }
 
 /// A bubble waiting on my home screen: who and when, never what.
@@ -452,7 +457,14 @@ pub fn clean_post_as(v: &serde_json::Value) -> Option<String> {
     if !room.starts_with('!') || room.len() > 255 || addr.len() > 64 {
         return None;
     }
-    Some(serde_json::json!({ "room": room, "addr": addr }).to_string())
+    let mut out = serde_json::json!({ "room": room, "addr": addr });
+    // New engine: the channel admins' signed "may speak for us" (see
+    // Transport::speak_proof); anyone checks it without being a member.
+    let p = v.get("proof");
+    if let (Some(until), Some(sig)) = (p.and_then(|p| p["until"].as_u64()), p.and_then(|p| p["sig"].as_str()).filter(|s| s.len() <= 200)) {
+        out["proof"] = serde_json::json!({ "until": until, "sig": sig });
+    }
+    Some(out.to_string())
 }
 /// Telegram's limit for a quote; names are cut too.
 pub const QUOTE_MAX: usize = 1024;
@@ -951,6 +963,8 @@ pub struct Engine {
     send_as: std::sync::Arc<std::sync::Mutex<std::collections::HashMap<OwnedRoomId, serde_json::Value>>>,
     /// New phones of mine that logged in by password, not shown yet.
     new_phones: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    /// My phone's orders not taken by the app yet: (lock now, unlinked).
+    pc_orders: std::sync::Arc<std::sync::Mutex<(bool, bool)>>,
     /// Test world inside the page: this is the person (not one of the
     /// people living in the page), so syncing also lets the world move.
     #[cfg(all(feature = "mls-active", feature = "mls-local"))]
@@ -995,6 +1009,7 @@ impl Engine {
             opened_here: Default::default(),
             signals: Default::default(),
             new_phones: Default::default(),
+            pc_orders: Default::default(),
             community_rounds: Default::default(),
             community_kind: Default::default(),
             send_as: Default::default(),
@@ -1121,6 +1136,7 @@ impl Engine {
         Box::pin(self.drop_erased_news(&b.rooms)).await;
         Box::pin(self.follow_quiet()).await;
         Box::pin(self.on_phones_joined(&b.phones_joined)).await;
+        Box::pin(self.on_pc_orders(b.lock_now, b.unlinked)).await;
         Box::pin(self.login_skips()).await;
         self.on_signals(&b.rooms);
         Box::pin(self.community_duty(&self.community_rounds.clone())).await;
@@ -2311,7 +2327,8 @@ impl Engine {
     }
 
     /// What the app needs to ask for a call pass itself (used on the web):
-    /// a fresh OpenID token, the media key (base64) and whether it is video.
+    /// an anonymous call ticket (new engine; the old one: a fresh OpenID
+    /// token), the media key (base64) and whether it is video.
     pub async fn call_ask(
         &self,
         room_id: &RoomId,
@@ -2324,11 +2341,16 @@ impl Engine {
             .context("no media key")?
             .to_owned();
         let video = invite["content"]["video"].as_bool().unwrap_or(false);
-        Ok((self.t.identity_token().await?, key, video))
+        let proof = match self.t.call_ticket().await? {
+            Some(t) => t,
+            None => self.t.identity_token().await?,
+        };
+        Ok((proof, key, video))
     }
 
-    /// Asks our call-pass service for a ticket into the call. Proves who I
-    /// am with a short-lived Matrix OpenID token (never my login token).
+    /// Asks our call-pass service for a pass into the call, with an
+    /// anonymous call ticket (or, on the old engine, a short-lived OpenID
+    /// token; never my login token).
     /// The media key comes from the encrypted invite, not from the service.
     #[cfg(not(target_arch = "wasm32"))]
     pub async fn call_pass(
@@ -2403,7 +2425,39 @@ impl Engine {
 
     /// New end-to-end encrypted 1:1 chat.
     pub async fn create_dm(&self, other: &UserId) -> Result<OwnedRoomId> {
+        self.refuse_member_dm(other.as_str()).await?;
         self.t.create_dm(other).await
+    }
+
+    /// "그룹 안 1:1 막기" (room config `no_member_dm`): two plain members of
+    /// such a group may not start a 1:1 (an admin on either side may). On
+    /// Matrix our server refuses it too; on MLS the server can't see who is
+    /// in which group, so both phones keep the rule: mine doesn't start it,
+    /// theirs leaves such an invitation unshown.
+    async fn member_dm_blocked(&self, other: &str) -> bool {
+        let Some(me) = self.t.user_id().map(|u| u.to_string()) else { return false };
+        let Ok(them) = UserId::parse(other) else { return false };
+        for room in self.joined_rooms() {
+            if room.is_direct().await.unwrap_or(true) {
+                continue;
+            }
+            let cfg: serde_json::Value = serde_json::from_str(&self.room_config(room.room_id()).await).unwrap_or_default();
+            if cfg["no_member_dm"] != serde_json::json!(true) || !room.is_joined(&them).await.unwrap_or(false) {
+                continue;
+            }
+            let Ok(pl) = room.levels().await else { continue };
+            if pl.for_user(&me) < 50 && pl.for_user(them.as_str()) < 50 {
+                return true;
+            }
+        }
+        false
+    }
+
+    async fn refuse_member_dm(&self, other: &str) -> Result<()> {
+        if self.member_dm_blocked(other).await {
+            bail!("burumy: this group does not allow 1:1 chats between members");
+        }
+        Ok(())
     }
 
     /// New 1:1 chat that carries an 아이디 키 proof (made by the app from the
@@ -2414,6 +2468,7 @@ impl Engine {
         if proof.is_empty() {
             return self.create_dm(other).await;
         }
+        self.refuse_member_dm(other.as_str()).await?;
         if !proof.starts_with(ID_KEY_PREFIX) || proof.len() > 64 {
             bail!("bad id key proof");
         }
@@ -2472,6 +2527,10 @@ impl Engine {
             }
             // "Only my contacts may message / add me": others wait unseen.
             let direct = r.is_direct().await.unwrap_or(false);
+            // 그룹 안 1:1 막기: a plain member of such a group asking me.
+            if direct && let Some(u) = inviter.as_deref() && self.member_dm_blocked(u).await {
+                continue;
+            }
             if (if direct { dm_friends } else { group_friends })
                 && !inviter.as_ref().is_some_and(|u| friends.contains(u))
             {
@@ -2575,6 +2634,33 @@ impl Engine {
             None => m.remove(room_id),
         };
         Ok(())
+    }
+
+    /// "Sent as my channel" on the new engine: a fresh proof from my phone
+    /// (kept for a day, then made again so a removed admin's runs out).
+    async fn add_speak_proof(&self, in_room: &RoomId, a: &mut serde_json::Value) {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+        let fresh = a["proof"]["until"].as_u64().is_some_and(|u| u > now + 29 * 24 * 3600);
+        let (Some(ch), Some(addr)) = (a["room"].as_str().and_then(|r| RoomId::parse(r).ok()), a["addr"].as_str().filter(|s| !s.is_empty()).map(str::to_owned)) else { return };
+        if fresh {
+            return;
+        }
+        if let Ok(Some(p)) = self.t.speak_proof(&ch, &addr).await {
+            a["proof"] = p;
+            if let Ok(mut m) = self.send_as.lock() {
+                m.insert(in_room.to_owned(), a.clone());
+            }
+        }
+    }
+
+    /// Checks a "sent as my channel" proof on this phone (new engine).
+    /// None = no proof to check, or ask the server (Matrix rule 11).
+    pub async fn check_send_as(&self, channel: &RoomId, addr: &str, user: &UserId, proof_json: &str) -> Result<Option<bool>> {
+        if proof_json.trim().is_empty() || addr.is_empty() {
+            return Ok(None);
+        }
+        let p: serde_json::Value = serde_json::from_str(proof_json).unwrap_or_default();
+        self.t.check_speak_proof(channel, addr, user, &p).await
     }
 
     pub async fn send_text(&self, room_id: &RoomId, text: &str) -> Result<String> {
@@ -2786,9 +2872,10 @@ impl Engine {
             v[TTL_FIELD] = serde_json::Value::from(t);
         }
         topic::stamp(room.room_id().as_str(), &mut v);
-        let who = self.send_as.lock().ok().and_then(|m| m.get(room.room_id()).cloned());
-        if let Some(a) = who {
-            v[AS_FIELD] = a;
+        let mut who = self.send_as.lock().ok().and_then(|m| m.get(room.room_id()).cloned());
+        if let Some(a) = who.as_mut() {
+            self.add_speak_proof(room.room_id(), a).await;
+            v[AS_FIELD] = a.clone();
         }
         let r = room.send_raw("m.room.message", v).await.map_err(to_err)?;
         Ok(r.to_string())
@@ -4728,6 +4815,8 @@ impl Engine {
                     blur,
                     media_w,
                     media_h,
+                    views: None,
+                    comments: None,
                 })
             }
             AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::RoomEncrypted(_)) => {
@@ -4773,6 +4862,8 @@ impl Engine {
                     blur: None,
                     media_w: None,
                     media_h: None,
+                    views: None,
+                    comments: None,
                 })
             }
             _ => {
@@ -4831,6 +4922,8 @@ impl Engine {
                         blur: None,
                         media_w: None,
                         media_h: None,
+                        views: None,
+                        comments: None,
                     });
                 }
                 if v["type"].as_str() == Some(ROOM_PHOTO_TYPE) {
@@ -4883,6 +4976,8 @@ impl Engine {
                         blur: None,
                         media_w: None,
                         media_h: None,
+                        views: None,
+                        comments: None,
                     });
                 }
                 if v["type"].as_str() == Some(CONTACT_TYPE) {
@@ -4937,6 +5032,8 @@ impl Engine {
                         blur: None,
                         media_w: None,
                         media_h: None,
+                        views: None,
+                        comments: None,
                     });
                 }
                 let is_list = v["type"].as_str() == Some(checklist::START);
@@ -5003,6 +5100,8 @@ impl Engine {
                     blur: None,
                     media_w: None,
                     media_h: None,
+                    views: None,
+                    comments: None,
                 })
             }
         }
@@ -5182,6 +5281,8 @@ impl Engine {
                         blur: None,
                         media_w: None,
                         media_h: None,
+                        views: None,
+                        comments: None,
                     },
                 );
             }
@@ -5304,6 +5405,7 @@ impl Engine {
         let page = room.latest_from_server(limit).await?;
         let mut v = self.fold_rules(&page.iter().rev().cloned().collect::<Vec<_>>(), self.swaps_ok(&room).await, self.is_group_chat(&room).await);
         v.reverse();
+        self.feed_stats(room_id, &mut v).await;
         Ok(v)
     }
 
@@ -5342,7 +5444,48 @@ impl Engine {
         let q = self.quiet_state().await.unwrap_or_default();
         self.drop_unshown(&q, &mut out);
         let skip = out.len().saturating_sub(limit);
-        Ok(out.split_off(skip))
+        let mut out = out.split_off(skip);
+        self.feed_stats(room_id, &mut out).await;
+        Ok(out)
+    }
+
+    /// New-engine channels: reactions are counted on the phone (sealed per
+    /// person), not read from reaction events; views and comments too.
+    async fn feed_stats(&self, room_id: &RoomId, out: &mut [Message]) {
+        let ids: Vec<String> = out.iter().map(|m| m.event_id.clone()).collect();
+        let Some(counts) = self.t.feed_stats(room_id, &ids).await else { return };
+        for m in out.iter_mut() {
+            let st = counts.get(&m.event_id);
+            m.reactions = st.map(|s| s.reactions.iter().map(|(k, n, mine)| Reaction { key: k.clone(), count: *n, mine: mine.clone() }).collect()).unwrap_or_default();
+            m.views = st.map(|s| s.views);
+            m.comments = st.map(|s| s.comments);
+        }
+    }
+
+    /// Comments under a new-engine channel post, oldest first.
+    pub async fn post_comments(&self, room_id: &RoomId, event_id: &str) -> Result<Vec<transport::FeedComment>> {
+        self.t.feed_comments(room_id, event_id).await
+    }
+
+    /// Writes a comment under a channel post (followers and admins).
+    pub async fn comment_post(&self, room_id: &RoomId, event_id: &str, text: &str) -> Result<u64> {
+        anyhow::ensure!(text.chars().count() <= 2000, "comment too long");
+        self.t.feed_comment(room_id, event_id, text).await
+    }
+
+    /// Deletes a comment: my own, or anyone's in a channel I run.
+    pub async fn delete_comment(&self, room_id: &RoomId, event_id: &str, n: u64) -> Result<()> {
+        self.t.feed_uncomment(room_id, event_id, n).await
+    }
+
+    /// 공개 글 검색 on the new engine's own server. None = this server has
+    /// none (Matrix: the app asks the link service).
+    pub async fn public_posts(&self, term: &str) -> Result<Option<Vec<transport::PublicPostHit>>> {
+        let t = term.trim();
+        if t.chars().count() < 2 {
+            return Ok(Some(vec![]));
+        }
+        self.t.public_posts(t).await
     }
 
     /// The messages this phone already holds for a chat, without asking
@@ -5425,7 +5568,10 @@ impl Engine {
                 name,
                 is_direct,
                 encrypted,
-                unread: room.info().unread,
+                unread: match self.t.my_read_upto(room.room_id()).await {
+                    Some(mark) => unread_after(&msgs, mark.as_ref().map(|(e, ts)| (e.as_str(), *ts))),
+                    None => room.info().unread,
+                },
                 last,
                 streak: if st.days >= streak::SHOW_FROM {
                     st.days
@@ -5462,6 +5608,17 @@ impl Engine {
             .map_err(to_err)?
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
+        // Also the last notified message per chat: MLS times are whole
+        // seconds, so two messages in one second can't be told apart by
+        // time alone.
+        const IDS: &[u8] = b"burumy.notified_ids.v1";
+        let mut last_ids: std::collections::HashMap<String, String> = store
+            .local_get(IDS)
+            .await
+            .map_err(to_err)?
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default();
+        let quiet = self.quiet_state().await.unwrap_or_default();
         let prefs = self.prefs().await;
         let hide = prefs.hide_notice_text;
         // Settings > Notifications: 1:1 chats, groups and channels can each
@@ -5486,12 +5643,17 @@ impl Engine {
             if !allowed {
                 continue;
             }
-            let msgs = match room.event_cache().await {
+            let mut msgs = match room.event_cache().await {
                 Ok((cache, _drop)) => self.fold(&cache.events().await.unwrap_or_default()),
                 Err(_) => continue,
             };
+            // Hidden / erased people never show up in a notice.
+            self.drop_unshown(&quiet, &mut msgs);
             let since = marks.get(&chat.room_id).copied().unwrap_or(0);
-            let fresh: Vec<&Message> = msgs.iter().filter(|m| !m.mine && m.ts > since).collect();
+            let fresh: Vec<&Message> = match last_ids.get(&chat.room_id).and_then(|id| msgs.iter().rposition(|m| m.event_id == *id)) {
+                Some(i) => msgs[i + 1..].iter().filter(|m| !m.mine).collect(),
+                None => msgs.iter().filter(|m| !m.mine && m.ts > since).collect(),
+            };
             let fresh = &fresh[fresh.len().saturating_sub(chat.unread as usize)..];
             for m in fresh {
                 if m.silent {
@@ -5545,11 +5707,34 @@ impl Engine {
             if let Some(last) = msgs.iter().filter(|m| !m.mine).map(|m| m.ts).max() {
                 marks.insert(chat.room_id.clone(), last.max(since));
             }
+            if let Some(m) = msgs.iter().rev().find(|m| !m.mine) {
+                last_ids.insert(chat.room_id.clone(), m.event_id.clone());
+            }
         }
         store.local_set(KEY, serde_json::to_vec(&marks)?).await?;
+        store.local_set(IDS, serde_json::to_vec(&last_ids)?).await?;
         out.sort_by_key(|n| n.ts);
         let skip = out.len().saturating_sub(max);
         Ok(out.split_off(skip))
+    }
+
+    /// Chats coming back into view (hidden chats released): what is
+    /// already in them is old news, not new notifications.
+    pub(crate) async fn notified_up_to_now(&self, rooms: &[OwnedRoomId]) -> Result<()> {
+        const KEY: &[u8] = b"burumy.notified.v1";
+        const IDS: &[u8] = b"burumy.notified_ids.v1";
+        let mut marks: std::collections::HashMap<String, u64> =
+            self.t.local_get(KEY).await.map_err(to_err)?.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let mut ids: std::collections::HashMap<String, String> =
+            self.t.local_get(IDS).await.map_err(to_err)?.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let now = format::now_ms();
+        for r in rooms {
+            marks.insert(r.to_string(), now);
+            ids.remove(r.as_str());
+        }
+        self.t.local_set(KEY, serde_json::to_vec(&marks)?).await.map_err(to_err)?;
+        self.t.local_set(IDS, serde_json::to_vec(&ids)?).await.map_err(to_err)?;
+        Ok(())
     }
 
     /// People I have a 1:1 chat with (the contact list), by name.
@@ -6500,6 +6685,11 @@ impl Engine {
     pub async fn logout(&self) -> Result<()> {
         self.t.logout().await
     }
+
+    /// Delete my whole account (new engine): see Transport::delete_account.
+    pub async fn delete_account(&self, password: &str) -> Result<()> {
+        self.t.delete_account(password).await
+    }
 }
 
 /// The event as JSON, only when it may be trusted: it came end-to-end
@@ -6673,6 +6863,26 @@ mod emoji_status_tests {
         assert_eq!(read_status(&json!({ "e": "", "until": 0 }), now), (String::new(), 0));
         assert_eq!(read_status(&json!({ "e": "hello" }), now), (String::new(), 0));
     }
+}
+
+/// Unread messages when the phone counts them itself (MLS): messages from
+/// others after my read mark and after my own last message (writing means
+/// I saw the chat). Quiet ones (sent silently, timer notices) don't count.
+fn unread_after(msgs: &[Message], mark: Option<(&str, u64)>) -> u64 {
+    // The mark may be on something that is not a message (a reaction, a
+    // room change): then by time.
+    let by_id = mark.and_then(|(id, _)| msgs.iter().rposition(|m| m.event_id == id));
+    let from = match (by_id, mark) {
+        (Some(i), _) => i + 1,
+        (None, Some((_, ts))) => msgs.iter().rposition(|m| m.ts <= ts).map_or(0, |i| i + 1),
+        (None, None) => 0,
+    };
+    let after = &msgs[from.min(msgs.len())..];
+    let after = match after.iter().rposition(|m| m.mine) {
+        Some(i) => &after[i + 1..],
+        None => after,
+    };
+    after.iter().filter(|m| !m.silent && m.kind != "timer").count() as u64
 }
 
 #[cfg(test)]

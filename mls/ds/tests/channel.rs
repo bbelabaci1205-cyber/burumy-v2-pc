@@ -289,3 +289,36 @@ async fn one_address_cant_inflate_views() {
     let st = &a.channel_stats(&ch, &[seq]).await.unwrap()[0];
     assert_eq!(st.views, burumy_ds::VIEWS_PER_ADDRESS as u64 + 1);
 }
+
+/// Posts are kept on the follower's phone (history, paging), "state:" posts
+/// give the channel's name to people outside the admins' chat, a deletion
+/// post takes a post off, and unfollowing forgets them.
+#[tokio::test]
+async fn posts_kept_on_the_phone() {
+    let server = Arc::new(Ds::new());
+    let ds = Local(server.clone());
+    let mut a = Device::create("alice", "phone", ds.clone(), mem()).await.unwrap();
+    let mut c = Device::create("carol", "phone", ds.clone(), mem()).await.unwrap();
+    let admins = a.create_channel().await.unwrap();
+    let ch = a.channel_of_chat(&admins).unwrap();
+    assert_eq!(a.chat_of_channel(&ch).as_deref(), Some(admins.as_str()));
+    a.channel_post(&admins, "state:m.room.name", r#"{"name":"한강 러닝"}"#.as_bytes()).await.unwrap();
+    let one = a.channel_post(&admins, "m.room.message", br#"{"body":"one"}"#).await.unwrap();
+    a.channel_post(&admins, "m.room.message", br#"{"body":"two"}"#).await.unwrap();
+    c.follow(&a.channel_link(&admins).unwrap()).unwrap();
+    c.sync().await.unwrap();
+    assert_eq!(c.channel_state(&ch, "m.room.name").unwrap().unwrap(), r#"{"name":"한강 러닝"}"#.as_bytes().to_vec());
+    let kept = c.channel_posts(&ch, 0, 10).unwrap();
+    assert_eq!(kept.iter().map(|(_, p)| p.id.as_str()).collect::<Vec<_>>().len(), 2);
+    assert_eq!(kept[0].1.id, one);
+    assert_eq!(c.channel_posts(&ch, kept[1].0, 10).unwrap().len(), 1);
+    a.channel_post(&admins, "m.room.redaction", format!(r#"{{"redacts":"${one}"}}"#).as_bytes()).await.unwrap();
+    c.sync().await.unwrap();
+    let gone = c.channel_post_by_id(&ch, &one).unwrap().unwrap();
+    assert!(gone.redacted && gone.body == b"{}");
+    // The admin's own phone keeps them too.
+    a.sync().await.unwrap();
+    assert_eq!(a.channel_posts(&ch, 0, 10).unwrap().len(), 2);
+    c.unfollow(&ch).unwrap();
+    assert!(c.channel_posts(&ch, 0, 10).unwrap().is_empty());
+}

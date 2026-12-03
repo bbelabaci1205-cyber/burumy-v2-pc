@@ -597,7 +597,7 @@ class FakeBackend implements Backend {
   /// Channels whose admins the fake server knows: channel -> admin ids.
   final channelAdmins = <String, Set<String>>{};
   @override
-  Future<bool> checkSendAs(String channel, String userId, String inRoom) async =>
+  Future<bool> checkSendAs(String channel, String userId, String inRoom, {String address = '', String proof = ''}) async =>
       (channelAdmins[channel]?.contains(userId) ?? false) || (userId == _me && channels.contains(channel) && owner);
 
   /// 정지 (rule 13): the fake server's pause for me (null = not paused).
@@ -684,6 +684,19 @@ class FakeBackend implements Backend {
 
   @override
   List<String> takeNewPhones() => const [];
+
+  @override
+  Future<bool> pcGuardHere() async => false;
+  @override
+  Future<List<String>> pcHidden() async => const [];
+  @override
+  Future<void> setPcHidden(String roomId, bool on) async {}
+  @override
+  Future<void> lockMyPcs() async {}
+  @override
+  Future<List<String>> myPcs() async => const [];
+  @override
+  (bool, bool) takePcOrders() => (false, false);
 
   @override
   Future<List<String>> takeEraseNotices() async {
@@ -1640,6 +1653,21 @@ class FakeBackend implements Backend {
     ]..sort((a, b) => b.members.compareTo(a.members));
   }
 
+  /// Comments under new-engine channel posts (not in the old-engine demo).
+  final _comments = <String, List<PostComment>>{};
+
+  @override
+  Future<List<PostComment>> postComments(String roomId, String eventId) async => [...?_comments['$roomId|$eventId']];
+
+  @override
+  Future<void> commentPost(String roomId, String eventId, String text) async {
+    final l = _comments.putIfAbsent('$roomId|$eventId', () => []);
+    l.add(PostComment(n: l.length + 1, sender: _me ?? '', time: DateTime.now(), text: text, mine: true, canDelete: true));
+  }
+
+  @override
+  Future<void> deleteComment(String roomId, String eventId, int n) async => _comments['$roomId|$eventId']?.removeWhere((c) => c.n == n);
+
   @override
   Future<List<PublicPost>> searchPublicPosts(String term) async {
     final words = term.trim().toLowerCase().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
@@ -2348,6 +2376,12 @@ class FakeBackend implements Backend {
   Future<void> changePassword(String old, String newPassword) async {
     if (old != password) throw StateError('wrong password');
     password = newPassword;
+  }
+
+  @override
+  Future<void> deleteAccount(String password) async {
+    if (password != this.password) throw StateError('wrong password');
+    _me = null;
   }
 
   @override

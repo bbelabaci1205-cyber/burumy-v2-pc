@@ -22,6 +22,7 @@ import 'demo/import_sample.dart';
 import 'demo/world.dart';
 import 'demo/storage_sample.dart' show demoWorkAccount;
 import 'main.dart' show AccountsHost;
+import 'ui/chat_windows.dart' show runBurumy;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -62,7 +63,7 @@ Future<void> main() async {
   // 메시지 남기기 buttons show (엄마 doesn't pick up after 6 seconds).
   CallMedia.make = DemoCallMedia.new;
   registerExtraLicenses();
-  runApp(AccountsHost(accounts: accounts));
+  runBurumy(AccountsHost(accounts: accounts));
   unawaited(checkDesktopUpdate());
   // Example files that take long to make (drawn photos, GIFs, tunes) are
   // made right after the first screen shows, so the preview opens faster.

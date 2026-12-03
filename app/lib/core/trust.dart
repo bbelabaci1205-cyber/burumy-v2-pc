@@ -7,6 +7,8 @@
 // The look-alike rules are the same as server/trust/src/names.rs (the
 // shared cases in test/trust_test.dart keep them in step).
 
+import 'dart:convert' show utf8;
+
 import 'package:crypto/crypto.dart' show sha256;
 
 /// 514: a short fingerprint of my profile photo for the trust service, so
@@ -58,6 +60,13 @@ bool _invisible(int c) =>
     c == 0x115F ||
     c == 0x1160 ||
     _gone.contains(String.fromCharCode(c));
+
+/// What the trust service keeps of my display name (12-03): a hash of its
+/// skeleton, never the name (same as names::name_tag on the server).
+String nameTag(String name) {
+  final h = sha256.convert(utf8.encode('burumy name tag v1\n${skeleton(name)}')).bytes;
+  return 'k1:${h.take(16).map((b) => b.toRadixString(16).padLeft(2, '0')).join()}';
+}
 
 /// The look-alike skeleton of a name or ID: same skeleton = looks the same.
 String skeleton(String s) {

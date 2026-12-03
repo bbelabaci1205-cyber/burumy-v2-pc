@@ -80,6 +80,27 @@ Future<bool> confirmPcLink(BuildContext context, String text) async {
     return false;
   }
   HapticFeedback.mediumImpact();
+  // PC 보안 5번 (Eric 2026-12-03): the known Telegram scam sends a sign-in
+  // QR as a picture or link; whoever made it gets my account. Ask where the
+  // QR is first; anywhere but my own PC screen right now stops here.
+  final mine = await showCupertinoModalPopup<bool>(
+    context: context,
+    useRootNavigator: !Wide.on,
+    builder: (c) => IosActionSheet(
+      title: Text(l.linkPcWhereTitle),
+      message: Text(l.linkPcWhereBody),
+      actions: [
+        CupertinoActionSheetAction(key: const Key('link-pc-mine'), onPressed: () => Navigator.pop(c, true), child: Text(l.linkPcWhereMine)),
+        CupertinoActionSheetAction(key: const Key('link-pc-sent'), isDestructiveAction: true, onPressed: () => Navigator.pop(c, false), child: Text(l.linkPcWhereSent)),
+      ],
+      cancelButton: CupertinoActionSheetAction(onPressed: () => Navigator.pop(c), child: Text(l.cancel)),
+    ),
+  );
+  if (mine == null || !context.mounted) return false;
+  if (!mine) {
+    showPcNotice(context, l.linkPcScam);
+    return false;
+  }
   final go = await showCupertinoModalPopup<bool>(
     context: context,
     useRootNavigator: !Wide.on,

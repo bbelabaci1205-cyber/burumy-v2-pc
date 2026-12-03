@@ -87,3 +87,47 @@ async fn addresses_and_invite_links() {
     let members = a.members(&chat).unwrap();
     assert_eq!(members.len(), 4, "{members:?}");
 }
+
+/// The join box's secrets (address key, request box) reach admins only:
+/// a plain member can't read them; a new admin gets them; when an admin
+/// is taken down, new secrets take over the address.
+#[tokio::test]
+async fn join_secrets_admins_only() {
+    let server = Arc::new(Ds::new());
+    let ds = Local(server.clone());
+    let mut a = Device::create("alice", "phone", ds.clone(), mem()).await.unwrap();
+    let mut b = Device::create("bob", "phone", ds.clone(), mem()).await.unwrap();
+    let mut c = Device::create("carol", "phone", ds.clone(), mem()).await.unwrap();
+    let chat = a.create_chat().await.unwrap();
+    a.add(&chat, &["bob", "carol"]).await.unwrap();
+    b.sync().await.unwrap();
+    c.sync().await.unwrap();
+    a.set_join_link(&chat, "secret_club", &JoinLink::default(), None).await.unwrap();
+    b.sync().await.unwrap();
+    c.sync().await.unwrap();
+    assert!(a.holds_join_secrets(&chat));
+    assert!(!b.holds_join_secrets(&chat), "a plain member can't read them");
+    // Carol becomes an admin: Alice's phone sends her the admins' key.
+    let mut lv = a.levels(&chat).unwrap();
+    lv.users.insert("carol".into(), 50);
+    a.send_state(&chat, "m.room.power_levels", "", &serde_json::to_vec(&lv).unwrap()).await.unwrap();
+    c.sync().await.unwrap();
+    a.sync().await.unwrap();
+    c.sync().await.unwrap();
+    assert!(c.holds_join_secrets(&chat), "new admin got the key");
+    let before = server.addr_get(AddrGet { name: "secret_club".into() }).unwrap().owner_pub;
+    // Carol taken down: new secrets, the address moves to a new key.
+    lv.users.insert("carol".into(), 0);
+    a.send_state(&chat, "m.room.power_levels", "", &serde_json::to_vec(&lv).unwrap()).await.unwrap();
+    a.sync().await.unwrap();
+    c.sync().await.unwrap();
+    let after = server.addr_get(AddrGet { name: "secret_club".into() }).unwrap().owner_pub;
+    assert_ne!(before, after, "address key renewed");
+    assert!(!c.holds_join_secrets(&chat));
+    assert!(a.holds_join_secrets(&chat));
+    // The address still works.
+    let mut d = Device::create("dave", "phone", ds.clone(), mem()).await.unwrap();
+    d.join_address("secret_club", &[]).await.unwrap();
+    a.sync().await.unwrap();
+    assert!(joined(&d.sync().await.unwrap()));
+}

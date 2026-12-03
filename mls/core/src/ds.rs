@@ -45,6 +45,16 @@ pub trait DsApi {
     async fn addr_get(&self, r: AddrGet) -> Result<AddrGetOk, DsErr>;
     async fn addr_del(&self, r: AddrDel) -> Result<(), DsErr>;
     async fn addr_search(&self, r: AddrSearch) -> Result<AddrSearchOk, DsErr>;
+    /// A public channel's web page (servers without it say 404).
+    async fn addr_web_put(&self, _r: AddrWebPut) -> Result<(), DsErr> {
+        Err(DsErr { code: 404, epoch: None })
+    }
+    async fn addr_web_get(&self, _r: AddrWebGet) -> Result<AddrWebGetOk, DsErr> {
+        Err(DsErr { code: 404, epoch: None })
+    }
+    async fn addr_web_search(&self, _r: AddrWebSearch) -> Result<AddrWebSearchOk, DsErr> {
+        Err(DsErr { code: 404, epoch: None })
+    }
     /// Servers without it (test doubles) say 404: the app checks locally.
     async fn name_check(&self, _r: NameCheck) -> Result<NameCheckOk, DsErr> {
         Err(DsErr { code: 404, epoch: None })
@@ -54,6 +64,22 @@ pub trait DsApi {
         Err(DsErr { code: 404, epoch: None })
     }
     async fn login_get(&self, _r: LoginGet) -> Result<LoginGetOk, DsErr> {
+        Err(DsErr { code: 404, epoch: None })
+    }
+    /// Password hardening with the server's secret (servers without it say 404).
+    async fn login_oprf(&self, _r: LoginOprf) -> Result<LoginOprfOk, DsErr> {
+        Err(DsErr { code: 404, epoch: None })
+    }
+    async fn account_delete(&self, _r: AccountDelete) -> Result<(), DsErr> {
+        Err(DsErr { code: 404, epoch: None })
+    }
+    async fn call_key(&self, _r: CallKey) -> Result<CallKeyOk, DsErr> {
+        Err(DsErr { code: 404, epoch: None })
+    }
+    async fn call_tickets(&self, _r: CallTickets) -> Result<CallTicketsOk, DsErr> {
+        Err(DsErr { code: 404, epoch: None })
+    }
+    async fn queue_delete(&self, _r: QueueDelete) -> Result<(), DsErr> {
         Err(DsErr { code: 404, epoch: None })
     }
     async fn feed_comment(&self, r: FeedComment) -> Result<FeedCommentOk, DsErr>;
@@ -192,6 +218,15 @@ impl DsApi for HttpDs {
     async fn addr_search(&self, r: AddrSearch) -> Result<AddrSearchOk, DsErr> {
         self.call("/v0/addr/search", &r).await
     }
+    async fn addr_web_put(&self, r: AddrWebPut) -> Result<(), DsErr> {
+        self.call::<_, Empty>("/v0/addr/web/put", &r).await.map(|_| ())
+    }
+    async fn addr_web_get(&self, r: AddrWebGet) -> Result<AddrWebGetOk, DsErr> {
+        self.call("/v0/addr/web/get", &r).await
+    }
+    async fn addr_web_search(&self, r: AddrWebSearch) -> Result<AddrWebSearchOk, DsErr> {
+        self.call("/v0/addr/web/search", &r).await
+    }
     async fn name_check(&self, r: NameCheck) -> Result<NameCheckOk, DsErr> {
         self.call("/v0/name/check", &r).await
     }
@@ -200,6 +235,21 @@ impl DsApi for HttpDs {
     }
     async fn login_get(&self, r: LoginGet) -> Result<LoginGetOk, DsErr> {
         self.call("/v0/login/get", &r).await
+    }
+    async fn login_oprf(&self, r: LoginOprf) -> Result<LoginOprfOk, DsErr> {
+        self.call("/v0/login/oprf", &r).await
+    }
+    async fn account_delete(&self, r: AccountDelete) -> Result<(), DsErr> {
+        self.call::<_, Empty>("/v0/account/delete", &r).await.map(|_| ())
+    }
+    async fn call_key(&self, r: CallKey) -> Result<CallKeyOk, DsErr> {
+        self.call("/v0/call/key", &r).await
+    }
+    async fn call_tickets(&self, r: CallTickets) -> Result<CallTicketsOk, DsErr> {
+        self.call("/v0/call/tickets", &r).await
+    }
+    async fn queue_delete(&self, r: QueueDelete) -> Result<(), DsErr> {
+        self.call::<_, Empty>("/v0/queue/delete", &r).await.map(|_| ())
     }
     async fn feed_comment(&self, r: FeedComment) -> Result<FeedCommentOk, DsErr> {
         self.call("/v0/feed/comment", &r).await

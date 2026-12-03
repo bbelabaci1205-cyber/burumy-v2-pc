@@ -9,6 +9,7 @@ import 'package:burumy/core/login_safety.dart';
 import 'package:burumy/core/qr.dart';
 import 'package:burumy/main.dart';
 import 'package:burumy/ui/link_pc.dart';
+import 'package:burumy/ui/pc_safety.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -31,6 +32,33 @@ void main() {
     addTearDown(t.view.reset);
     return made();
   }
+
+  testWidgets('이 PC 지키기: opens once on a PC, sits in the chat list like 저장한 메시지, hold hides it', (t) async {
+    PcSafety.debugWindows = true;
+    addTearDown(() => PcSafety.debugWindows = false);
+    final (b, s) = await app(t);
+    await b.createDirectChat('@mina:test');
+    await s.refresh();
+    await t.pumpWidget(BurumyApp(state: s));
+    await t.pumpAndSettle();
+    // First start on this PC: the page opens by itself, once.
+    expect(find.byKey(const Key('pc-safety-pin')), findsOneWidget);
+    Navigator.of(t.element(find.byKey(const Key('pc-safety-pin')))).pop();
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('pc-safety-chat-row')), findsOneWidget);
+    await t.tap(find.byKey(const Key('pc-safety-chat-row')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('pc-safety-row-switch')), findsOneWidget);
+    Navigator.of(t.element(find.byKey(const Key('pc-safety-row-switch')))).pop();
+    await t.pumpAndSettle();
+    await t.longPress(find.byKey(const Key('pc-safety-chat-row')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('pc-safety-row-hide')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('pc-safety-chat-row')), findsNothing);
+    expect(s.on(PcSafety.rowPref, fallback: true), isFalse);
+    await t.pump(const Duration(seconds: 6));
+  });
 
   DeviceRow pc(String id) => DeviceRow(id: id, name: 'Burumy Windows PC', lastSeen: DateTime(2026, 11, 27, 9), thisDevice: false, verified: false);
 
@@ -72,6 +100,34 @@ void main() {
     expect(b.otherDevices.where((d) => d.id == 'EVIL'), isEmpty, reason: 'logged out');
     expect(find.byKey(const Key('new-login-change-pw')), findsOneWidget);
     expect(s.newLogins, isEmpty);
+  });
+
+  testWidgets('PC QR: asks where the QR is; one someone sent stops as a scam', (t) async {
+    final (_, s) = await app(t);
+    await t.pumpWidget(BurumyApp(state: s));
+    await t.pumpAndSettle();
+    final ctx = t.element(find.byType(Navigator).last);
+    final qr = PcLinkCode.of('a' * 64);
+    // Sent by someone: stopped before anything is approved.
+    final sent = confirmPcLink(ctx, qr);
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('link-pc-yes')), findsNothing);
+    await t.tap(find.byKey(const Key('link-pc-sent')));
+    await t.pumpAndSettle();
+    expect(find.textContaining('사기'), findsOneWidget);
+    expect(await sent, isFalse);
+    await t.tap(find.text('확인'));
+    await t.pumpAndSettle();
+    // On my own PC screen: the usual sign-in question follows.
+    final mine = confirmPcLink(ctx, qr);
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('link-pc-mine')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('link-pc-yes')), findsOneWidget);
+    await t.tap(find.byKey(const Key('link-pc-yes')));
+    await t.pumpAndSettle();
+    expect(await mine, isTrue);
+    await t.pump(const Duration(minutes: 2));
   });
 
   test('strangers: first 1:1 message from a non-friend goes to 보관함, muted', () async {

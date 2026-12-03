@@ -16,6 +16,8 @@ jobs:
     env:
       FLUTTER_VERSION: "3.50.1"
       ENTRY: "lib/demo_main.dart"
+      # Where the app looks for updates (empty = never updates itself).
+      UPDATE_FEED_URL: "https://burumy-pc-16bb6902.web.app/windows/update.json"
     defaults:
       run:
         shell: pwsh
@@ -38,7 +40,7 @@ jobs:
           flutter config --no-analytics --enable-windows-desktop
           flutter pub get
           $n = 100 + [int]$env:GITHUB_RUN_NUMBER
-          flutter build windows --release -t $env:ENTRY --dart-define=BUILD_NUMBER=$n
+          flutter build windows --release -t $env:ENTRY --dart-define=BUILD_NUMBER=$n --dart-define=UPDATE_FEED_URL=$env:UPDATE_FEED_URL
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Installer
         run: |
@@ -50,6 +52,12 @@ jobs:
           if (-not (Test-Path "$inno\Languages\Korean.isl")) { (Get-Content app\windows\installer.iss) | Where-Object { $_ -notmatch 'Korean.isl' } | Set-Content -Encoding UTF8 app\windows\installer.iss }
           & "$inno\ISCC.exe" /Qp app\windows\installer.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # update.json for the app's update check. Eric signs it on his PC
+          # (2-서명하기.bat -> update.json.sig); unsigned it is ignored.
+          $n = 100 + [int]$env:GITHUB_RUN_NUMBER
+          $sum = (Get-FileHash dist\burumy-v2-windows-setup.exe -Algorithm SHA256).Hash.ToLower()
+          $json = '{"app":"burumy-v2-windows","build":' + $n + ',"file":"burumy-v2-windows-setup-' + $n + '.exe","sha256":"' + $sum + '"}'
+          [IO.File]::WriteAllText("$PWD\dist\update.json", $json)
           Get-ChildItem dist
       - uses: actions/upload-artifact@v4
         with:

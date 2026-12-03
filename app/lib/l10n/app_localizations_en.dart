@@ -1556,6 +1556,36 @@ class LEn extends L {
   String get thisDevice => 'This device';
 
   @override
+  String get pcHide => 'Hide on PC';
+
+  @override
+  String get pcHideInfo =>
+      'When on, this chat doesn\'t show on your PC. Your PC doesn\'t get this chat\'s keys, and what it kept is erased. A PC that is off follows as soon as it is on again. Only your phone can change this.';
+
+  @override
+  String get pcHideOn => 'This chat is hidden on your PC';
+
+  @override
+  String get pcHideOff =>
+      'This chat shows on your PC again, from new messages on';
+
+  @override
+  String get pcGroup => 'My PC';
+
+  @override
+  String get pcLockNow => 'Lock PC now';
+
+  @override
+  String get pcLockSent => 'Your PC is locked';
+
+  @override
+  String get pcUnlink => 'Disconnect PC';
+
+  @override
+  String get pcButtonsInfo =>
+      'A PC that is on follows within seconds, one that is off as soon as it is on. A PC without a lock password logs out instead.';
+
+  @override
   String get logOutOthers => 'Log out all other devices';
 
   @override
@@ -12534,4 +12564,128 @@ class LEn extends L {
 
   @override
   String get photoRetry => 'Download again';
+
+  @override
+  String get leaveComment => 'Leave a comment';
+
+  @override
+  String commentsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count comments',
+      one: '1 comment',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get commentHint => 'Comment';
+
+  @override
+  String get commentsEmpty => 'No comments yet. Be the first.';
+
+  @override
+  String get commentDelete => 'Delete comment';
+
+  @override
+  String get commentDeleted => 'Comment deleted';
+
+  @override
+  String get commentFailed =>
+      'Couldn\'t load or send comments. Try again soon.';
+
+  @override
+  String get commentKeyChanged => 'This person\'s security key changed';
+
+  @override
+  String get deleteAccount => 'Delete Account';
+
+  @override
+  String get deleteAccountGo => 'Delete';
+
+  @override
+  String get deleteAccountFooter =>
+      'Your ID, phones, log-in data and profile are removed from the server. Nobody can take your ID for 30 days.';
+
+  @override
+  String get deleteAccountInfo =>
+      'This can\'t be undone. You leave every chat and your account is removed from the server. Messages already on your friends\' phones stay there. Enter your log-in password to delete now.';
+
+  @override
+  String get pcSafetyTitle => 'Keep this PC safe';
+
+  @override
+  String get pcSafetyBody =>
+      'On a PC, Windows keeps Burumy\'s secret key locked with your Windows sign-in. If Windows is open, your chats are open too. Turn these five on.';
+
+  @override
+  String get pcSafetyFooter =>
+      'Tapping opens the Windows setting. Don\'t use Burumy on a work or shared PC.';
+
+  @override
+  String get pcSafetyPin => 'Set a Windows PIN';
+
+  @override
+  String get pcSafetyPinWhy =>
+      'Without one, anyone who turns on the PC reaches the key';
+
+  @override
+  String get pcSafetyDisk => 'Turn on device encryption';
+
+  @override
+  String get pcSafetyDiskWhy => 'A lost PC\'s drive can\'t be read elsewhere';
+
+  @override
+  String get pcSafetyLockWhy => 'Burumy locks itself when you step away';
+
+  @override
+  String get pcSafetyNotify => 'Hide notifications on the lock screen';
+
+  @override
+  String get pcSafetyNotifyWhy => 'Message text never shows on a locked screen';
+
+  @override
+  String get pcSafetyClip => 'Turn off clipboard history';
+
+  @override
+  String get pcSafetyClipWhy =>
+      'Copied chats don\'t pile up in Windows or sync to other devices';
+
+  @override
+  String get linkPcWhereTitle => 'Where is this QR?';
+
+  @override
+  String get linkPcWhereBody =>
+      'Scanning a QR someone sent you lets their PC into your account. Burumy staff never ask you for a QR.';
+
+  @override
+  String get linkPcWhereMine => 'On my own PC screen right now';
+
+  @override
+  String get linkPcWhereSent => 'In a photo, message or site someone sent';
+
+  @override
+  String get linkPcScam =>
+      'Stopped. A sign-in QR from someone else is a scam to take your account. Don\'t reply to them; report them.';
+
+  @override
+  String get openInNewWindow => 'Open in new window';
+
+  @override
+  String get dragOutHint => 'Drag out of the window to open it on its own';
+
+  @override
+  String get dragOutLetGo => 'Let go to open in a new window';
+
+  @override
+  String get pcSafetyRowPreview =>
+      'Check your Windows PIN, disk encryption and app lock';
+
+  @override
+  String get pcSafetyRowSwitch => 'Show in chat list';
+
+  @override
+  String get pcSafetyRowHidden =>
+      'Removed from the list · turn it back on in Settings > Privacy and Security > Protect this PC';
 }

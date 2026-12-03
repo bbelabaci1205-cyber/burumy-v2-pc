@@ -9,7 +9,7 @@ use crate::transport::Transport;
 async fn server() -> String {
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", l.local_addr().unwrap());
-    tokio::spawn(burumy_ds::http::serve(l, Arc::new(burumy_ds::Ds::new())));
+    tokio::spawn(burumy_ds::http::serve(l, Arc::new({ let d = burumy_ds::Ds::new(); d.test_world(); d })));
     base
 }
 

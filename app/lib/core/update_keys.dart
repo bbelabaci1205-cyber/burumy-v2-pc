@@ -6,5 +6,6 @@
 // is added). To change keys later, ship a build that has BOTH the old and the
 // new key, sign with the new one from then on, then drop the old one.
 const updatePublicKeys = <String>[
-  // 'ssh-ed25519 AAAA... burumy-update',
+  // Eric's key, made 2026-12-03 on his PC (private half only in %USERPROFILE%\BurumyUpdateKey).
+  'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGQ5aZVi3vrW0OvyZz7Fawz1VUxNILgKsFTSM3ILP3Dh burumy-update',
 ];

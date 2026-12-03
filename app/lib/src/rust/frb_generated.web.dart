@@ -113,6 +113,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChecklistRow dco_decode_checklist_row(dynamic raw);
 
   @protected
+  CommentRow dco_decode_comment_row(dynamic raw);
+
+  @protected
   CommunityChatRow dco_decode_community_chat_row(dynamic raw);
 
   @protected
@@ -185,6 +188,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ChecklistItemRow> dco_decode_list_checklist_item_row(dynamic raw);
 
   @protected
+  List<CommentRow> dco_decode_list_comment_row(dynamic raw);
+
+  @protected
   List<CommunityChatRow> dco_decode_list_community_chat_row(dynamic raw);
 
   @protected
@@ -249,6 +255,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  List<PublicPostRow> dco_decode_list_public_post_row(dynamic raw);
 
   @protected
   List<PublicRoomRow> dco_decode_list_public_room_row(dynamic raw);
@@ -335,6 +344,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  List<PublicPostRow>? dco_decode_opt_list_public_post_row(dynamic raw);
+
+  @protected
   PeerKey dco_decode_peer_key(dynamic raw);
 
   @protected
@@ -351,6 +363,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ProfileCardRow dco_decode_profile_card_row(dynamic raw);
+
+  @protected
+  PublicPostRow dco_decode_public_post_row(dynamic raw);
 
   @protected
   PublicRoomRow dco_decode_public_room_row(dynamic raw);
@@ -494,6 +509,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChecklistRow sse_decode_checklist_row(SseDeserializer deserializer);
 
   @protected
+  CommentRow sse_decode_comment_row(SseDeserializer deserializer);
+
+  @protected
   CommunityChatRow sse_decode_community_chat_row(SseDeserializer deserializer);
 
   @protected
@@ -566,6 +584,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ChecklistItemRow> sse_decode_list_checklist_item_row(SseDeserializer deserializer);
 
   @protected
+  List<CommentRow> sse_decode_list_comment_row(SseDeserializer deserializer);
+
+  @protected
   List<CommunityChatRow> sse_decode_list_community_chat_row(SseDeserializer deserializer);
 
   @protected
@@ -630,6 +651,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  List<PublicPostRow> sse_decode_list_public_post_row(SseDeserializer deserializer);
 
   @protected
   List<PublicRoomRow> sse_decode_list_public_room_row(SseDeserializer deserializer);
@@ -716,6 +740,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  List<PublicPostRow>? sse_decode_opt_list_public_post_row(SseDeserializer deserializer);
+
+  @protected
   PeerKey sse_decode_peer_key(SseDeserializer deserializer);
 
   @protected
@@ -732,6 +759,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ProfileCardRow sse_decode_profile_card_row(SseDeserializer deserializer);
+
+  @protected
+  PublicPostRow sse_decode_public_post_row(SseDeserializer deserializer);
 
   @protected
   PublicRoomRow sse_decode_public_room_row(SseDeserializer deserializer);
@@ -875,6 +905,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_checklist_row(ChecklistRow self, SseSerializer serializer);
 
   @protected
+  void sse_encode_comment_row(CommentRow self, SseSerializer serializer);
+
+  @protected
   void sse_encode_community_chat_row(CommunityChatRow self, SseSerializer serializer);
 
   @protected
@@ -947,6 +980,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_checklist_item_row(List<ChecklistItemRow> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_comment_row(List<CommentRow> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_community_chat_row(List<CommunityChatRow> self, SseSerializer serializer);
 
   @protected
@@ -1011,6 +1047,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_prim_u_8_strict(Uint8List self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_public_post_row(List<PublicPostRow> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_public_room_row(List<PublicRoomRow> self, SseSerializer serializer);
@@ -1097,6 +1136,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_list_prim_u_8_strict(Uint8List? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_list_public_post_row(List<PublicPostRow>? self, SseSerializer serializer);
+
+  @protected
   void sse_encode_peer_key(PeerKey self, SseSerializer serializer);
 
   @protected
@@ -1113,6 +1155,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_profile_card_row(ProfileCardRow self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_public_post_row(PublicPostRow self, SseSerializer serializer);
 
   @protected
   void sse_encode_public_room_row(PublicRoomRow self, SseSerializer serializer);

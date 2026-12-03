@@ -561,6 +561,11 @@ impl<D: DsApi> Device<D> {
             .crypto()
             .verify_signature(SignatureScheme::ED25519, &direct_text(gh, &me, &id, &kind, &body), &m.signature_key, &sig)
             .is_ok();
+        if ok && kind == crate::joins::ADMKEY {
+            // Kept inside (never shown to the app).
+            self.take_admin_key(gh, &from, &body);
+            return;
+        }
         if ok {
             ev.push(Event::ToDevice { chat: hex(gh), from, kind, body });
         }

@@ -490,6 +490,27 @@ class _ChatInfoPageState extends State<ChatInfoPage> {
   bool peerVerified = false;
   List<ChatPreview> common = const [];
 
+  /// PC에서 숨기기 (2026-12-03): null = not offered on this device.
+  bool? pcHidden;
+
+  Future<void> loadPcHidden() async {
+    final b = AppScope.read(context).backend;
+    if (widget.isChannel || !await b.pcGuardHere()) return;
+    final list = await b.pcHidden().catchError((_) => const <String>[]);
+    if (mounted) setState(() => pcHidden = list.contains(widget.roomId));
+  }
+
+  Future<void> setPcHidden(bool on) async {
+    final l = L.of(context);
+    setState(() => pcHidden = on);
+    try {
+      await AppScope.read(context).backend.setPcHidden(widget.roomId, on);
+      if (mounted) showStoryToast(context, on ? l.pcHideOn : l.pcHideOff);
+    } catch (_) {
+      if (mounted) setState(() => pcHidden = !on);
+    }
+  }
+
   /// Groups we are both in (Telegram's 그룹 tab).
   Future<void> loadCommon(String other) async {
     final st = AppScope.read(context);
@@ -516,6 +537,7 @@ class _ChatInfoPageState extends State<ChatInfoPage> {
     super.didChangeDependencies();
     if (members.isEmpty) {
       final b = AppScope.of(context).backend;
+      if (pcHidden == null) unawaited(loadPcHidden());
       b.members(widget.roomId).then((m) {
         if (mounted) setState(() => members = m);
         final other = m.where((x) => x.userId != b.userId).firstOrNull?.userId;
@@ -1696,8 +1718,18 @@ class _ChatInfoPageState extends State<ChatInfoPage> {
             ),
             if (!widget.isChannel)
               IosSection(
+                children: [PrefSwitch('send_read:${widget.roomId}', title: l.readHere, icon: CupertinoIcons.checkmark_alt, color: p.tileGreen, fallback: true)],
+              ),
+            // PC에서 숨기기 (2026-12-03): on my phone only.
+            if (pcHidden != null)
+              IosSection(
+                footer: sectionFooter(context, l.pcHideInfo),
                 children: [
-                  PrefSwitch('send_read:${widget.roomId}', title: l.readHere, icon: CupertinoIcons.checkmark_alt, color: p.tileGreen, fallback: true),
+                  IosTile(
+                    leading: iconTile(Palette.tileBlue, CupertinoIcons.device_laptop),
+                    title: Text(l.pcHide),
+                    trailing: IosSwitch(key: const Key('info-pc-hide'), value: pcHidden!, activeTrackColor: p.accent, onChanged: setPcHidden),
+                  ),
                 ],
               ),
             Padding(

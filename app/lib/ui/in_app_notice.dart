@@ -3,6 +3,7 @@
 // banner at the top like an iPhone notification, and our own message sound.
 // Never for the chat that is open, my own messages, muted, hidden or
 // switched-off chats, or during focus hours.
+import 'chat_windows.dart' show ChatWindows;
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
@@ -95,7 +96,7 @@ class _InAppNoticesState extends State<InAppNotices> {
       if (m == null) continue;
       final before = seen[c.roomId];
       seen[c.roomId] = m.id;
-      if (!primed || before == m.id || m.mine || c.roomId == st.openRoom || st.locked) continue;
+      if (!primed || before == m.id || m.mine || c.roomId == st.openRoom || ChatWindows.isOpen(c.roomId) || st.locked) continue;
       // Calls ring on their own screen.
       if (m.kind == 'call' || m.call != null) continue;
       // Only news: a message written minutes ago that arrives now (catching

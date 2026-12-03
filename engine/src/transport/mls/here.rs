@@ -110,9 +110,15 @@ both! {
     addr_get(AddrGet) -> AddrGetOk;
     addr_del(AddrDel) -> ();
     addr_search(AddrSearch) -> AddrSearchOk;
+    addr_web_put(AddrWebPut) -> ();
+    addr_web_get(AddrWebGet) -> AddrWebGetOk;
+    addr_web_search(AddrWebSearch) -> AddrWebSearchOk;
     name_check(NameCheck) -> NameCheckOk;
     login_put(LoginPut) -> ();
     login_get(LoginGet) -> LoginGetOk;
+    login_oprf(LoginOprf) -> LoginOprfOk;
+    account_delete(AccountDelete) -> ();
+    queue_delete(QueueDelete) -> ();
     feed_comment(FeedComment) -> FeedCommentOk;
     feed_uncomment(FeedUncomment) -> ();
     feed_comments(FeedComments) -> FetchOk;

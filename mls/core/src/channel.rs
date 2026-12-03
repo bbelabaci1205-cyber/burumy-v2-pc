@@ -162,6 +162,7 @@ pub struct ChannelStats {
     /// All reactions (may exceed the sum of `emoji` on very big channels).
     pub total: u64,
     pub emoji: Vec<(String, u64)>,
+    pub comments: u64,
 }
 
 /// How sure the app can be that a comment's writer is who it says.
@@ -241,6 +242,54 @@ fn keys_text(feed: &[u8], keys: &[Vec<u8>]) -> Vec<u8> {
     v
 }
 
+/// Post kinds with a meaning of their own (see `keep_post`).
+pub const STATE_POST: &str = "state:";
+pub const REDACTION: &str = "m.room.redaction";
+
+const CH_INVITES: &[u8] = b"chinv";
+
+/// An admin's "follow my channel" waiting for my answer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChannelInvite {
+    pub channel: String,
+    pub from: String,
+    #[serde(default)]
+    pub link: String,
+    /// The channel's name as the admin wrote it (shown until followed).
+    pub name: String,
+    pub ts: u64,
+}
+
+fn invite_text(from: &str, to: &str, link: &str, name: &str, ts: u64) -> Vec<u8> {
+    let mut v = b"burumy channel invite v0".to_vec();
+    for p in [from, to, link, name] {
+        v.extend_from_slice(&(p.len() as u32).to_be_bytes());
+        v.extend_from_slice(p.as_bytes());
+    }
+    v.extend_from_slice(&ts.to_be_bytes());
+    v
+}
+
+/// Where a channel's posts are kept on the phone (message store key).
+fn post_chat(feed: &[u8]) -> Vec<u8> {
+    [b"feed:".as_slice(), feed].concat()
+}
+
+/// A channel post as kept on this phone.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChannelPostRow {
+    pub seq: u64,
+    pub id: String,
+    /// Writer's identity ("user/device").
+    pub from: String,
+    pub ts: u64,
+    pub kind: String,
+    #[serde(with = "b64")]
+    pub body: Vec<u8>,
+    #[serde(default)]
+    pub redacted: bool,
+}
+
 fn post_aad(feed: &[u8]) -> Vec<u8> {
     let mut v = b"burumy channel v0".to_vec();
     v.extend_from_slice(feed);
@@ -248,6 +297,93 @@ fn post_aad(feed: &[u8]) -> Vec<u8> {
 }
 
 impl<D: DsApi> Device<D> {
+    /// The write key's public half of the channel this chat runs (empty:
+    /// none).
+    pub(crate) fn channel_write_pub(&self, gh: &[u8]) -> Vec<u8> {
+        self.channel_secrets(gh).map(|s| s.write_pub).unwrap_or_default()
+    }
+
+    /// All the channel's keys to one inbox (someone let in by an admin).
+    pub(crate) fn send_channel_keys(&mut self, gh: &[u8], to: &QueueRef) -> Result<()> {
+        let s = self.channel_secrets(gh).ok_or(Error::Other("not a channel"))?;
+        self.queue_keys(&s, to)
+    }
+
+    /// Asked to follow a channel through its address or an invite code:
+    /// follow it with no key; its keys come to `inbox` once an admin's
+    /// phone lets me in.
+    pub(crate) fn wait_for_channel(&mut self, channel: &str, write_pub: &[u8], inbox: RawBox) -> Result<()> {
+        let feed = unhex(channel).ok_or(Error::Other("bad channel"))?;
+        match self.subs.iter_mut().find(|s| s.feed == feed) {
+            Some(s) => {
+                s.inbox = Some(inbox);
+                s.inbox_after = 0;
+            }
+            None => self.subs.push(Sub { feed, key: vec![], write_pub: write_pub.to_vec(), after: 0, old_keys: vec![], key_start: vec![], inbox: Some(inbox), inbox_after: 0 }),
+        }
+        self.save()
+    }
+
+    /// Ask someone to follow a channel I run (v2: inviting subscribers):
+    /// the link goes sealed to each of their phones, signed by me. They
+    /// see an invitation and follow on yes; nobody else learns of it.
+    pub async fn invite_to_channel(&mut self, admin_chat: &str, user: &str, name: &str) -> Result<()> {
+        let link = self.channel_link(admin_chat)?;
+        let ts = now();
+        let sig = self.provider.crypto().sign(SignatureScheme::ED25519, &invite_text(&self.user, user, &link, name, ts), &self.uik.0).map_err(mls)?;
+        let ok = self.ds.claim(Claim { user: user.to_string() }).await?;
+        if ok.devices.is_empty() {
+            return Err(Error::Other("no such person"));
+        }
+        let env = Sealed::ChannelInvite { from: self.user.clone(), to: user.to_string(), link, name: name.to_string(), ts, sig };
+        for d in ok.devices {
+            self.queue(&d.intro, &env, None)?;
+        }
+        self.save()?;
+        self.flush().await;
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) async fn take_channel_invite(&mut self, from: String, to: String, link: String, name: String, ts: u64, sig: Vec<u8>, ev: &mut Vec<Event>) {
+        let Some(ch) = Self::link_channel(&link) else { return };
+        if to != self.user || self.subs.iter().any(|s| hex(&s.feed) == ch) || name.len() > 256 {
+            return;
+        }
+        let Ok(k) = self.ds.uik_get(UikGet { user: from.clone() }).await else { return };
+        if self.provider.crypto().verify_signature(SignatureScheme::ED25519, &invite_text(&from, &to, &link, &name, ts), &k.uik, &sig).is_err() {
+            return;
+        }
+        let mut list = self.channel_invites();
+        list.retain(|i| i.channel != ch);
+        list.push(ChannelInvite { channel: ch.clone(), from, link, name, ts });
+        if self.db.apply(&[(NS_APP, CH_INVITES.to_vec(), serde_json::to_vec(&list).ok())]).is_ok() {
+            ev.push(Event::ChannelInvited { channel: ch });
+        }
+    }
+
+    /// Channels an admin asked me to follow (not answered yet).
+    pub fn channel_invites(&self) -> Vec<ChannelInvite> {
+        self.db.get(NS_APP, CH_INVITES).ok().flatten().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    }
+
+    /// Yes (follow it) or no to a channel invitation.
+    pub fn answer_channel_invite(&mut self, channel: &str, yes: bool) -> Result<()> {
+        let mut list = self.channel_invites();
+        let Some(i) = list.iter().position(|x| x.channel == channel) else { return Err(Error::Other("no such invitation")) };
+        let inv = list.remove(i);
+        self.db.apply(&[(NS_APP, CH_INVITES.to_vec(), Some(serde_json::to_vec(&list).map_err(mls)?))])?;
+        if yes {
+            self.follow(&inv.link)?;
+        }
+        Ok(())
+    }
+
+    /// Does this chat run a channel?
+    pub(crate) fn channel_secrets_of(&self, gh: &[u8]) -> bool {
+        self.channel_secrets(gh).is_some()
+    }
+
     fn channel_secrets(&self, gh: &[u8]) -> Option<ChannelSecrets> {
         let c = self.chats.get(gh)?;
         let m = c.room.state.get(&format!("{CHANNEL}\0"))?;
@@ -494,6 +630,11 @@ fn parse_link(link: &str) -> Result<LinkData> {
         if ok { Ok(d) } else { Err(Error::Other("not a channel link")) }
     }
 
+    /// The channel id a link is for (None: not a channel link).
+    pub fn link_channel(link: &str) -> Option<String> {
+        Self::parse_link(link).ok().map(|d| hex(&d.feed))
+    }
+
     /// Follow a public channel from its link. Returns the channel id.
     /// (A private channel's link needs `join_channel`.)
     pub fn follow(&mut self, link: &str) -> Result<String> {
@@ -544,8 +685,69 @@ fn parse_link(link: &str) -> Result<LinkData> {
     }
 
     pub fn unfollow(&mut self, channel: &str) -> Result<()> {
+        if let Some(feed) = unhex(channel) {
+            self.db.drop_msgs(&post_chat(&feed))?;
+        }
         self.subs.retain(|s| hex(&s.feed) != channel);
         self.save()
+    }
+
+    /// Keep a post on this phone. "state:<kind>" posts are the channel's
+    /// name, photo and so on (followers aren't in the admins' chat); a
+    /// "m.room.redaction" post takes the post it names off.
+    fn keep_post(&mut self, feed: &[u8], seq: u64, p: &Post) -> Result<()> {
+        if let Some(kind) = p.kind.strip_prefix(STATE_POST) {
+            let key = [b"feedst:".as_slice(), feed, b"\0", kind.as_bytes()].concat();
+            self.db.apply(&[(NS_APP, key, Some(p.body.clone()))])?;
+            return Ok(());
+        }
+        let chat = post_chat(feed);
+        if p.kind == REDACTION {
+            let gone = serde_json::from_slice::<serde_json::Value>(&p.body).ok().and_then(|v| v["redacts"].as_str().map(|x| x.trim_start_matches('$').to_string()));
+            if let Some(id) = gone
+                && let Some((_, raw)) = self.db.get_msg(&chat, &id)?
+                && let Ok(mut old) = serde_json::from_slice::<ChannelPostRow>(&raw)
+            {
+                old.body = b"{}".to_vec();
+                old.redacted = true;
+                self.db.put_msg(&chat, &id, &serde_json::to_vec(&old).map_err(mls)?)?;
+            }
+            return Ok(());
+        }
+        let row = ChannelPostRow { seq, id: p.id.clone(), from: p.from.clone(), ts: p.ts, kind: p.kind.clone(), body: p.body.clone(), redacted: false };
+        self.db.add_msg(&chat, &p.id, &serde_json::to_vec(&row).map_err(mls)?)?;
+        Ok(())
+    }
+
+    /// Posts of a channel I follow kept on this phone: newest `limit` before
+    /// local number `before` (0 = newest), oldest first.
+    pub fn channel_posts(&self, channel: &str, before: i64, limit: u32) -> Result<Vec<(i64, ChannelPostRow)>> {
+        let feed = unhex(channel).ok_or(Error::Other("bad channel"))?;
+        Ok(self.db.msgs(&post_chat(&feed), before, limit)?.into_iter().filter_map(|(n, v)| Some((n, serde_json::from_slice(&v).ok()?))).collect())
+    }
+
+    /// One kept post by id.
+    pub fn channel_post_by_id(&self, channel: &str, id: &str) -> Result<Option<ChannelPostRow>> {
+        let feed = unhex(channel).ok_or(Error::Other("bad channel"))?;
+        Ok(self.db.get_msg(&post_chat(&feed), id)?.and_then(|(_, v)| serde_json::from_slice(&v).ok()))
+    }
+
+    /// A channel's newest "state:<kind>" post body (name, photo, …).
+    pub fn channel_state(&self, channel: &str, kind: &str) -> Result<Option<Vec<u8>>> {
+        let feed = unhex(channel).ok_or(Error::Other("bad channel"))?;
+        Ok(self.db.get(NS_APP, &[b"feedst:".as_slice(), &feed, b"\0", kind.as_bytes()].concat())?)
+    }
+
+    /// The channel (feed id) an admins' chat runs, if it runs one.
+    pub fn channel_of_chat(&self, admin_chat: &str) -> Option<String> {
+        let (gh, _) = self.chat(admin_chat).ok()?;
+        self.channel_secrets(&gh).map(|s| hex(&s.feed))
+    }
+
+    /// The admins' chat of a channel, when I am one of its admins.
+    pub fn chat_of_channel(&self, channel: &str) -> Option<ChatId> {
+        let feed = unhex(channel)?;
+        self.chats.keys().find(|gh| self.channel_secrets(gh).is_some_and(|s| s.feed == feed)).map(|gh| hex(gh))
     }
 
     /// Channels I follow.
@@ -571,24 +773,38 @@ fn parse_link(link: &str) -> Result<LinkData> {
             if self.subs[i].key.is_empty() {
                 continue; // not let in yet
             }
-            loop {
-                let s = self.subs[i].clone();
-                let got = self.ds.feed_read(FeedRead { id: s.feed.clone(), after: s.after }).await?;
-                if got.items.is_empty() {
-                    break;
-                }
-                for it in got.items {
-                    self.subs[i].after = it.seq;
-                    if let Some((k, p)) = self.open_post(&s, &it.blob) {
-                        let start = &mut self.subs[i].key_start[k];
-                        *start = (*start).min(it.seq);
-                        ev.push(Event::ChannelPost { channel: hex(&s.feed), seq: it.seq, id: p.id, from: p.from, ts: p.ts, kind: p.kind, body: p.body });
-                    }
-                }
-                self.save()?;
-            }
+            ev.append(&mut self.read_sub(i).await?);
         }
         Ok(ev)
+    }
+
+    /// New posts of one channel (kept on the phone), as events.
+    async fn read_sub(&mut self, i: usize) -> Result<Vec<Event>> {
+        let mut ev = vec![];
+        loop {
+            let s = self.subs[i].clone();
+            let got = self.ds.feed_read(FeedRead { id: s.feed.clone(), after: s.after }).await?;
+            if got.items.is_empty() {
+                return Ok(ev);
+            }
+            for it in got.items {
+                self.subs[i].after = it.seq;
+                if let Some((k, p)) = self.open_post(&s, &it.blob) {
+                    let start = &mut self.subs[i].key_start[k];
+                    *start = (*start).min(it.seq);
+                    self.keep_post(&s.feed, it.seq, &p)?;
+                    ev.push(Event::ChannelPost { channel: hex(&s.feed), seq: it.seq, id: p.id, from: p.from, ts: p.ts, kind: p.kind, body: p.body });
+                }
+            }
+            self.save()?;
+        }
+    }
+
+    /// Read one channel now (e.g. right after posting, so my own post is
+    /// on this phone at once). Its posts are not repeated by `sync`.
+    pub async fn channel_catch_up(&mut self, channel: &str) -> Result<()> {
+        let Some(i) = self.subs.iter().position(|s| hex(&s.feed) == channel && !s.key.is_empty()) else { return Ok(()) };
+        self.read_sub(i).await.map(|_| ())
     }
 
     /// Private channel I follow: take keys an admin sent me.
@@ -708,7 +924,7 @@ fn parse_link(link: &str) -> Result<LinkData> {
                 }
             }
             counts.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
-            out.push(ChannelStats { seq: p.seq, views: p.views, total: p.reactions, emoji: counts });
+            out.push(ChannelStats { seq: p.seq, views: p.views, total: p.reactions, emoji: counts, comments: p.comments });
         }
         Ok(out)
     }
