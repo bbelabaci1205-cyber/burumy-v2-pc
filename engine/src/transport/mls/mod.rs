@@ -311,9 +311,13 @@ impl MlsTransport {
         self.with(async |d| Ok(d.set_profile(&b).await?)).await
     }
 
-    fn not_yet<T>(what: &str) -> Result<T> {
-        bail!("{what}: not available on the MLS server yet")
+    /// My ID without the server part ("alice").
+    async fn my_name(&self) -> Result<String> {
+        let g = self.0.dev.lock().await;
+        let d = g.as_ref().ok_or_else(|| anyhow!("not logged in"))?;
+        Ok(burumy_mls::user_of(&d.identity()).to_string())
     }
+
 }
 
 impl Transport for MlsTransport {
@@ -348,25 +352,79 @@ impl Transport for MlsTransport {
         }
         Ok(t)
     }
-    async fn register(&self, username: &str, _password: &str, _token: Option<&str>) -> Result<()> {
-        // The password guards the account on the v2 login server (step 5,
-        // not joined yet); this phone's own keys are made here.
+    async fn register(&self, username: &str, password: &str, _token: Option<&str>) -> Result<()> {
+        // This phone's own keys are made here; the password seals the copy
+        // a new phone logs in with (login.rs; the server never sees it).
         let mut g = self.0.dev.lock().await;
         if g.is_some() {
             bail!("already signed in on this device");
         }
         let mut d = Device::create(username, &random_name(), here::server_for(&self.0.server).await?, self.new_db()?).await?;
         tune(&mut d, &self.0.server);
+        if !password.is_empty() {
+            // Best effort: a server without log-in still signs up.
+            let rk = burumy_mls::login::login_key(username, password)?;
+            // (Errors here are not shown: log-in falls back to the QR.)
+            let _ = d.set_login_key(0, Some(rk)).await;
+        }
         self.refresh(&d);
         self.persist(&d).await;
         *g = Some(d);
         Ok(())
     }
-    async fn login(&self, _username: &str, _password: &str, _device_name: &str) -> Result<()> {
-        bail!("on the MLS server a new device is added from your phone (QR link), not by password")
+    async fn login(&self, username: &str, password: &str, _device_name: &str) -> Result<()> {
+        let mut g = self.0.dev.lock().await;
+        if g.is_some() {
+            bail!("already signed in on this device");
+        }
+        let user = username.trim().trim_start_matches('@').split(':').next().unwrap_or_default().to_lowercase();
+        let rk = burumy_mls::login::login_key(&user, password)?;
+        let (mut d, kind) = match Device::login(&user, &rk, &random_name(), here::server_for(&self.0.server).await?, self.new_db()?).await {
+            Ok(x) => x,
+            Err(burumy_mls::Error::WrongPassword(left)) => bail!("wrong password ({left} tries left)"),
+            Err(burumy_mls::Error::Ds(e)) if e.code == 423 => bail!("password log-in locked"),
+            Err(burumy_mls::Error::Ds(e)) if e.code == 404 => bail!("no password log-in for this account (QR link)"),
+            Err(e) => return Err(e.into()),
+        };
+        let _ = kind;
+        tune(&mut d, &self.0.server);
+        self.refresh(&d);
+        self.persist(&d).await;
+        *g = Some(d);
+        Ok(())
+    }
+    async fn set_login_password(&self, kind: u8, password: Option<&str>) -> Result<()> {
+        let user = self.my_name().await?;
+        let rk = match password {
+            Some(p) => Some(burumy_mls::login::login_key(&user, p)?),
+            None => None,
+        };
+        self.with(async |d| Ok(d.set_login_key(kind, rk.clone()).await?)).await
+    }
+    async fn set_login_skip(&self, kind: u8, skip: &[RoomId]) -> Result<()> {
+        let skip: Vec<String> = skip.iter().filter_map(|r| self.hex(r).ok()).collect();
+        self.with(async |d| Ok(d.set_login_skip(kind, skip.clone())?)).await
+    }
+    async fn login_password_is(&self, password: &str) -> Option<bool> {
+        let user = self.my_name().await.ok()?;
+        let rk = burumy_mls::login::login_key(&user, password).ok()?;
+        let g = self.0.dev.lock().await;
+        let d = g.as_ref()?;
+        if !d.has_login() {
+            return None;
+        }
+        Some(d.login_key_is(0, &rk))
     }
     async fn login_token(&self, _token: &str, _device_name: &str) -> Result<()> {
         bail!("QR log-in for MLS goes through link_request / link_finish")
+    }
+    async fn name_check(&self, id: &str) -> Result<String> {
+        use burumy_mls::DsApi;
+        let r = here::server_for(&self.0.server).await?.name_check(burumy_mls_proto::NameCheck { id: id.to_string() }).await?;
+        Ok(match (r.why.as_str(), r.claim.as_str()) {
+            ("reserved", "owner" | "sale") => format!("reserved_{}", r.claim),
+            (w, _) => w.to_string(),
+        })
     }
     async fn link_request(&self) -> Result<String> {
         if self.0.dev.lock().await.is_some() {
@@ -505,6 +563,7 @@ impl Transport for MlsTransport {
                 | MEvent::IdentityProblem { .. }
                 | MEvent::JoinRefused { .. }
                 | MEvent::RuleBroken { .. } => {}
+                MEvent::PhoneJoined { device, kind } => b.phones_joined.push((device, kind)),
             }
         }
         let t = self.0.typing.lock().unwrap();
@@ -724,6 +783,14 @@ impl Transport for MlsTransport {
         let invite: Vec<String> = new.invite.iter().map(Self::name).collect();
         let hex = self
             .with(async |d| {
+                // 실전 시험 2026-12-02: a typo'd ID used to leave an empty
+                // chat (and a "contact") behind, with "try again later".
+                // Check first, so nothing is made for someone who isn't there.
+                for u in &invite {
+                    if !d.user_exists(u).await? {
+                        bail!("user not found: {u}");
+                    }
+                }
                 let hex = d.create_chat().await?;
                 if let Some(c) = &new.create_content {
                     d.send_state(&hex, kinds::CREATE, "", &serde_json::to_vec(c)?).await?;
@@ -752,7 +819,11 @@ impl Transport for MlsTransport {
                 }
                 if !invite.is_empty() {
                     let refs: Vec<&str> = invite.iter().map(String::as_str).collect();
-                    d.add(&hex, &refs).await?;
+                    if let Err(e) = d.add(&hex, &refs).await {
+                        // Don't keep a half-made chat with nobody in it.
+                        let _ = d.leave(&hex).await;
+                        return Err(e.into());
+                    }
                 }
                 Ok(hex)
             })
@@ -871,12 +942,32 @@ impl Transport for MlsTransport {
         }
         Ok(())
     }
-    async fn change_password(&self, _old: &str, _new: &str) -> Result<()> {
-        Self::not_yet("password change")
+    async fn change_password(&self, old: &str, new: &str) -> Result<()> {
+        if self.login_password_is(old).await == Some(false) {
+            bail!("wrong password");
+        }
+        self.set_login_password(0, Some(new)).await
     }
     async fn logout(&self) -> Result<()> {
-        *self.0.dev.lock().await = None;
+        // This device leaves: out of the phone book (no new chat adds it)
+        // and its saved database is forgotten, so a reload does not sign
+        // it back in (실전 시험 2026-12-02: logged out, reload, still in).
+        // Logging in again makes a new device (by password or QR).
+        if let Some(d) = self.0.dev.lock().await.take() {
+            let _ = d.unpublish_me().await;
+        }
         *self.0.snap.write().unwrap() = Snap::default();
+        #[cfg(target_arch = "wasm32")]
+        {
+            web_store::remove(&self.0.path.to_string_lossy()).await?;
+            *self.0.saved.lock().unwrap() = 0;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        for ext in ["", "-wal", "-shm"] {
+            let mut p = self.0.path.clone().into_os_string();
+            p.push(ext);
+            let _ = std::fs::remove_file(p);
+        }
         Ok(())
     }
     async fn blocked(&self) -> Vec<String> {

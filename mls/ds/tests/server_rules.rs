@@ -246,3 +246,19 @@ fn strangers_cant_flood() {
     // A phone already there can still refresh its cards.
     ds.publish(mk("d0".into())).unwrap();
 }
+
+/// 실전 시험 2026-12-02 D2: a first-contact mailbox (in the phone book,
+/// open to anyone) holds at most MAX_INTRO_BYTES, not 64 MB.
+#[tokio::test]
+async fn first_contact_mailbox_is_small() {
+    use burumy_ds::MAX_INTRO_BYTES;
+    let server = std::sync::Arc::new(Ds::new());
+    let _v = burumy_mls::Device::create("vic", "phone", common::Local(server.clone()), common::mem()).await.unwrap();
+    let intro = server.claim(Claim { user: "vic".into() }).unwrap().devices[0].intro.clone();
+    let mut n = 0;
+    while server.send(Send { qid: intro.qid.clone(), token: intro.token.clone(), blob: vec![1; MAX_BLOB] }).is_ok() {
+        n += 1;
+        assert!(n <= 1000);
+    }
+    assert_eq!(n, MAX_INTRO_BYTES as usize / MAX_BLOB);
+}

@@ -18,6 +18,7 @@ import 'calls_page.dart';
 import 'chat_list_page.dart';
 import 'chat_page.dart';
 import 'chat_tables.dart';
+import 'common.dart';
 import 'contacts_page.dart';
 import 'glass.dart';
 import 'in_app_notice.dart';
@@ -161,6 +162,20 @@ class _HomeTabsState extends State<HomeTabs> with WidgetsBindingObserver {
                   ),
                 ),
               ),
+            // iOS 27 scroll edge: the list fades out behind the tab bar.
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: ListenableBuilder(
+                listenable: Listenable.merge([depth[index], HomeTabs.hideBar]),
+                builder: (_, _) => AnimatedOpacity(
+                  opacity: depth[index].value > 1 || HomeTabs.hideBar.value || typingOnTable ? 0 : 1,
+                  duration: const Duration(milliseconds: 180),
+                  child: TabBarFade(color: index == 3 ? paletteOf(context).background : paletteOf(context).list),
+                ),
+              ),
+            ),
             Positioned(
               left: 0,
               right: 0,

@@ -66,3 +66,12 @@ pub async fn save(key: &str, bytes: &[u8]) -> Result<()> {
     db.close();
     Ok(())
 }
+
+/// Log-out: this browser forgets the phone database.
+pub async fn remove(key: &str) -> Result<()> {
+    let db = open().await?;
+    let tx = db.transaction_with_str_and_mode(STORE, IdbTransactionMode::Readwrite).map_err(js)?;
+    done(&tx.object_store(STORE).map_err(js)?.delete(&JsValue::from_str(key)).map_err(js)?).await?;
+    db.close();
+    Ok(())
+}

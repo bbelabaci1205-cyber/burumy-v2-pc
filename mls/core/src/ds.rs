@@ -45,6 +45,17 @@ pub trait DsApi {
     async fn addr_get(&self, r: AddrGet) -> Result<AddrGetOk, DsErr>;
     async fn addr_del(&self, r: AddrDel) -> Result<(), DsErr>;
     async fn addr_search(&self, r: AddrSearch) -> Result<AddrSearchOk, DsErr>;
+    /// Servers without it (test doubles) say 404: the app checks locally.
+    async fn name_check(&self, _r: NameCheck) -> Result<NameCheckOk, DsErr> {
+        Err(DsErr { code: 404, epoch: None })
+    }
+    /// Log-in by password (servers without it say 404).
+    async fn login_put(&self, _r: LoginPut) -> Result<(), DsErr> {
+        Err(DsErr { code: 404, epoch: None })
+    }
+    async fn login_get(&self, _r: LoginGet) -> Result<LoginGetOk, DsErr> {
+        Err(DsErr { code: 404, epoch: None })
+    }
     async fn feed_comment(&self, r: FeedComment) -> Result<FeedCommentOk, DsErr>;
     async fn feed_uncomment(&self, r: FeedUncomment) -> Result<(), DsErr>;
     async fn feed_comments(&self, r: FeedComments) -> Result<FetchOk, DsErr>;
@@ -180,6 +191,15 @@ impl DsApi for HttpDs {
     }
     async fn addr_search(&self, r: AddrSearch) -> Result<AddrSearchOk, DsErr> {
         self.call("/v0/addr/search", &r).await
+    }
+    async fn name_check(&self, r: NameCheck) -> Result<NameCheckOk, DsErr> {
+        self.call("/v0/name/check", &r).await
+    }
+    async fn login_put(&self, r: LoginPut) -> Result<(), DsErr> {
+        self.call::<_, Empty>("/v0/login/put", &r).await.map(|_| ())
+    }
+    async fn login_get(&self, r: LoginGet) -> Result<LoginGetOk, DsErr> {
+        self.call("/v0/login/get", &r).await
     }
     async fn feed_comment(&self, r: FeedComment) -> Result<FeedCommentOk, DsErr> {
         self.call("/v0/feed/comment", &r).await

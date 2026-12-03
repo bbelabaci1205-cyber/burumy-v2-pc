@@ -1984,8 +1984,8 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
     try {
       await AppScope.of(context).backend.changePassword(old.text, next.text);
       if (mounted) Navigator.of(context).pop();
-    } catch (_) {
-      if (mounted) setState(() => error = l.lockWrong);
+    } catch (e) {
+      if (mounted) setState(() => error = e.toString().contains('already used') ? l.passwordUsed : l.lockWrong);
     }
     if (mounted) setState(() => busy = false);
   }

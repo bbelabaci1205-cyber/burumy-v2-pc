@@ -154,7 +154,14 @@ void main() {
     await t.pumpAndSettle();
     Future<void> tryId(String id) async {
       await t.enterText(find.byKey(const Key('auth-id')), id);
+      await t.tap(find.byKey(const Key('auth-next')));
+      await t.pumpAndSettle();
+    }
+
+    Future<void> password() async {
       await t.enterText(find.byKey(const Key('auth-pw')), 'abcd1234');
+      await t.enterText(find.byKey(const Key('auth-pw2')), 'abcd1234');
+      await t.pump();
       await t.tap(find.byKey(const Key('auth-submit')));
       await t.pumpAndSettle();
     }
@@ -168,19 +175,20 @@ void main() {
     await tryId('samsung');
     expect(find.textContaining('진짜 주인을 위해 맡아 둔 ID예요'), findsOneWidget);
     await tryId('abc');
-    expect(find.textContaining('4글자 이하 ID'), findsOneWidget);
+    expect(find.textContaining('5글자 이상'), findsOneWidget);
     expect(fake.loggedIn, isFalse);
     await tryId('samsung');
     await t.tap(find.byKey(const Key('auth-claim-open')));
     await t.pumpAndSettle();
     await t.enterText(find.byKey(const Key('auth-claim')), 'WRONG');
-    await t.tap(find.byKey(const Key('auth-submit')));
+    await t.tap(find.byKey(const Key('auth-next')));
     await t.pumpAndSettle();
     expect(find.textContaining('코드가 맞지 않거나'), findsOneWidget);
     expect(fake.loggedIn, isFalse);
     await t.enterText(find.byKey(const Key('auth-claim')), 'BRM-AB12-CD34-EF56');
-    await t.tap(find.byKey(const Key('auth-submit')));
+    await t.tap(find.byKey(const Key('auth-next')));
     await t.pumpAndSettle();
+    await password();
     expect(fake.loggedIn, isTrue);
   });
 

@@ -515,6 +515,57 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   /// In 모두: a topic line above the first message of each run of a topic.
+  /// 날짜 구분선 (Telegram, 실전 시험 2026-12-02): a small capsule with the
+  /// day above the first message of each day, so 9:33 → 7:40 never looks
+  /// like time going backwards. 오늘 / 어제 / 12월 1일 / 2025년 12월 1일.
+  Widget withDayLine(List<Msg> rows, int i, Widget child) {
+    if (i >= rows.length) return child;
+    final at = rows.length - 1 - i;
+    final m = rows[at];
+    if (m.kind == 'welcome') return child;
+    DateTime dayOf(DateTime t) => DateTime(t.year, t.month, t.day);
+    final day = dayOf(m.time);
+    Msg? prev;
+    for (var k = at - 1; k >= 0; k--) {
+      if (rows[k].kind != 'welcome') {
+        prev = rows[k];
+        break;
+      }
+    }
+    if (prev != null && dayOf(prev.time) == day) return child;
+    final l = L.of(context);
+    final p = paletteOf(context);
+    final lang = Localizations.localeOf(context).toLanguageTag();
+    final today = dayOf(state?.backend.clock ?? DateTime.now());
+    final text = day == today
+        ? l.today
+        : day == today.subtract(const Duration(days: 1))
+        ? l.yesterday
+        : day.year == today.year
+        ? DateFormat.MMMMd(lang).format(day)
+        : DateFormat.yMMMMd(lang).format(day);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsets.symmetric(vertical: Tokens.space[1]),
+          child: Center(
+            child: Container(
+              key: Key('day-line-${m.id}'),
+              padding: EdgeInsets.symmetric(horizontal: Tokens.space[2], vertical: 3),
+              decoration: BoxDecoration(color: p.secondaryLabel.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(Tokens.capsule)),
+              child: Text(
+                text,
+                style: Tokens.caption.style.copyWith(color: p.secondaryLabel, fontWeight: FontWeight.w500),
+              ),
+            ),
+          ),
+        ),
+        child,
+      ],
+    );
+  }
+
   Widget withTopicLine(List<Msg> rows, int i, Widget child) {
     if (!topicsOn || topicNow != Topics.all || i >= rows.length) return child;
     final at = rows.length - 1 - i;
@@ -2952,6 +3003,7 @@ class _ChatPageState extends State<ChatPage> {
     final l = L.of(context);
     final p = paletteOf(context);
     return GlassTopBar(
+      fade: false,
       tint: p.chatBackground.withValues(alpha: 0.7),
       full: Row(
         children: [
@@ -3810,6 +3862,7 @@ class _ChatPageState extends State<ChatPage> {
     final l = L.of(context);
     final p = paletteOf(context);
     return GlassTopBar.nav(
+      fade: false,
       leading: GlassPill(key: const Key('select-clear'), text: l.clearChat, onTap: clearAsk),
       middle: LiquidGlass(
         radius: Tokens.capsule,
@@ -4256,6 +4309,48 @@ class _ChatPageState extends State<ChatPage> {
   /// tap = what the notice is about.
   /// The "end-to-end encrypted" line at the top of a chat: a soft pill like the
   /// other centre lines, so it stays readable over a chat background.
+  /// The top of a chat: the encryption line, and in a group who made it
+  /// and whom they invited (Telegram; 실전 시험 2026-12-02: a new group
+  /// started blank). The invite line only while the chat is young (up to
+  /// 20 messages), when the people in it are still the ones first invited.
+  Widget topNotices(List<Msg> rows) {
+    final l = L.of(context);
+    final lines = <Widget>[noticePill(guarded ? l.guardNotice : l.encryptedNotice, Key(guarded ? 'guard-notice' : 'e2e-notice'))];
+    final owner = memberOf.values.where((m) => m.role == 'owner').firstOrNull;
+    if (isGroup && !isChannel && owner != null) {
+      final me = state?.backend.userId;
+      String nameOfMember(Member m) => m.name.trim().isEmpty ? displayId(m.userId).replaceFirst('@', '') : m.name;
+      final mine = owner.userId == me;
+      lines.add(noticePill(mine ? l.groupCreatedLineMine : l.groupCreatedLine(nameOfMember(owner)), const Key('group-created-line')));
+      final invited = [for (final m in memberOf.values) if (m.userId != owner.userId) m];
+      if (invited.isNotEmpty && rows.length <= 20) {
+        // "나" never goes into the name list: Korean needs 나를 / 나와, not "나 님을".
+        final meToo = invited.any((m) => m.userId == me);
+        final others = [for (final m in invited) if (m.userId != me) m];
+        final names = [for (final m in others.take(3)) nameOfMember(m)].join(', ');
+        final all = others.length > 3 ? l.namesAndMore(names, others.length - 3) : names;
+        final by = nameOfMember(owner);
+        final text = mine
+            ? l.groupInvitedLineMine(all)
+            : !meToo
+            ? l.groupInvitedLine(by, all)
+            : others.isEmpty
+            ? l.groupInvitedLineMe(by)
+            : l.groupInvitedLineMeToo(by, all);
+        lines.add(noticePill(text, const Key('group-invited-line')));
+      }
+    }
+    return Padding(
+      padding: EdgeInsets.all(Tokens.space[3]),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (n, w) in lines.indexed) ...[if (n > 0) SizedBox(height: Tokens.space[1]), w],
+        ],
+      ),
+    );
+  }
+
   Widget noticePill(String text, Key key) {
     final p = paletteOf(context);
     return Center(
@@ -4819,6 +4914,7 @@ class _ChatPageState extends State<ChatPage> {
           : searching
           ? searchTop(context)
           : GlassTopBar.nav(
+              fade: false,
               // Hold: the chats I came through (Telegram tip 321).
               leading: Builder(
                 builder: (bc) => GlassBack(
@@ -4969,327 +5065,328 @@ class _ChatPageState extends State<ChatPage> {
                               physics: const AlwaysScrollableScrollPhysics(),
                               padding: EdgeInsets.symmetric(horizontal: Tokens.space[1], vertical: Tokens.space[1]),
                               itemCount: rows.length + 1,
-                              itemBuilder: (c, i) => withTopicLine(
+                              itemBuilder: (c, i) => withDayLine(
                                 rows,
                                 i,
-                                dustRow(rows, i, () {
-                                  if (i == rows.length && rows.isEmpty && loadedOnce && dmMine) {
-                                    return SizedBox(
-                                      height: MediaQuery.sizeOf(context).height * .55,
-                                      child: ChannelDmEmpty(channelName: widget.title),
-                                    );
-                                  }
-                                  if (i == rows.length && rows.isEmpty && helloShown) {
-                                    // A new 1:1 chat: the hello card in the middle (TelegramTips 80).
-                                    return SizedBox(
-                                      height: MediaQuery.sizeOf(context).height * .62,
-                                      child: Column(
-                                        children: [
-                                          Expanded(
-                                            child: FirstHelloCard(
-                                              roomId: widget.roomId,
-                                              name: titleOf(AppScope.of(context), widget.roomId, widget.title),
-                                              onSend: (id) async {
-                                                await state!.backend.sendSticker(widget.roomId, id);
-                                                await load();
-                                              },
+                                withTopicLine(
+                                  rows,
+                                  i,
+                                  dustRow(rows, i, () {
+                                    if (i == rows.length && rows.isEmpty && loadedOnce && dmMine) {
+                                      return SizedBox(
+                                        height: MediaQuery.sizeOf(context).height * .55,
+                                        child: ChannelDmEmpty(channelName: widget.title),
+                                      );
+                                    }
+                                    if (i == rows.length && rows.isEmpty && helloShown) {
+                                      // A new 1:1 chat: the hello card in the middle (TelegramTips 80).
+                                      return SizedBox(
+                                        height: MediaQuery.sizeOf(context).height * .62,
+                                        child: Column(
+                                          children: [
+                                            Expanded(
+                                              child: FirstHelloCard(
+                                                roomId: widget.roomId,
+                                                name: titleOf(AppScope.of(context), widget.roomId, widget.title),
+                                                onSend: (id) async {
+                                                  await state!.backend.sendSticker(widget.roomId, id);
+                                                  await load();
+                                                },
+                                              ),
                                             ),
-                                          ),
-                                          noticePill(l.encryptedNotice, const Key('e2e-notice')),
-                                        ],
-                                      ),
-                                    );
-                                  }
-                                  if (i == rows.length) {
-                                    return Padding(
-                                      padding: EdgeInsets.all(Tokens.space[3]),
-                                      child: noticePill(guarded ? l.guardNotice : l.encryptedNotice, Key(guarded ? 'guard-notice' : 'e2e-notice')),
-                                    );
-                                  }
-                                  final m = rows[rows.length - 1 - i];
-                                  // 캡처 알림: a centre line, not a message.
-                                  if (m.kind == 'shot') return shotLine(context, m);
-                                  noteSeen(m.id);
-                                  // 다른 앱 대화 가져오기: the import line and its messages.
-                                  if (m.kind == 'card' && m.card?.kind == 'import') {
-                                    return ImportCardLine(
-                                      key: Key('import-card-${m.id}'),
-                                      msg: m,
-                                      who: whoName(context, m.sender).replaceFirst(RegExp('^@'), ''),
-                                      onDelete: m.mine ? () => startDelete([m.id]) : null,
-                                    );
-                                  }
-                                  if (m.imported != null) {
-                                    final at = rows.length - 1 - i;
-                                    final prev = at > 0 ? rows[at - 1] : null;
-                                    final newDay =
-                                        prev == null || !(prev.time.year == m.time.year && prev.time.month == m.time.month && prev.time.day == m.time.day);
-                                    return importedRow(context, m, newDay);
-                                  }
-                                  if (m.kind == 'welcome') {
-                                    return WelcomeBubble(
-                                      roomId: widget.roomId,
-                                      roomName: titleOf(AppScope.of(context), widget.roomId, widget.title),
-                                      texts: roomTexts,
-                                      channel: isChannel,
-                                      onHold: () => deleteWelcome(context, widget.roomId),
-                                    );
-                                  }
-                                  if (m.kind == 'room_photo') {
-                                    final kind = isChannel ? 'channel' : 'group';
-                                    // A new photo line: fetch the photo again (once per line).
-                                    if (photoLines.add(m.id)) AppScope.read(context).roomPhoto(widget.roomId, fresh: true);
-                                    final who = memberOf[m.sender]?.name ?? displayId(m.sender);
-                                    return Padding(
-                                      key: Key('room-photo-line-${m.id}'),
-                                      padding: EdgeInsets.symmetric(vertical: Tokens.space[1]),
-                                      child: Center(
-                                        child: Text(
-                                          m.mine ? l.roomPhotoLineMine(kind, m.body ?? 'set') : l.roomPhotoLine(who, kind, m.body ?? 'set'),
-                                          textAlign: TextAlign.center,
-                                          style: Tokens.caption.style.copyWith(color: p.secondaryLabel),
+                                            noticePill(l.encryptedNotice, const Key('e2e-notice')),
+                                          ],
                                         ),
-                                      ),
-                                    );
-                                  }
-                                  if (m.kind == 'opened') {
-                                    return Padding(
-                                      key: const Key('opened-line'),
-                                      padding: EdgeInsets.symmetric(vertical: Tokens.space[1]),
-                                      child: Center(
-                                        child: Text(l.viewOnceOpenedLine, style: Tokens.caption.style.copyWith(color: p.secondaryLabel)),
-                                      ),
-                                    );
-                                  }
-                                  if (m.kind == 'call' && m.call != null) {
-                                    return CallLine(
-                                      key: Key('call-line-${m.id}'),
-                                      msg: m,
-                                      onCallBack: isGroup || isChannel ? null : (video) => startCall(context, widget.roomId, widget.title, video: video),
-                                    );
-                                  }
-                                  if (m.kind == 'verify') {
-                                    // A request to check each other's keys: a centred card
-                                    // (only the other person's request has a button).
-                                    return Padding(
-                                      key: Key('verify-line-${m.id}'),
-                                      padding: EdgeInsets.symmetric(vertical: Tokens.space[1]),
-                                      child: Center(
-                                        child: Container(
-                                          padding: EdgeInsets.fromLTRB(Tokens.space[3], Tokens.space[1], Tokens.space[1], Tokens.space[1]),
-                                          decoration: BoxDecoration(color: p.incoming, borderRadius: BorderRadius.circular(Tokens.capsule)),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Icon(CupertinoIcons.lock_shield, size: Tokens.listIconSmall, color: p.accent),
-                                              SizedBox(width: Tokens.space[1]),
-                                              Text(l.verifyRequestLine, style: Tokens.caption.style.copyWith(color: p.label)),
-                                              SizedBox(width: Tokens.space[1]),
-                                              if (!m.mine)
-                                                GestureDetector(
-                                                  key: Key('verify-open-${m.id}'),
-                                                  onTap: () =>
-                                                      openSheet<void>(context, (_) => VerifyPage(userId: m.sender, name: displayId(m.sender), flowId: m.id)),
-                                                  child: Container(
-                                                    padding: EdgeInsets.symmetric(horizontal: Tokens.space[2], vertical: Tokens.space[0]),
-                                                    decoration: BoxDecoration(color: p.accent, borderRadius: BorderRadius.circular(Tokens.capsule)),
-                                                    child: Text(l.verifyOpen, style: Tokens.caption.style.copyWith(color: p.onAccent)),
-                                                  ),
-                                                )
-                                              else
-                                                SizedBox(width: Tokens.space[1]),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                    );
-                                  }
-                                  // 커뮤니티: "이 그룹을 ○○ 커뮤니티에 추가했어요 · 보기" (centred, no bubble).
-                                  if (m.kind == 'card' && m.card?.kind == 'community') return CommunityCardBubble(card: m.card!);
-                                  // 사진 제안 (tip 373): photo in a circle + "사진 보기".
-                                  if (m.kind == 'card' && m.card?.kind == 'photo') {
-                                    final st = AppScope.of(context);
-                                    final who = aliasOf(st, m.sender);
-                                    return PhotoSuggestBubble(
-                                      m: m,
-                                      name: who.isNotEmpty ? who : (isGroup ? displayId(m.sender) : titleOf(st, widget.roomId, widget.title)),
-                                    );
-                                  }
-                                  if (suggestRow(context, m) case final w?) return w;
-                                  // "OO님이 메시지를 고정했어요": tap jumps to the pinned message.
-                                  if (m.kind == 'card' && m.card?.kind == 'pin') {
-                                    return PinLine(
-                                      key: Key('pin-line-${m.id}'),
-                                      who: m.mine ? null : whoName(context, m.sender).replaceFirst(RegExp('^@'), ''),
-                                      text: m.card!.text('text'),
-                                      onTap: () => jumpTo(m.card!.text('id')),
-                                    );
-                                  }
-                                  if (m.kind == 'timer') {
-                                    final secs = int.tryParse(m.body ?? '') ?? 0;
-                                    return Padding(
-                                      key: const Key('timer-line'),
-                                      padding: EdgeInsets.symmetric(vertical: Tokens.space[1]),
-                                      child: Center(
-                                        child: Container(
-                                          padding: EdgeInsets.symmetric(horizontal: Tokens.space[2], vertical: 3),
-                                          decoration: BoxDecoration(color: p.incoming, borderRadius: BorderRadius.circular(Tokens.capsule)),
+                                      );
+                                    }
+                                    if (i == rows.length) {
+                                      return topNotices(rows);
+                                    }
+                                    final m = rows[rows.length - 1 - i];
+                                    // 캡처 알림: a centre line, not a message.
+                                    if (m.kind == 'shot') return shotLine(context, m);
+                                    noteSeen(m.id);
+                                    // 다른 앱 대화 가져오기: the import line and its messages.
+                                    if (m.kind == 'card' && m.card?.kind == 'import') {
+                                      return ImportCardLine(
+                                        key: Key('import-card-${m.id}'),
+                                        msg: m,
+                                        who: whoName(context, m.sender).replaceFirst(RegExp('^@'), ''),
+                                        onDelete: m.mine ? () => startDelete([m.id]) : null,
+                                      );
+                                    }
+                                    if (m.imported != null) {
+                                      final at = rows.length - 1 - i;
+                                      final prev = at > 0 ? rows[at - 1] : null;
+                                      final newDay =
+                                          prev == null || !(prev.time.year == m.time.year && prev.time.month == m.time.month && prev.time.day == m.time.day);
+                                      return importedRow(context, m, newDay);
+                                    }
+                                    if (m.kind == 'welcome') {
+                                      return WelcomeBubble(
+                                        roomId: widget.roomId,
+                                        roomName: titleOf(AppScope.of(context), widget.roomId, widget.title),
+                                        texts: roomTexts,
+                                        channel: isChannel,
+                                        onHold: () => deleteWelcome(context, widget.roomId),
+                                      );
+                                    }
+                                    if (m.kind == 'room_photo') {
+                                      final kind = isChannel ? 'channel' : 'group';
+                                      // A new photo line: fetch the photo again (once per line).
+                                      if (photoLines.add(m.id)) AppScope.read(context).roomPhoto(widget.roomId, fresh: true);
+                                      final who = memberOf[m.sender]?.name ?? displayId(m.sender);
+                                      return Padding(
+                                        key: Key('room-photo-line-${m.id}'),
+                                        padding: EdgeInsets.symmetric(vertical: Tokens.space[1]),
+                                        child: Center(
                                           child: Text(
-                                            secs == 0 ? l.timerOffLine : l.timerLine(timerLabel(context, secs)),
+                                            m.mine ? l.roomPhotoLineMine(kind, m.body ?? 'set') : l.roomPhotoLine(who, kind, m.body ?? 'set'),
+                                            textAlign: TextAlign.center,
                                             style: Tokens.caption.style.copyWith(color: p.secondaryLabel),
                                           ),
                                         ),
-                                      ),
-                                    );
-                                  }
-                                  // Someone new: photos, videos and link cards wait until I accept.
-                                  if (stranger && !m.mine && (m.kind == 'image' || m.kind == 'video' || m.preview != null)) {
-                                    return Align(
-                                      alignment: Alignment.centerLeft,
-                                      child: Container(
-                                        key: Key('stranger-hidden-${m.id}'),
-                                        margin: EdgeInsets.symmetric(horizontal: Tokens.space[1], vertical: 2),
-                                        padding: EdgeInsets.symmetric(horizontal: Tokens.space[3], vertical: Tokens.space[2]),
-                                        decoration: BoxDecoration(color: p.incoming, borderRadius: BorderRadius.circular(Tokens.radius[2])),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(
-                                              m.preview != null ? CupertinoIcons.link : CupertinoIcons.eye_slash,
-                                              size: Tokens.listIconSmall,
-                                              color: p.secondaryLabel,
-                                            ),
-                                            SizedBox(width: Tokens.space[1]),
-                                            Text(l.firstMediaHidden, style: Tokens.preview.style.copyWith(color: p.secondaryLabel)),
-                                          ],
+                                      );
+                                    }
+                                    if (m.kind == 'opened') {
+                                      return Padding(
+                                        key: const Key('opened-line'),
+                                        padding: EdgeInsets.symmetric(vertical: Tokens.space[1]),
+                                        child: Center(
+                                          child: Text(l.viewOnceOpenedLine, style: Tokens.caption.style.copyWith(color: p.secondaryLabel)),
                                         ),
-                                      ),
-                                    );
-                                  }
-                                  // Reported as illegal by several people (or the operator):
-                                  // hidden in every app until the operator decides.
-                                  if (state!.trust.hidden.contains(m.id)) {
-                                    return GestureDetector(
-                                      onLongPress: isAdmin || m.mine ? () => menu(m) : null,
-                                      child: hiddenLine(
-                                        context,
-                                        Key('report-hidden-${m.id}'),
-                                        CupertinoIcons.exclamationmark_shield,
-                                        l.reportHiddenLine,
-                                        m.mine,
-                                      ),
-                                    );
-                                  }
-                                  // 478 "그냥 싫어요" → hidden on this phone only.
-                                  if (Features.chatSafety && dislikedIn(state!, widget.roomId).contains(m.id)) {
-                                    return hiddenLine(context, Key('disliked-${m.id}'), CupertinoIcons.eye_slash, l.reportHiddenMsg, false);
-                                  }
-                                  // New member's photo/video/link while the room's limit is on.
-                                  if (hiddenForNew(m)) {
-                                    return hiddenLine(context, Key('new-hidden-${m.id}'), CupertinoIcons.eye_slash, l.newMediaHidden, false);
-                                  }
-                                  final q = m.replyTo == null ? null : msgs.where((x) => x.id == m.replyTo).firstOrNull;
-                                  final focused = m.id == focusId;
-                                  return AnimatedContainer(
-                                    key: msgKeys.putIfAbsent(m.id, GlobalKey.new),
-                                    duration: const Duration(milliseconds: 200),
-                                    color: focused ? p.accent.withValues(alpha: 0.14) : p.accent.withValues(alpha: 0),
-                                    // Settings > Chats: double tap = my quick reaction (a
-                                    // plain pointer listener, so taps inside the bubble are
-                                    // not slowed down), swipe left = reply.
-                                    child: selected != null
-                                        ? GestureDetector(
-                                            key: Key('select-row-${m.id}'),
-                                            behavior: HitTestBehavior.opaque,
-                                            onTap: () => toggleSelect(m),
+                                      );
+                                    }
+                                    if (m.kind == 'call' && m.call != null) {
+                                      return CallLine(
+                                        key: Key('call-line-${m.id}'),
+                                        msg: m,
+                                        onCallBack: isGroup || isChannel ? null : (video) => startCall(context, widget.roomId, widget.title, video: video),
+                                      );
+                                    }
+                                    if (m.kind == 'verify') {
+                                      // A request to check each other's keys: a centred card
+                                      // (only the other person's request has a button).
+                                      return Padding(
+                                        key: Key('verify-line-${m.id}'),
+                                        padding: EdgeInsets.symmetric(vertical: Tokens.space[1]),
+                                        child: Center(
+                                          child: Container(
+                                            padding: EdgeInsets.fromLTRB(Tokens.space[3], Tokens.space[1], Tokens.space[1], Tokens.space[1]),
+                                            decoration: BoxDecoration(color: p.incoming, borderRadius: BorderRadius.circular(Tokens.capsule)),
                                             child: Row(
+                                              mainAxisSize: MainAxisSize.min,
                                               children: [
-                                                SelectCircle(on: selected!.contains(m.id)),
-                                                Expanded(
-                                                  child: IgnorePointer(
-                                                    child: Bubble(
-                                                      msg: m,
-                                                      roomId: widget.roomId,
-                                                      read: m.mine && readUntil != null && !m.time.isAfter(readUntil!),
-                                                      senderName: senderNameOf(m),
-                                                      senderTag: senderTagOf(m),
-                                                      senderAnon: anonMsg(m),
-                                                      senderFace: faceFor(m),
-                                                      quote: q,
-                                                      quoteName: q == null
-                                                          ? null
-                                                          : (anonMsg(q) ? titleOf(state!, widget.roomId, widget.title) : whoName(context, q.sender)),
-                                                      chatTitle: widget.title,
-                                                      reactions: isSaved ? savedTagReaction(m, tagOf) : shownReactions(m),
-                                                      hideCounts: hideCounts || isSaved,
-                                                      toDelete: marked.contains(m.id),
-                                                      toHide: veiledMsgs.contains(m.id),
+                                                Icon(CupertinoIcons.lock_shield, size: Tokens.listIconSmall, color: p.accent),
+                                                SizedBox(width: Tokens.space[1]),
+                                                Text(l.verifyRequestLine, style: Tokens.caption.style.copyWith(color: p.label)),
+                                                SizedBox(width: Tokens.space[1]),
+                                                if (!m.mine)
+                                                  GestureDetector(
+                                                    key: Key('verify-open-${m.id}'),
+                                                    onTap: () =>
+                                                        openSheet<void>(context, (_) => VerifyPage(userId: m.sender, name: displayId(m.sender), flowId: m.id)),
+                                                    child: Container(
+                                                      padding: EdgeInsets.symmetric(horizontal: Tokens.space[2], vertical: Tokens.space[0]),
+                                                      decoration: BoxDecoration(color: p.accent, borderRadius: BorderRadius.circular(Tokens.capsule)),
+                                                      child: Text(l.verifyOpen, style: Tokens.caption.style.copyWith(color: p.onAccent)),
                                                     ),
-                                                  ),
-                                                ),
+                                                  )
+                                                else
+                                                  SizedBox(width: Tokens.space[1]),
                                               ],
                                             ),
-                                          )
-                                        : SendFly(
-                                            key: ValueKey('fly-${m.id}'),
-                                            fly: flyIds.contains(m.id),
-                                            big: m.kind == 'sticker' || (m.kind == 'text' && isBigEmoji(m.body ?? '')),
-                                            onDone: () => flyIds.remove(m.id),
-                                            child: Listener(
-                                              onPointerUp: (e) => doubleTapCheck(m, e),
-                                              child: BubbleGestures(
-                                                // Veiled chats: holding shows the text, so a short
-                                                // tap opens the menu instead.
-                                                mine: m.mine,
-                                                onTap: veiled ? () => menu(m) : null,
-                                                onLongPress: veiled ? null : () => menu(m),
-                                                onReply: state!.on('swipe_reply', fallback: true) ? () => setState(() => replying = m) : null,
-                                                child: Bubble(
-                                                  msg: m,
-                                                  roomId: widget.roomId,
-                                                  read: m.mine && readUntil != null && !m.time.isAfter(readUntil!),
-                                                  senderName: senderNameOf(m),
-                                                  senderTag: senderTagOf(m),
-                                                  senderAnon: anonMsg(m),
-                                                  senderFace: faceFor(m),
-                                                  quote: q,
-                                                  quoteName: q == null
-                                                      ? null
-                                                      : (anonMsg(q) ? titleOf(state!, widget.roomId, widget.title) : whoName(context, q.sender)),
-                                                  onQuoteTap: !Features.tipsReply || m.replyTo == null ? null : () => jumpTo(m.replyTo!),
-                                                  toDelete: marked.contains(m.id),
-                                                  toHide: veiledMsgs.contains(m.id),
-                                                  onReaction: isSaved ? (_) => tagSaved([m.id]) : (key) => toggleReaction(m, key),
-                                                  onOpenOnce: () => openOnce(m),
-                                                  onCopyCode: copyFoundCode,
-                                                  protectedChat: protected,
-                                                  summarize: (isGroup || isChannel) && !protected,
-                                                  album: albums[m.id],
-                                                  onOpenPhoto: (photos, i) => openPhoto(photos, i),
-                                                  onPollChanged: load,
-                                                  chatTitle: widget.title,
-                                                  reactions: isSaved ? savedTagReaction(m, tagOf) : shownReactions(m),
-                                                  hideCounts: hideCounts || isSaved,
-                                                  threadCount: threads[m.id]?.length ?? 0,
-                                                  onThread: () => openThread(m),
-                                                  onShare:
-                                                      isChannel &&
-                                                          !protected &&
-                                                          !m.viewOnce &&
-                                                          m.body != null &&
-                                                          const ['text', 'image', 'video', 'audio', 'file', 'sticker'].contains(m.kind)
-                                                      ? () => sharePost(m)
-                                                      : null,
-                                                  onQuickForward: Features.channelTips ? (to) => quickForward(m, to) : null,
-                                                  onComments: isChannel && discussionName(state!, cfg) != null
-                                                      ? () => openChat(context, cfg['discussion'] as String, discussionName(state!, cfg)!)
-                                                      : null,
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                    // 커뮤니티: "이 그룹을 ○○ 커뮤니티에 추가했어요 · 보기" (centred, no bubble).
+                                    if (m.kind == 'card' && m.card?.kind == 'community') return CommunityCardBubble(card: m.card!);
+                                    // 사진 제안 (tip 373): photo in a circle + "사진 보기".
+                                    if (m.kind == 'card' && m.card?.kind == 'photo') {
+                                      final st = AppScope.of(context);
+                                      final who = aliasOf(st, m.sender);
+                                      return PhotoSuggestBubble(
+                                        m: m,
+                                        name: who.isNotEmpty ? who : (isGroup ? displayId(m.sender) : titleOf(st, widget.roomId, widget.title)),
+                                      );
+                                    }
+                                    if (suggestRow(context, m) case final w?) return w;
+                                    // "OO님이 메시지를 고정했어요": tap jumps to the pinned message.
+                                    if (m.kind == 'card' && m.card?.kind == 'pin') {
+                                      return PinLine(
+                                        key: Key('pin-line-${m.id}'),
+                                        who: m.mine ? null : whoName(context, m.sender).replaceFirst(RegExp('^@'), ''),
+                                        text: m.card!.text('text'),
+                                        onTap: () => jumpTo(m.card!.text('id')),
+                                      );
+                                    }
+                                    if (m.kind == 'timer') {
+                                      final secs = int.tryParse(m.body ?? '') ?? 0;
+                                      return Padding(
+                                        key: const Key('timer-line'),
+                                        padding: EdgeInsets.symmetric(vertical: Tokens.space[1]),
+                                        child: Center(
+                                          child: Container(
+                                            padding: EdgeInsets.symmetric(horizontal: Tokens.space[2], vertical: 3),
+                                            decoration: BoxDecoration(color: p.incoming, borderRadius: BorderRadius.circular(Tokens.capsule)),
+                                            child: Text(
+                                              secs == 0 ? l.timerOffLine : l.timerLine(timerLabel(context, secs)),
+                                              style: Tokens.caption.style.copyWith(color: p.secondaryLabel),
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                    // Someone new: photos, videos and link cards wait until I accept.
+                                    if (stranger && !m.mine && (m.kind == 'image' || m.kind == 'video' || m.preview != null)) {
+                                      return Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: Container(
+                                          key: Key('stranger-hidden-${m.id}'),
+                                          margin: EdgeInsets.symmetric(horizontal: Tokens.space[1], vertical: 2),
+                                          padding: EdgeInsets.symmetric(horizontal: Tokens.space[3], vertical: Tokens.space[2]),
+                                          decoration: BoxDecoration(color: p.incoming, borderRadius: BorderRadius.circular(Tokens.radius[2])),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(
+                                                m.preview != null ? CupertinoIcons.link : CupertinoIcons.eye_slash,
+                                                size: Tokens.listIconSmall,
+                                                color: p.secondaryLabel,
+                                              ),
+                                              SizedBox(width: Tokens.space[1]),
+                                              Text(l.firstMediaHidden, style: Tokens.preview.style.copyWith(color: p.secondaryLabel)),
+                                            ],
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                    // Reported as illegal by several people (or the operator):
+                                    // hidden in every app until the operator decides.
+                                    if (state!.trust.hidden.contains(m.id)) {
+                                      return GestureDetector(
+                                        onLongPress: isAdmin || m.mine ? () => menu(m) : null,
+                                        child: hiddenLine(
+                                          context,
+                                          Key('report-hidden-${m.id}'),
+                                          CupertinoIcons.exclamationmark_shield,
+                                          l.reportHiddenLine,
+                                          m.mine,
+                                        ),
+                                      );
+                                    }
+                                    // 478 "그냥 싫어요" → hidden on this phone only.
+                                    if (Features.chatSafety && dislikedIn(state!, widget.roomId).contains(m.id)) {
+                                      return hiddenLine(context, Key('disliked-${m.id}'), CupertinoIcons.eye_slash, l.reportHiddenMsg, false);
+                                    }
+                                    // New member's photo/video/link while the room's limit is on.
+                                    if (hiddenForNew(m)) {
+                                      return hiddenLine(context, Key('new-hidden-${m.id}'), CupertinoIcons.eye_slash, l.newMediaHidden, false);
+                                    }
+                                    final q = m.replyTo == null ? null : msgs.where((x) => x.id == m.replyTo).firstOrNull;
+                                    final focused = m.id == focusId;
+                                    return AnimatedContainer(
+                                      key: msgKeys.putIfAbsent(m.id, GlobalKey.new),
+                                      duration: const Duration(milliseconds: 200),
+                                      color: focused ? p.accent.withValues(alpha: 0.14) : p.accent.withValues(alpha: 0),
+                                      // Settings > Chats: double tap = my quick reaction (a
+                                      // plain pointer listener, so taps inside the bubble are
+                                      // not slowed down), swipe left = reply.
+                                      child: selected != null
+                                          ? GestureDetector(
+                                              key: Key('select-row-${m.id}'),
+                                              behavior: HitTestBehavior.opaque,
+                                              onTap: () => toggleSelect(m),
+                                              child: Row(
+                                                children: [
+                                                  SelectCircle(on: selected!.contains(m.id)),
+                                                  Expanded(
+                                                    child: IgnorePointer(
+                                                      child: Bubble(
+                                                        msg: m,
+                                                        roomId: widget.roomId,
+                                                        read: m.mine && readUntil != null && !m.time.isAfter(readUntil!),
+                                                        senderName: senderNameOf(m),
+                                                        senderTag: senderTagOf(m),
+                                                        senderAnon: anonMsg(m),
+                                                        senderFace: faceFor(m),
+                                                        quote: q,
+                                                        quoteName: q == null
+                                                            ? null
+                                                            : (anonMsg(q) ? titleOf(state!, widget.roomId, widget.title) : whoName(context, q.sender)),
+                                                        chatTitle: widget.title,
+                                                        reactions: isSaved ? savedTagReaction(m, tagOf) : shownReactions(m),
+                                                        hideCounts: hideCounts || isSaved,
+                                                        toDelete: marked.contains(m.id),
+                                                        toHide: veiledMsgs.contains(m.id),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            )
+                                          : SendFly(
+                                              key: ValueKey('fly-${m.id}'),
+                                              fly: flyIds.contains(m.id),
+                                              big: m.kind == 'sticker' || (m.kind == 'text' && isBigEmoji(m.body ?? '')),
+                                              onDone: () => flyIds.remove(m.id),
+                                              child: Listener(
+                                                onPointerUp: (e) => doubleTapCheck(m, e),
+                                                child: BubbleGestures(
+                                                  // Veiled chats: holding shows the text, so a short
+                                                  // tap opens the menu instead.
+                                                  mine: m.mine,
+                                                  onTap: veiled ? () => menu(m) : null,
+                                                  onLongPress: veiled ? null : () => menu(m),
+                                                  onReply: state!.on('swipe_reply', fallback: true) ? () => setState(() => replying = m) : null,
+                                                  child: Bubble(
+                                                    msg: m,
+                                                    roomId: widget.roomId,
+                                                    read: m.mine && readUntil != null && !m.time.isAfter(readUntil!),
+                                                    senderName: senderNameOf(m),
+                                                    senderTag: senderTagOf(m),
+                                                    senderAnon: anonMsg(m),
+                                                    senderFace: faceFor(m),
+                                                    quote: q,
+                                                    quoteName: q == null
+                                                        ? null
+                                                        : (anonMsg(q) ? titleOf(state!, widget.roomId, widget.title) : whoName(context, q.sender)),
+                                                    onQuoteTap: !Features.tipsReply || m.replyTo == null ? null : () => jumpTo(m.replyTo!),
+                                                    toDelete: marked.contains(m.id),
+                                                    toHide: veiledMsgs.contains(m.id),
+                                                    onReaction: isSaved ? (_) => tagSaved([m.id]) : (key) => toggleReaction(m, key),
+                                                    onOpenOnce: () => openOnce(m),
+                                                    onCopyCode: copyFoundCode,
+                                                    protectedChat: protected,
+                                                    summarize: (isGroup || isChannel) && !protected,
+                                                    album: albums[m.id],
+                                                    onOpenPhoto: (photos, i) => openPhoto(photos, i),
+                                                    onPollChanged: load,
+                                                    chatTitle: widget.title,
+                                                    reactions: isSaved ? savedTagReaction(m, tagOf) : shownReactions(m),
+                                                    hideCounts: hideCounts || isSaved,
+                                                    threadCount: threads[m.id]?.length ?? 0,
+                                                    onThread: () => openThread(m),
+                                                    onShare:
+                                                        isChannel &&
+                                                            !protected &&
+                                                            !m.viewOnce &&
+                                                            m.body != null &&
+                                                            const ['text', 'image', 'video', 'audio', 'file', 'sticker'].contains(m.kind)
+                                                        ? () => sharePost(m)
+                                                        : null,
+                                                    onQuickForward: Features.channelTips ? (to) => quickForward(m, to) : null,
+                                                    onComments: isChannel && discussionName(state!, cfg) != null
+                                                        ? () => openChat(context, cfg['discussion'] as String, discussionName(state!, cfg)!)
+                                                        : null,
+                                                  ),
                                                 ),
                                               ),
                                             ),
-                                          ),
-                                  );
-                                }),
+                                    );
+                                  }),
+                                ),
                               ),
                             ),
                           ),
@@ -5304,319 +5401,322 @@ class _ChatPageState extends State<ChatPage> {
                         physics: const AlwaysScrollableScrollPhysics(),
                         padding: EdgeInsets.symmetric(horizontal: Tokens.space[1], vertical: Tokens.space[1]),
                         itemCount: rows.length + 1,
-                        itemBuilder: (c, i) => withTopicLine(
+                        itemBuilder: (c, i) => withDayLine(
                           rows,
                           i,
-                          dustRow(rows, i, () {
-                            if (i == rows.length && rows.isEmpty && loadedOnce && dmMine) {
-                              return SizedBox(
-                                height: MediaQuery.sizeOf(context).height * .55,
-                                child: ChannelDmEmpty(channelName: widget.title),
-                              );
-                            }
-                            if (i == rows.length && rows.isEmpty && helloShown) {
-                              // A new 1:1 chat: the hello card in the middle (TelegramTips 80).
-                              return SizedBox(
-                                height: MediaQuery.sizeOf(context).height * .62,
-                                child: Column(
-                                  children: [
-                                    Expanded(
-                                      child: FirstHelloCard(
-                                        roomId: widget.roomId,
-                                        name: titleOf(AppScope.of(context), widget.roomId, widget.title),
-                                        onSend: (id) async {
-                                          await state!.backend.sendSticker(widget.roomId, id);
-                                          await load();
-                                        },
+                          withTopicLine(
+                            rows,
+                            i,
+                            dustRow(rows, i, () {
+                              if (i == rows.length && rows.isEmpty && loadedOnce && dmMine) {
+                                return SizedBox(
+                                  height: MediaQuery.sizeOf(context).height * .55,
+                                  child: ChannelDmEmpty(channelName: widget.title),
+                                );
+                              }
+                              if (i == rows.length && rows.isEmpty && helloShown) {
+                                // A new 1:1 chat: the hello card in the middle (TelegramTips 80).
+                                return SizedBox(
+                                  height: MediaQuery.sizeOf(context).height * .62,
+                                  child: Column(
+                                    children: [
+                                      Expanded(
+                                        child: FirstHelloCard(
+                                          roomId: widget.roomId,
+                                          name: titleOf(AppScope.of(context), widget.roomId, widget.title),
+                                          onSend: (id) async {
+                                            await state!.backend.sendSticker(widget.roomId, id);
+                                            await load();
+                                          },
+                                        ),
                                       ),
-                                    ),
-                                    noticePill(l.encryptedNotice, const Key('e2e-notice')),
-                                  ],
-                                ),
-                              );
-                            }
-                            if (i == rows.length) {
-                              return Padding(
-                                padding: EdgeInsets.all(Tokens.space[3]),
-                                child: noticePill(guarded ? l.guardNotice : l.encryptedNotice, Key(guarded ? 'guard-notice' : 'e2e-notice')),
-                              );
-                            }
-                            final m = rows[rows.length - 1 - i];
-                            // 캡처 알림: a centre line, not a message.
-                            if (m.kind == 'shot') return shotLine(context, m);
-                            noteSeen(m.id);
-                            // 다른 앱 대화 가져오기: the import line and its messages.
-                            if (m.kind == 'card' && m.card?.kind == 'import') {
-                              return ImportCardLine(
-                                key: Key('import-card-${m.id}'),
-                                msg: m,
-                                who: whoName(context, m.sender).replaceFirst(RegExp('^@'), ''),
-                                onDelete: m.mine ? () => startDelete([m.id]) : null,
-                              );
-                            }
-                            if (m.imported != null) {
-                              final at = rows.length - 1 - i;
-                              final prev = at > 0 ? rows[at - 1] : null;
-                              final newDay = prev == null || !(prev.time.year == m.time.year && prev.time.month == m.time.month && prev.time.day == m.time.day);
-                              return importedRow(context, m, newDay);
-                            }
-                            if (m.kind == 'welcome') {
-                              return WelcomeBubble(
-                                roomId: widget.roomId,
-                                roomName: titleOf(AppScope.of(context), widget.roomId, widget.title),
-                                texts: roomTexts,
-                                channel: isChannel,
-                                onHold: () => deleteWelcome(context, widget.roomId),
-                              );
-                            }
-                            if (m.kind == 'room_photo') {
-                              final kind = isChannel ? 'channel' : 'group';
-                              // A new photo line: fetch the photo again (once per line).
-                              if (photoLines.add(m.id)) AppScope.read(context).roomPhoto(widget.roomId, fresh: true);
-                              final who = memberOf[m.sender]?.name ?? displayId(m.sender);
-                              return Padding(
-                                key: Key('room-photo-line-${m.id}'),
-                                padding: EdgeInsets.symmetric(vertical: Tokens.space[1]),
-                                child: Center(
-                                  child: Text(
-                                    m.mine ? l.roomPhotoLineMine(kind, m.body ?? 'set') : l.roomPhotoLine(who, kind, m.body ?? 'set'),
-                                    textAlign: TextAlign.center,
-                                    style: Tokens.caption.style.copyWith(color: p.secondaryLabel),
+                                      noticePill(l.encryptedNotice, const Key('e2e-notice')),
+                                    ],
                                   ),
-                                ),
-                              );
-                            }
-                            if (m.kind == 'opened') {
-                              return Padding(
-                                key: const Key('opened-line'),
-                                padding: EdgeInsets.symmetric(vertical: Tokens.space[1]),
-                                child: Center(
-                                  child: Text(l.viewOnceOpenedLine, style: Tokens.caption.style.copyWith(color: p.secondaryLabel)),
-                                ),
-                              );
-                            }
-                            if (m.kind == 'call' && m.call != null) {
-                              return CallLine(
-                                key: Key('call-line-${m.id}'),
-                                msg: m,
-                                onCallBack: isGroup || isChannel ? null : (video) => startCall(context, widget.roomId, widget.title, video: video),
-                              );
-                            }
-                            if (m.kind == 'verify') {
-                              // A request to check each other's keys: a centred card
-                              // (only the other person's request has a button).
-                              return Padding(
-                                key: Key('verify-line-${m.id}'),
-                                padding: EdgeInsets.symmetric(vertical: Tokens.space[1]),
-                                child: Center(
-                                  child: Container(
-                                    padding: EdgeInsets.fromLTRB(Tokens.space[3], Tokens.space[1], Tokens.space[1], Tokens.space[1]),
-                                    decoration: BoxDecoration(color: p.incoming, borderRadius: BorderRadius.circular(Tokens.capsule)),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(CupertinoIcons.lock_shield, size: Tokens.listIconSmall, color: p.accent),
-                                        SizedBox(width: Tokens.space[1]),
-                                        Text(l.verifyRequestLine, style: Tokens.caption.style.copyWith(color: p.label)),
-                                        SizedBox(width: Tokens.space[1]),
-                                        if (!m.mine)
-                                          GestureDetector(
-                                            key: Key('verify-open-${m.id}'),
-                                            onTap: () => openSheet<void>(context, (_) => VerifyPage(userId: m.sender, name: displayId(m.sender), flowId: m.id)),
-                                            child: Container(
-                                              padding: EdgeInsets.symmetric(horizontal: Tokens.space[2], vertical: Tokens.space[0]),
-                                              decoration: BoxDecoration(color: p.accent, borderRadius: BorderRadius.circular(Tokens.capsule)),
-                                              child: Text(l.verifyOpen, style: Tokens.caption.style.copyWith(color: p.onAccent)),
-                                            ),
-                                          )
-                                        else
-                                          SizedBox(width: Tokens.space[1]),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              );
-                            }
-                            // 커뮤니티: "이 그룹을 ○○ 커뮤니티에 추가했어요 · 보기" (centred, no bubble).
-                            if (m.kind == 'card' && m.card?.kind == 'community') return CommunityCardBubble(card: m.card!);
-                            // 사진 제안 (tip 373): photo in a circle + "사진 보기".
-                            if (m.kind == 'card' && m.card?.kind == 'photo') {
-                              final st = AppScope.of(context);
-                              final who = aliasOf(st, m.sender);
-                              return PhotoSuggestBubble(
-                                m: m,
-                                name: who.isNotEmpty ? who : (isGroup ? displayId(m.sender) : titleOf(st, widget.roomId, widget.title)),
-                              );
-                            }
-                            if (suggestRow(context, m) case final w?) return w;
-                            // "OO님이 메시지를 고정했어요": tap jumps to the pinned message.
-                            if (m.kind == 'card' && m.card?.kind == 'pin') {
-                              return PinLine(
-                                key: Key('pin-line-${m.id}'),
-                                who: m.mine ? null : whoName(context, m.sender).replaceFirst(RegExp('^@'), ''),
-                                text: m.card!.text('text'),
-                                onTap: () => jumpTo(m.card!.text('id')),
-                              );
-                            }
-                            if (m.kind == 'timer') {
-                              final secs = int.tryParse(m.body ?? '') ?? 0;
-                              return Padding(
-                                key: const Key('timer-line'),
-                                padding: EdgeInsets.symmetric(vertical: Tokens.space[1]),
-                                child: Center(
-                                  child: Container(
-                                    padding: EdgeInsets.symmetric(horizontal: Tokens.space[2], vertical: 3),
-                                    decoration: BoxDecoration(color: p.incoming, borderRadius: BorderRadius.circular(Tokens.capsule)),
+                                );
+                              }
+                              if (i == rows.length) {
+                                return topNotices(rows);
+                              }
+                              final m = rows[rows.length - 1 - i];
+                              // 캡처 알림: a centre line, not a message.
+                              if (m.kind == 'shot') return shotLine(context, m);
+                              noteSeen(m.id);
+                              // 다른 앱 대화 가져오기: the import line and its messages.
+                              if (m.kind == 'card' && m.card?.kind == 'import') {
+                                return ImportCardLine(
+                                  key: Key('import-card-${m.id}'),
+                                  msg: m,
+                                  who: whoName(context, m.sender).replaceFirst(RegExp('^@'), ''),
+                                  onDelete: m.mine ? () => startDelete([m.id]) : null,
+                                );
+                              }
+                              if (m.imported != null) {
+                                final at = rows.length - 1 - i;
+                                final prev = at > 0 ? rows[at - 1] : null;
+                                final newDay =
+                                    prev == null || !(prev.time.year == m.time.year && prev.time.month == m.time.month && prev.time.day == m.time.day);
+                                return importedRow(context, m, newDay);
+                              }
+                              if (m.kind == 'welcome') {
+                                return WelcomeBubble(
+                                  roomId: widget.roomId,
+                                  roomName: titleOf(AppScope.of(context), widget.roomId, widget.title),
+                                  texts: roomTexts,
+                                  channel: isChannel,
+                                  onHold: () => deleteWelcome(context, widget.roomId),
+                                );
+                              }
+                              if (m.kind == 'room_photo') {
+                                final kind = isChannel ? 'channel' : 'group';
+                                // A new photo line: fetch the photo again (once per line).
+                                if (photoLines.add(m.id)) AppScope.read(context).roomPhoto(widget.roomId, fresh: true);
+                                final who = memberOf[m.sender]?.name ?? displayId(m.sender);
+                                return Padding(
+                                  key: Key('room-photo-line-${m.id}'),
+                                  padding: EdgeInsets.symmetric(vertical: Tokens.space[1]),
+                                  child: Center(
                                     child: Text(
-                                      secs == 0 ? l.timerOffLine : l.timerLine(timerLabel(context, secs)),
+                                      m.mine ? l.roomPhotoLineMine(kind, m.body ?? 'set') : l.roomPhotoLine(who, kind, m.body ?? 'set'),
+                                      textAlign: TextAlign.center,
                                       style: Tokens.caption.style.copyWith(color: p.secondaryLabel),
                                     ),
                                   ),
-                                ),
-                              );
-                            }
-                            // Someone new: photos, videos and link cards wait until I accept.
-                            if (stranger && !m.mine && (m.kind == 'image' || m.kind == 'video' || m.preview != null)) {
-                              return Align(
-                                alignment: Alignment.centerLeft,
-                                child: Container(
-                                  key: Key('stranger-hidden-${m.id}'),
-                                  margin: EdgeInsets.symmetric(horizontal: Tokens.space[1], vertical: 2),
-                                  padding: EdgeInsets.symmetric(horizontal: Tokens.space[3], vertical: Tokens.space[2]),
-                                  decoration: BoxDecoration(color: p.incoming, borderRadius: BorderRadius.circular(Tokens.radius[2])),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        m.preview != null ? CupertinoIcons.link : CupertinoIcons.eye_slash,
-                                        size: Tokens.listIconSmall,
-                                        color: p.secondaryLabel,
-                                      ),
-                                      SizedBox(width: Tokens.space[1]),
-                                      Text(l.firstMediaHidden, style: Tokens.preview.style.copyWith(color: p.secondaryLabel)),
-                                    ],
+                                );
+                              }
+                              if (m.kind == 'opened') {
+                                return Padding(
+                                  key: const Key('opened-line'),
+                                  padding: EdgeInsets.symmetric(vertical: Tokens.space[1]),
+                                  child: Center(
+                                    child: Text(l.viewOnceOpenedLine, style: Tokens.caption.style.copyWith(color: p.secondaryLabel)),
                                   ),
-                                ),
-                              );
-                            }
-                            // Reported as illegal by several people (or the operator):
-                            // hidden in every app until the operator decides.
-                            if (state!.trust.hidden.contains(m.id)) {
-                              return GestureDetector(
-                                onLongPress: isAdmin || m.mine ? () => menu(m) : null,
-                                child: hiddenLine(context, Key('report-hidden-${m.id}'), CupertinoIcons.exclamationmark_shield, l.reportHiddenLine, m.mine),
-                              );
-                            }
-                            // 478 "그냥 싫어요" → hidden on this phone only.
-                            if (Features.chatSafety && dislikedIn(state!, widget.roomId).contains(m.id)) {
-                              return hiddenLine(context, Key('disliked-${m.id}'), CupertinoIcons.eye_slash, l.reportHiddenMsg, false);
-                            }
-                            // New member's photo/video/link while the room's limit is on.
-                            if (hiddenForNew(m)) {
-                              return hiddenLine(context, Key('new-hidden-${m.id}'), CupertinoIcons.eye_slash, l.newMediaHidden, false);
-                            }
-                            final q = m.replyTo == null ? null : msgs.where((x) => x.id == m.replyTo).firstOrNull;
-                            final focused = m.id == focusId;
-                            return AnimatedContainer(
-                              key: msgKeys.putIfAbsent(m.id, GlobalKey.new),
-                              duration: const Duration(milliseconds: 200),
-                              color: focused ? p.accent.withValues(alpha: 0.14) : p.accent.withValues(alpha: 0),
-                              // Settings > Chats: double tap = my quick reaction (a
-                              // plain pointer listener, so taps inside the bubble are
-                              // not slowed down), swipe left = reply.
-                              child: selected != null
-                                  ? GestureDetector(
-                                      key: Key('select-row-${m.id}'),
-                                      behavior: HitTestBehavior.opaque,
-                                      onTap: () => toggleSelect(m),
+                                );
+                              }
+                              if (m.kind == 'call' && m.call != null) {
+                                return CallLine(
+                                  key: Key('call-line-${m.id}'),
+                                  msg: m,
+                                  onCallBack: isGroup || isChannel ? null : (video) => startCall(context, widget.roomId, widget.title, video: video),
+                                );
+                              }
+                              if (m.kind == 'verify') {
+                                // A request to check each other's keys: a centred card
+                                // (only the other person's request has a button).
+                                return Padding(
+                                  key: Key('verify-line-${m.id}'),
+                                  padding: EdgeInsets.symmetric(vertical: Tokens.space[1]),
+                                  child: Center(
+                                    child: Container(
+                                      padding: EdgeInsets.fromLTRB(Tokens.space[3], Tokens.space[1], Tokens.space[1], Tokens.space[1]),
+                                      decoration: BoxDecoration(color: p.incoming, borderRadius: BorderRadius.circular(Tokens.capsule)),
                                       child: Row(
+                                        mainAxisSize: MainAxisSize.min,
                                         children: [
-                                          SelectCircle(on: selected!.contains(m.id)),
-                                          Expanded(
-                                            child: IgnorePointer(
-                                              child: Bubble(
-                                                msg: m,
-                                                roomId: widget.roomId,
-                                                read: m.mine && readUntil != null && !m.time.isAfter(readUntil!),
-                                                senderName: senderNameOf(m),
-                                                senderTag: senderTagOf(m),
-                                                senderAnon: anonMsg(m),
-                                                senderFace: faceFor(m),
-                                                quote: q,
-                                                quoteName: q == null
-                                                    ? null
-                                                    : (anonMsg(q) ? titleOf(state!, widget.roomId, widget.title) : whoName(context, q.sender)),
-                                                chatTitle: widget.title,
-                                                reactions: isSaved ? savedTagReaction(m, tagOf) : shownReactions(m),
-                                                hideCounts: hideCounts || isSaved,
-                                                toDelete: marked.contains(m.id),
-                                                toHide: veiledMsgs.contains(m.id),
+                                          Icon(CupertinoIcons.lock_shield, size: Tokens.listIconSmall, color: p.accent),
+                                          SizedBox(width: Tokens.space[1]),
+                                          Text(l.verifyRequestLine, style: Tokens.caption.style.copyWith(color: p.label)),
+                                          SizedBox(width: Tokens.space[1]),
+                                          if (!m.mine)
+                                            GestureDetector(
+                                              key: Key('verify-open-${m.id}'),
+                                              onTap: () =>
+                                                  openSheet<void>(context, (_) => VerifyPage(userId: m.sender, name: displayId(m.sender), flowId: m.id)),
+                                              child: Container(
+                                                padding: EdgeInsets.symmetric(horizontal: Tokens.space[2], vertical: Tokens.space[0]),
+                                                decoration: BoxDecoration(color: p.accent, borderRadius: BorderRadius.circular(Tokens.capsule)),
+                                                child: Text(l.verifyOpen, style: Tokens.caption.style.copyWith(color: p.onAccent)),
                                               ),
-                                            ),
-                                          ),
+                                            )
+                                          else
+                                            SizedBox(width: Tokens.space[1]),
                                         ],
                                       ),
-                                    )
-                                  : SendFly(
-                                      key: ValueKey('fly-${m.id}'),
-                                      fly: flyIds.contains(m.id),
-                                      big: m.kind == 'sticker' || (m.kind == 'text' && isBigEmoji(m.body ?? '')),
-                                      onDone: () => flyIds.remove(m.id),
-                                      child: Listener(
-                                        onPointerUp: (e) => doubleTapCheck(m, e),
-                                        child: BubbleGestures(
-                                          // Veiled chats: holding shows the text, so a short
-                                          // tap opens the menu instead.
-                                          mine: m.mine,
-                                          onTap: veiled ? () => menu(m) : null,
-                                          onLongPress: veiled ? null : () => menu(m),
-                                          onReply: state!.on('swipe_reply', fallback: true) ? () => setState(() => replying = m) : null,
-                                          child: Bubble(
-                                            msg: m,
-                                            roomId: widget.roomId,
-                                            read: m.mine && readUntil != null && !m.time.isAfter(readUntil!),
-                                            senderName: senderNameOf(m),
-                                            senderTag: senderTagOf(m),
-                                            senderAnon: anonMsg(m),
-                                            senderFace: faceFor(m),
-                                            quote: q,
-                                            quoteName: q == null
-                                                ? null
-                                                : (anonMsg(q) ? titleOf(state!, widget.roomId, widget.title) : whoName(context, q.sender)),
-                                            onQuoteTap: !Features.tipsReply || m.replyTo == null ? null : () => jumpTo(m.replyTo!),
-                                            toDelete: marked.contains(m.id),
-                                            toHide: veiledMsgs.contains(m.id),
-                                            onReaction: isSaved ? (_) => tagSaved([m.id]) : (key) => toggleReaction(m, key),
-                                            onOpenOnce: () => openOnce(m),
-                                            onCopyCode: copyFoundCode,
-                                            protectedChat: protected,
-                                            summarize: (isGroup || isChannel) && !protected,
-                                            album: albums[m.id],
-                                            onOpenPhoto: (photos, i) => openPhoto(photos, i),
-                                            onPollChanged: load,
-                                            chatTitle: widget.title,
-                                            reactions: isSaved ? savedTagReaction(m, tagOf) : shownReactions(m),
-                                            hideCounts: hideCounts || isSaved,
-                                            threadCount: threads[m.id]?.length ?? 0,
-                                            onThread: () => openThread(m),
-                                            onShare:
-                                                isChannel &&
-                                                    !protected &&
-                                                    !m.viewOnce &&
-                                                    m.body != null &&
-                                                    const ['text', 'image', 'video', 'audio', 'file', 'sticker'].contains(m.kind)
-                                                ? () => sharePost(m)
-                                                : null,
-                                            onQuickForward: Features.channelTips ? (to) => quickForward(m, to) : null,
-                                            onComments: isChannel && discussionName(state!, cfg) != null
-                                                ? () => openChat(context, cfg['discussion'] as String, discussionName(state!, cfg)!)
-                                                : null,
+                                    ),
+                                  ),
+                                );
+                              }
+                              // 커뮤니티: "이 그룹을 ○○ 커뮤니티에 추가했어요 · 보기" (centred, no bubble).
+                              if (m.kind == 'card' && m.card?.kind == 'community') return CommunityCardBubble(card: m.card!);
+                              // 사진 제안 (tip 373): photo in a circle + "사진 보기".
+                              if (m.kind == 'card' && m.card?.kind == 'photo') {
+                                final st = AppScope.of(context);
+                                final who = aliasOf(st, m.sender);
+                                return PhotoSuggestBubble(
+                                  m: m,
+                                  name: who.isNotEmpty ? who : (isGroup ? displayId(m.sender) : titleOf(st, widget.roomId, widget.title)),
+                                );
+                              }
+                              if (suggestRow(context, m) case final w?) return w;
+                              // "OO님이 메시지를 고정했어요": tap jumps to the pinned message.
+                              if (m.kind == 'card' && m.card?.kind == 'pin') {
+                                return PinLine(
+                                  key: Key('pin-line-${m.id}'),
+                                  who: m.mine ? null : whoName(context, m.sender).replaceFirst(RegExp('^@'), ''),
+                                  text: m.card!.text('text'),
+                                  onTap: () => jumpTo(m.card!.text('id')),
+                                );
+                              }
+                              if (m.kind == 'timer') {
+                                final secs = int.tryParse(m.body ?? '') ?? 0;
+                                return Padding(
+                                  key: const Key('timer-line'),
+                                  padding: EdgeInsets.symmetric(vertical: Tokens.space[1]),
+                                  child: Center(
+                                    child: Container(
+                                      padding: EdgeInsets.symmetric(horizontal: Tokens.space[2], vertical: 3),
+                                      decoration: BoxDecoration(color: p.incoming, borderRadius: BorderRadius.circular(Tokens.capsule)),
+                                      child: Text(
+                                        secs == 0 ? l.timerOffLine : l.timerLine(timerLabel(context, secs)),
+                                        style: Tokens.caption.style.copyWith(color: p.secondaryLabel),
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              }
+                              // Someone new: photos, videos and link cards wait until I accept.
+                              if (stranger && !m.mine && (m.kind == 'image' || m.kind == 'video' || m.preview != null)) {
+                                return Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: Container(
+                                    key: Key('stranger-hidden-${m.id}'),
+                                    margin: EdgeInsets.symmetric(horizontal: Tokens.space[1], vertical: 2),
+                                    padding: EdgeInsets.symmetric(horizontal: Tokens.space[3], vertical: Tokens.space[2]),
+                                    decoration: BoxDecoration(color: p.incoming, borderRadius: BorderRadius.circular(Tokens.radius[2])),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          m.preview != null ? CupertinoIcons.link : CupertinoIcons.eye_slash,
+                                          size: Tokens.listIconSmall,
+                                          color: p.secondaryLabel,
+                                        ),
+                                        SizedBox(width: Tokens.space[1]),
+                                        Text(l.firstMediaHidden, style: Tokens.preview.style.copyWith(color: p.secondaryLabel)),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              }
+                              // Reported as illegal by several people (or the operator):
+                              // hidden in every app until the operator decides.
+                              if (state!.trust.hidden.contains(m.id)) {
+                                return GestureDetector(
+                                  onLongPress: isAdmin || m.mine ? () => menu(m) : null,
+                                  child: hiddenLine(context, Key('report-hidden-${m.id}'), CupertinoIcons.exclamationmark_shield, l.reportHiddenLine, m.mine),
+                                );
+                              }
+                              // 478 "그냥 싫어요" → hidden on this phone only.
+                              if (Features.chatSafety && dislikedIn(state!, widget.roomId).contains(m.id)) {
+                                return hiddenLine(context, Key('disliked-${m.id}'), CupertinoIcons.eye_slash, l.reportHiddenMsg, false);
+                              }
+                              // New member's photo/video/link while the room's limit is on.
+                              if (hiddenForNew(m)) {
+                                return hiddenLine(context, Key('new-hidden-${m.id}'), CupertinoIcons.eye_slash, l.newMediaHidden, false);
+                              }
+                              final q = m.replyTo == null ? null : msgs.where((x) => x.id == m.replyTo).firstOrNull;
+                              final focused = m.id == focusId;
+                              return AnimatedContainer(
+                                key: msgKeys.putIfAbsent(m.id, GlobalKey.new),
+                                duration: const Duration(milliseconds: 200),
+                                color: focused ? p.accent.withValues(alpha: 0.14) : p.accent.withValues(alpha: 0),
+                                // Settings > Chats: double tap = my quick reaction (a
+                                // plain pointer listener, so taps inside the bubble are
+                                // not slowed down), swipe left = reply.
+                                child: selected != null
+                                    ? GestureDetector(
+                                        key: Key('select-row-${m.id}'),
+                                        behavior: HitTestBehavior.opaque,
+                                        onTap: () => toggleSelect(m),
+                                        child: Row(
+                                          children: [
+                                            SelectCircle(on: selected!.contains(m.id)),
+                                            Expanded(
+                                              child: IgnorePointer(
+                                                child: Bubble(
+                                                  msg: m,
+                                                  roomId: widget.roomId,
+                                                  read: m.mine && readUntil != null && !m.time.isAfter(readUntil!),
+                                                  senderName: senderNameOf(m),
+                                                  senderTag: senderTagOf(m),
+                                                  senderAnon: anonMsg(m),
+                                                  senderFace: faceFor(m),
+                                                  quote: q,
+                                                  quoteName: q == null
+                                                      ? null
+                                                      : (anonMsg(q) ? titleOf(state!, widget.roomId, widget.title) : whoName(context, q.sender)),
+                                                  chatTitle: widget.title,
+                                                  reactions: isSaved ? savedTagReaction(m, tagOf) : shownReactions(m),
+                                                  hideCounts: hideCounts || isSaved,
+                                                  toDelete: marked.contains(m.id),
+                                                  toHide: veiledMsgs.contains(m.id),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      )
+                                    : SendFly(
+                                        key: ValueKey('fly-${m.id}'),
+                                        fly: flyIds.contains(m.id),
+                                        big: m.kind == 'sticker' || (m.kind == 'text' && isBigEmoji(m.body ?? '')),
+                                        onDone: () => flyIds.remove(m.id),
+                                        child: Listener(
+                                          onPointerUp: (e) => doubleTapCheck(m, e),
+                                          child: BubbleGestures(
+                                            // Veiled chats: holding shows the text, so a short
+                                            // tap opens the menu instead.
+                                            mine: m.mine,
+                                            onTap: veiled ? () => menu(m) : null,
+                                            onLongPress: veiled ? null : () => menu(m),
+                                            onReply: state!.on('swipe_reply', fallback: true) ? () => setState(() => replying = m) : null,
+                                            child: Bubble(
+                                              msg: m,
+                                              roomId: widget.roomId,
+                                              read: m.mine && readUntil != null && !m.time.isAfter(readUntil!),
+                                              senderName: senderNameOf(m),
+                                              senderTag: senderTagOf(m),
+                                              senderAnon: anonMsg(m),
+                                              senderFace: faceFor(m),
+                                              quote: q,
+                                              quoteName: q == null
+                                                  ? null
+                                                  : (anonMsg(q) ? titleOf(state!, widget.roomId, widget.title) : whoName(context, q.sender)),
+                                              onQuoteTap: !Features.tipsReply || m.replyTo == null ? null : () => jumpTo(m.replyTo!),
+                                              toDelete: marked.contains(m.id),
+                                              toHide: veiledMsgs.contains(m.id),
+                                              onReaction: isSaved ? (_) => tagSaved([m.id]) : (key) => toggleReaction(m, key),
+                                              onOpenOnce: () => openOnce(m),
+                                              onCopyCode: copyFoundCode,
+                                              protectedChat: protected,
+                                              summarize: (isGroup || isChannel) && !protected,
+                                              album: albums[m.id],
+                                              onOpenPhoto: (photos, i) => openPhoto(photos, i),
+                                              onPollChanged: load,
+                                              chatTitle: widget.title,
+                                              reactions: isSaved ? savedTagReaction(m, tagOf) : shownReactions(m),
+                                              hideCounts: hideCounts || isSaved,
+                                              threadCount: threads[m.id]?.length ?? 0,
+                                              onThread: () => openThread(m),
+                                              onShare:
+                                                  isChannel &&
+                                                      !protected &&
+                                                      !m.viewOnce &&
+                                                      m.body != null &&
+                                                      const ['text', 'image', 'video', 'audio', 'file', 'sticker'].contains(m.kind)
+                                                  ? () => sharePost(m)
+                                                  : null,
+                                              onQuickForward: Features.channelTips ? (to) => quickForward(m, to) : null,
+                                              onComments: isChannel && discussionName(state!, cfg) != null
+                                                  ? () => openChat(context, cfg['discussion'] as String, discussionName(state!, cfg)!)
+                                                  : null,
+                                            ),
                                           ),
                                         ),
                                       ),
-                                    ),
-                            );
-                          }),
+                              );
+                            }),
+                          ),
                         ),
                       ).wrapWith(nextPull),
               ),
@@ -7242,34 +7342,87 @@ class _EncryptedImageState extends State<EncryptedImage> {
   Widget build(BuildContext context) {
     final p = paletteOf(context);
     final s = AppScope.of(context);
-    // Loading: the size it had before, so the row keeps its height.
-    final had = MediaSizes.of(widget.eventId);
-    Widget box(Widget child) => Container(
+    final l = L.of(context);
+    final m = widget.msg;
+    // Loading: the size it had before, else the shape the sender's phone
+    // wrote (fitted like the photo will be), so the row keeps its height.
+    final had = MediaSizes.of(widget.eventId) ?? _sentSize(m);
+    // A tiny blurred copy from the sender (Telegram-style): the photo can
+    // be guessed while it comes. Old messages: the plain grey box.
+    final blur = m?.blur;
+    Widget box(Widget child, {String? note}) => SizedBox(
+      key: const Key('photo-loading-box'),
       width: had?.width ?? 220,
       height: had?.height ?? 160,
-      color: p.secondaryLabel.withValues(alpha: 0.15),
-      alignment: Alignment.center,
-      child: child,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (blur != null)
+            ClipRect(
+              child: ImageFiltered(
+                imageFilter: ui.ImageFilter.blur(sigmaX: 6, sigmaY: 6, tileMode: TileMode.clamp),
+                child: Image.memory(blur, key: const Key('photo-blur'), fit: BoxFit.cover, gaplessPlayback: true),
+              ),
+            )
+          else
+            ColoredBox(color: p.secondaryLabel.withValues(alpha: 0.15)),
+          Center(child: child),
+          if (note != null)
+            Positioned(
+              left: Tokens.space[2],
+              right: Tokens.space[2],
+              bottom: Tokens.space[2],
+              child: Text(
+                note,
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Tokens.caption.style.copyWith(
+                  color: const Color(0xFFFFFFFF),
+                  fontWeight: FontWeight.w600,
+                  shadows: const [Shadow(color: Color(0x66000000), blurRadius: 3)],
+                ),
+              ),
+            ),
+        ],
+      ),
     );
+    final sizeNote = m == null ? null : sizeOf(m);
     if (bytes == null) {
       return GestureDetector(
         key: const Key('tap-to-download'),
         onTap: load,
-        child: box(
-          Container(
-            width: 44,
-            height: 44,
-            decoration: const BoxDecoration(color: Color(0x66000000), shape: BoxShape.circle),
-            child: const Icon(CupertinoIcons.arrow_down, color: Color(0xFFFFFFFF), size: 22),
-          ),
-        ),
+        child: box(const _PhotoMark(icon: CupertinoIcons.arrow_down), note: sizeNote),
       );
     }
     return FutureBuilder<List<int>>(
       future: bytes,
       builder: (c, snap) {
+        // Failed: say so and offer the retry, never an endless spinner.
+        if (snap.hasError) {
+          return GestureDetector(
+            key: const Key('photo-retry'),
+            onTap: load,
+            child: box(const _PhotoMark(icon: CupertinoIcons.arrow_clockwise), note: l.photoRetry),
+          );
+        }
         final data = snap.data;
-        if (data == null || data.isEmpty) return box(const CupertinoActivityIndicator());
+        if (data == null) {
+          // Coming: a turning ring with X that really stops it.
+          return GestureDetector(
+            key: const Key('photo-downloading'),
+            onTap: m == null ? null : () => unawaited(Downloads.instance.cancel(AppScope.read(context), m.fileId)),
+            child: box(const _PhotoMark(icon: CupertinoIcons.xmark, turning: true), note: sizeNote),
+          );
+        }
+        // Stopped with X (nothing came back): back to "tap to download".
+        if (data.isEmpty) {
+          return GestureDetector(
+            key: const Key('tap-to-download'),
+            onTap: load,
+            child: box(const _PhotoMark(icon: CupertinoIcons.arrow_down), note: sizeNote),
+          );
+        }
         final raw = Uint8List.fromList(data);
         final gif = raw.length > 4 && raw[0] == 0x47 && raw[1] == 0x49 && raw[2] == 0x46;
         return ConstrainedBox(
@@ -7292,6 +7445,99 @@ class _EncryptedImageState extends State<EncryptedImage> {
       },
     );
   }
+}
+
+/// The box shape from the sender's pixel size, fitted into the photo's
+/// 260 x 340 bubble (null = unknown).
+Size? _sentSize(Msg? m) {
+  final w = m?.mediaW, h = m?.mediaH;
+  if (w == null || h == null || w <= 0 || h <= 0) return null;
+  final k = [260 / w, 340 / h].reduce((a, b) => a < b ? a : b);
+  return Size(w * k, h * k);
+}
+
+/// Round dark mark in the middle of a photo box: ↓ download, X while it
+/// comes (with a turning ring), ↻ after a failure.
+class _PhotoMark extends StatefulWidget {
+  const _PhotoMark({required this.icon, this.turning = false});
+  final IconData icon;
+  final bool turning;
+  @override
+  State<_PhotoMark> createState() => _PhotoMarkState();
+}
+
+class _PhotoMarkState extends State<_PhotoMark> with SingleTickerProviderStateMixin {
+  late final AnimationController spin = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100));
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.turning) spin.repeat();
+  }
+
+  @override
+  void didUpdateWidget(_PhotoMark old) {
+    super.didUpdateWidget(old);
+    if (widget.turning && !spin.isAnimating) spin.repeat();
+    if (!widget.turning && spin.isAnimating) spin.stop();
+  }
+
+  @override
+  void dispose() {
+    spin.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const white = Color(0xFFFFFFFF);
+    return Container(
+      width: 48,
+      height: 48,
+      decoration: const BoxDecoration(color: Color(0x73000000), shape: BoxShape.circle),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          if (widget.turning)
+            Positioned.fill(
+              child: Padding(
+                padding: const EdgeInsets.all(5),
+                child: RotationTransition(
+                  turns: spin,
+                  child: const CustomPaint(painter: _ArcPainter()),
+                ),
+              ),
+            ),
+          Icon(widget.icon, color: white, size: 20),
+        ],
+      ),
+    );
+  }
+}
+
+class _ArcPainter extends CustomPainter {
+  const _ArcPainter();
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = Offset.zero & size;
+    final track = Paint()
+      ..color = const Color(0x4DFFFFFF)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.5;
+    canvas.drawOval(r.deflate(1.25), track);
+    canvas.drawArc(
+      r.deflate(1.25),
+      -1.57,
+      1.9,
+      false,
+      track
+        ..color = const Color(0xFFFFFFFF)
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_ArcPainter old) => false;
 }
 
 /// First frame only (a GIF that should not move).
@@ -8530,7 +8776,7 @@ class _ThreadPageState extends State<ThreadPage> {
     final p = paletteOf(context);
     return CupertinoPageScaffold(
       backgroundColor: p.chatBackground,
-      navigationBar: GlassTopBar.nav(leading: const GlassBack(), middle: Text(l.threadTitle), backgroundColor: p.chatBackground),
+      navigationBar: GlassTopBar.nav(fade: false, leading: const GlassBack(), middle: Text(l.threadTitle), backgroundColor: p.chatBackground),
       child: SafeArea(
         child: Column(
           children: [

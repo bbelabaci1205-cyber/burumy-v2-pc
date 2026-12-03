@@ -185,6 +185,9 @@ class RustBackend implements Backend {
     bubble: m.bubble,
     caption: m.caption,
     size: m.size?.toInt(),
+    blur: m.blur,
+    mediaW: m.mediaW,
+    mediaH: m.mediaH,
     meetup: m.meetup == null
         ? null
         : MeetupInfo(
@@ -422,15 +425,51 @@ class RustBackend implements Backend {
   }
 
   @override
+  Future<void> setLoginPassword(int kind, String? password) => _d.setLoginPassword(kind: kind, password: password);
+
+  @override
+  Future<bool?> loginPasswordIs(String password) async {
+    try {
+      return await _d.loginPasswordIs(password: password);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  List<String> takeNewPhones() {
+    try {
+      return _d.takeNewPhones();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// The app lock and the hide / delete passwords must differ from the
+  /// log-in password (Eric 2026-12-02: four passwords, 1 and 2 differ).
+  Future<void> _notLoginPassword(String password) async {
+    if (await loginPasswordIs(password) == true) throw const SameAsLoginPassword();
+  }
+
+  @override
   Future<void> setNormalPassword(String password, {String? old}) async {
+    await _notLoginPassword(password);
     final f = await _lock.read();
     await _lock.write(f == null || old == null ? await lockNew(normal: password) : await lockChangeNormal(file: f, old: old, new_: password));
   }
 
   @override
   Future<void> setExtraPassword(String normal, String role, String? password) async {
+    if (password != null) await _notLoginPassword(password);
     final f = (await _lock.read())!;
     await _lock.write(await lockSetExtra(file: f, normal: normal, role: role, pw: password));
+    // The same password logs in on a new device with the same effect
+    // (best effort: an old server, or the Matrix engine, has none).
+    if (role == 'hide' || role == 'delete') {
+      try {
+        await setLoginPassword(role == 'hide' ? 1 : 2, password);
+      } catch (_) {}
+    }
     // The normal password cannot tell whether a hide password was set
     // before: outside a hide session whatever was hidden is erased, so a
     // new hide password never opens it (검수 A4).
@@ -1405,7 +1444,16 @@ class RustBackend implements Backend {
 
   @override
   Future<String> nameCheck(String text, {bool displayName = false, bool room = false}) async {
-    if (_trust.isEmpty) return checkName(text, displayName: displayName || room);
+    if (_trust.isEmpty) {
+      // New engine: the delivery server holds v2's ID rules (5+ letters, the
+      // held lists). Older servers, display names and titles: our own words.
+      if (_mls && !displayName && !room) {
+        try {
+          return await _d.nameCheck(id: text.trim().toLowerCase());
+        } catch (_) {}
+      }
+      return checkName(text, displayName: displayName || room);
+    }
     final v = await _trustPost(
       'name_check',
       displayName

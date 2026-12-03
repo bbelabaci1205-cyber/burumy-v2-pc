@@ -64,25 +64,33 @@ class HSV {
 }
 
 Future<void> addPhotoSample(FakeBackend b, bool ko, List<int> clip, {List<int>? longClip}) async {
-  final photos = [for (var i = 0; i < 14; i++) await _draw(i, shot: i == 3 || i == 9)];
+  // Drawn after the first screen shows (opens faster); the chat below waits for them.
+  final drawn = b.later(() async {
+    final photos = [for (var i = 0; i < 14; i++) await _draw(i, shot: i == 3 || i == 9)];
+    for (var i = 0; i < 3; i++) {
+      b.files['al$i'] = photos[i + 4];
+    }
+    b.files['sp0'] = photos[6];
+    final media = <PhoneMedia>[for (var i = 0; i < photos.length; i++) PhoneMedia('p$i', photos[i])];
+    // One "video" in the grid (the live clip), second place.
+    media.insert(1, PhoneMedia('v0', photos[2], video: true, duration: const Duration(seconds: 3)));
+    // A longer one to try 자르기·회전 on (tip 56).
+    if (longClip != null) media.insert(3, PhoneMedia('v1', photos[10], video: true, duration: const Duration(seconds: 40)));
+    return (photos: photos, media: media);
+  });
   final shots = {3, 9};
   final favs = {0, 5, 7};
-  final media = <PhoneMedia>[for (var i = 0; i < photos.length; i++) PhoneMedia('p$i', photos[i])];
-  // One "video" in the grid (the live clip), second place.
-  media.insert(1, PhoneMedia('v0', photos[2], video: true, duration: const Duration(seconds: 3)));
-  // A longer one to try 자르기·회전 on (tip 56).
-  if (longClip != null) media.insert(3, PhoneMedia('v1', photos[10], video: true, duration: const Duration(seconds: 40)));
-  List<PhoneMedia> only(bool Function(PhoneMedia m) keep) => media.where(keep).toList();
-  Phone.debugRecent = (_) async => media;
+  Future<List<PhoneMedia>> only(bool Function(PhoneMedia m) keep) async => (await drawn).media.where(keep).toList();
+  Phone.debugRecent = (_) async => (await drawn).media;
   Phone.debugAlbumRecent = (_, album) async => switch (album) {
     'favorites' => only((m) => favs.contains(int.tryParse(m.id.substring(1)) ?? -1) && !m.video),
     'videos' => only((m) => m.video),
     'screenshots' => only((m) => !m.video && shots.contains(int.parse(m.id.substring(1)))),
     'c:trip' => only((m) => !m.video && !shots.contains(int.parse(m.id.substring(1))) && int.parse(m.id.substring(1)) < 8),
-    _ => media,
+    _ => (await drawn).media,
   };
   Phone.debugAlbums = () async => [
-    PhoneAlbum(PhoneAlbum.recentsId, media.length),
+    PhoneAlbum(PhoneAlbum.recentsId, (await drawn).media.length),
     PhoneAlbum('favorites', favs.length),
     const PhoneAlbum('videos', 1),
     PhoneAlbum('screenshots', shots.length),
@@ -94,7 +102,7 @@ Future<void> addPhotoSample(FakeBackend b, bool ko, List<int> clip, {List<int>? 
   Phone.debugLoadFile = (id) async => switch (id) {
     'v0' => PhoneFile('clip.mp4', Uint8List.fromList(clip)),
     'v1' => PhoneFile('walk.mp4', Uint8List.fromList(longClip ?? clip)),
-    _ => PhoneFile('photo$id.png', photos[int.parse(id.substring(1))]),
+    _ => PhoneFile('photo$id.png', (await drawn).photos[int.parse(id.substring(1))]),
   };
   // Look-only demo: the editor works, but a browser can't cut a video, so
   // the demo sends the clip as it is (phones make the real cut one).
@@ -105,10 +113,6 @@ Future<void> addPhotoSample(FakeBackend b, bool ko, List<int> clip, {List<int>? 
   const id = '!photos';
   b.names[id] = ko ? '정다은' : 'Daeun Jung';
   b.peers[id] = '@daeun:test';
-  for (var i = 0; i < 3; i++) {
-    b.files['al$i'] = photos[i + 4];
-  }
-  b.files['sp0'] = photos[6];
   b.files['gif0'] = clip;
   b.rooms
     ..remove(id)

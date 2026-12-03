@@ -8,6 +8,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 
 import '../core/app_state.dart';
+import '../core/room_links.dart' show prettyUrl;
 import '../core/code_colors.dart';
 import '../core/date_mark.dart';
 import '../core/features.dart';
@@ -262,7 +263,7 @@ class _FormattedTextState extends State<FormattedText> {
     for (final m in _bare.allMatches(s)) {
       if (m.start > at) out.addAll(times(s.substring(at, m.start), st));
       final url = m.group(0)!;
-      out.add(TextSpan(text: url, style: st.merge(linkStyle), recognizer: tap(() => open(url))));
+      out.add(TextSpan(text: prettyUrl(url), style: st.merge(linkStyle), recognizer: tap(() => open(url))));
       at = m.end;
     }
     if (at < s.length) out.addAll(times(s.substring(at), st));

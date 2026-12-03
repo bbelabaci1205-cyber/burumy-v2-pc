@@ -38,8 +38,7 @@ void main() {
     await t.pumpWidget(BurumyApp(state: s));
     await t.pumpAndSettle();
     await t.enterText(find.byKey(const Key('auth-id')), 'samsung');
-    await t.enterText(find.byKey(const Key('auth-pw')), 'abcd1234');
-    await t.tap(find.byKey(const Key('auth-submit')));
+    await t.tap(find.byKey(const Key('auth-next')));
     await t.pumpAndSettle();
     await expectLater(find.byType(CupertinoApp), matchesGoldenFile('shots/ko_30_reserved_id.png'));
     await t.tap(find.byKey(const Key('auth-claim-open')));

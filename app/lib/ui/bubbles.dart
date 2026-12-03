@@ -221,12 +221,7 @@ class _BubblePopPageState extends State<BubblePopPage> {
       backgroundColor: p.background,
       navigationBar: GlassTopBar.nav(
         middle: Text(widget.name),
-        leading: CupertinoButton(
-          key: const Key('bubble-close'),
-          padding: EdgeInsets.zero,
-          onPressed: () => Navigator.pop(context),
-          child: Icon(CupertinoIcons.xmark, color: p.label),
-        ),
+        leading: const KeyedSubtree(key: Key('bubble-close'), child: GlassBack(close: true)),
         backgroundColor: p.background,
         border: null,
       ),
@@ -358,7 +353,7 @@ class _SendBubblePageState extends State<SendBubblePage> {
       backgroundColor: p.background,
       navigationBar: GlassTopBar.nav(
         middle: Text(l.bubbleSendTitle),
-        leading: CupertinoButton(padding: EdgeInsets.zero, onPressed: () => Navigator.pop(context), child: Text(l.cancel)),
+        leading: const GlassBack(close: true),
         backgroundColor: p.background,
         border: null,
       ),

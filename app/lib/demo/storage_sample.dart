@@ -77,7 +77,7 @@ void addStorageSample(FakeBackend b, bool ko, {required List<int> tone, required
   b.rooms['!r3']?.add(
     Msg(
       id: 'st-tone',
-      sender: '@mom:test',
+      sender: '@mum:test',
       body: 'voice.wav',
       time: now.subtract(const Duration(minutes: 4)),
       mine: false,
@@ -98,6 +98,28 @@ void addStorageSample(FakeBackend b, bool ko, {required List<int> tone, required
   try {
     folders.addAll(jsonDecode(b.prefs['folders'] ?? '[]') as List);
   } catch (_) {}
+  // Two more, so the folder tabs show off (Eric 2026-12-03 "폴더 나누는
+  // 기능"): people only (Telegram's 개인) and the groups with 주제.
+  folders.add({
+    'id': 'st-personal',
+    'name': name('개인', 'Personal'),
+    'kinds': ['contacts', 'noncontacts'],
+    'include': <String>[],
+    'exclude': <String>[],
+    'skip': <String>[],
+    'emoji': '',
+    'color': -1,
+  });
+  folders.add({
+    'id': 'st-clubs',
+    'name': name('모임', 'Clubs'),
+    'kinds': <String>[],
+    'include': ['!science', '!trip-topics', '!study-topics'],
+    'exclude': <String>[],
+    'skip': <String>[],
+    'emoji': '',
+    'color': -1,
+  });
   folders.add({
     'id': 'st-hobby',
     'name': name('동네·취미', 'Local & hobby'),

@@ -113,6 +113,9 @@ class Msg {
     this.mediaFrom,
     this.mediaChanged = false,
     this.postAs,
+    this.blur,
+    this.mediaW,
+    this.mediaH,
   });
   final String id;
 
@@ -130,6 +133,14 @@ class Msg {
   /// 보내는 이름 (tips 472 + 310): who it was sent as, if not the sender
   /// themself (the app checks the claim before showing it).
   final PostAs? postAs;
+
+  /// Tiny blurred JPEG of a photo (made by the sender's phone), shown
+  /// while the real photo downloads; null for old messages and view-once.
+  final Uint8List? blur;
+
+  /// Photo size in pixels from the sender (keeps the box shape).
+  final int? mediaW;
+  final int? mediaH;
 
   /// 다른 앱 대화 가져오기: brought in from KakaoTalk, WhatsApp or Telegram
   /// (core/imported.dart), shown with a "가져옴" mark; null = sent here.
@@ -275,6 +286,9 @@ class Msg {
     size: size,
     imported: imported,
     postAs: postAs,
+    blur: blur,
+    mediaW: mediaW,
+    mediaH: mediaH,
     captionAbove: captionAbove,
     mediaFrom: mediaFrom,
     mediaChanged: mediaChanged,
@@ -318,6 +332,10 @@ class Msg {
     mediaFrom: mediaFrom ?? this.mediaFrom,
     mediaChanged: mediaChanged || mediaFrom != null,
     postAs: postAs,
+    // A new photo has no blurred preview of its own yet.
+    blur: mediaFrom != null ? null : blur,
+    mediaW: mediaFrom != null ? null : mediaW,
+    mediaH: mediaFrom != null ? null : mediaH,
   );
 
   /// Same message with another link card (or none).
@@ -360,6 +378,9 @@ class Msg {
     mediaFrom: mediaFrom,
     mediaChanged: mediaChanged,
     postAs: postAs,
+    blur: blur,
+    mediaW: mediaW,
+    mediaH: mediaH,
   );
 }
 
@@ -1075,6 +1096,11 @@ class Community {
   ];
 }
 
+/// The app lock, hide or delete password was the log-in password.
+class SameAsLoginPassword implements Exception {
+  const SameAsLoginPassword();
+}
+
 abstract class Backend {
   /// The time now (the look-only demo keeps its own fixed clock).
   DateTime get clock;
@@ -1197,6 +1223,18 @@ abstract class Backend {
 
   /// Friends (user ids) who deleted a 1:1 chat for both; told once.
   Future<List<String>> takeEraseNotices();
+
+  /// 비밀번호 로그인 (new engine, Eric 2026-12-02): keep (or drop, null)
+  /// the sealed log-in copy for kind 1 hide / 2 delete password. Kind 0
+  /// (the log-in password) is set by sign-up and changePassword.
+  Future<void> setLoginPassword(int kind, String? password) async {}
+
+  /// Is this my log-in password? null: this device can't tell.
+  Future<bool?> loginPasswordIs(String password) async => null;
+
+  /// New phones of mine that came in with my ID and password since the
+  /// last call (the 새 로그인 card then checks my devices at once).
+  List<String> takeNewPhones() => const [];
 
   // 내 기기끼리 (Telegram tips 241 + 329).
 

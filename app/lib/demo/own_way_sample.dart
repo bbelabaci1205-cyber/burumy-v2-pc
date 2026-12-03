@@ -104,7 +104,8 @@ void addOwnWaySample(FakeBackend b, bool ko, {required List<int> photo, required
       eventId: 'fd0',
       sender: '@me:test',
       mine: true,
-      time: now.subtract(const Duration(hours: 8)),
+      // Real now like the friends' posts (b.clock put it 9 days back, last in the feed).
+      time: DateTime.now().subtract(const Duration(hours: 8)),
       kind: 'text',
       caption: ko ? '이번 주 목표: 매일 30분 걷기 🚶 같이 할 사람?' : 'Goal this week: 30 min walk every day 🚶 who is in?',
       feed: true,

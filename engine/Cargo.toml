@@ -93,7 +93,9 @@ web-sys = { version = "0.3.107", optional = true, features = ["Window", "Event",
 matrix-sdk = { version = "0.19.1", default-features = false, features = ["e2e-encryption", "indexeddb", "js", "automatic-room-key-forwarding", "experimental-send-custom-to-device"] }
 
 [features]
-mls = ["dep:burumy_mls", "dep:burumy_mls_proto", "dep:tokio", "dep:image", "dep:wasm-bindgen", "dep:wasm-bindgen-futures", "dep:js-sys", "dep:web-sys"]
+mls = ["dep:burumy_mls", "dep:burumy_mls_proto", "dep:tokio", "media-blur", "dep:wasm-bindgen", "dep:wasm-bindgen-futures", "dep:js-sys", "dep:web-sys"]
+# Blurred photo previews made before sending (needs the image decoder).
+media-blur = ["dep:image"]
 # Try the whole engine on the MLS transport (not for release yet).
 mls-active = ["mls"]
 # Test only: server address "local" = the delivery server inside the page,

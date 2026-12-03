@@ -662,5 +662,6 @@ String nameRefusal(L l, String why, {bool id = false}) => switch (why) {
   'reserved_owner' => id ? l.idReservedOwner : l.roomReservedOwner,
   'reserved_sale' => l.idReservedSale,
   'lookalike' => l.idLookalikeRefused,
+  'taken' => l.idTaken,
   _ => '',
 };

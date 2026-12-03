@@ -185,3 +185,74 @@ async fn the_preview_world_plays() {
     eprintln!("calls {:?}", calls.iter().map(|c| (&c.state, c.started_at, c.ended_at)).collect::<Vec<_>>());
     assert_eq!(e.t.rooms(Membership::Joined).len(), rooms);
 }
+
+/// A world played before the script grew (Eric 2026-12-03: a group made
+/// before 주제 came had no topic tabs): only the steps marked "catch_up"
+/// come, once, and the old chats get nothing twice.
+#[tokio::test]
+async fn an_older_world_catches_up_once() {
+    let _g = ONE_WORLD.lock().await;
+    let old = serde_json::json!({
+        "people": { "mina": { "name": "김민지" }, "leo": { "name": "박서준" } },
+        "rooms": {
+            "r0": { "kind": "dm", "by": "mina", "with": ["mina", "me"] },
+            "club": { "kind": "group", "name": "과학 동아리", "by": "me", "with": ["me", "mina", "leo"] }
+        },
+        "ops": [
+            { "room": "r0", "from": "mina", "op": "text", "body": "하나" },
+            { "room": "club", "from": "leo", "op": "text", "body": "안녕" },
+            { "room": "r0", "from": "mina", "op": "text", "body": "둘" }
+        ]
+    });
+    crate::local_world::set_script(&old.to_string(), vec![]).unwrap();
+    let d = std::env::temp_dir().join(format!("burumy-engine-catchup-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    let e = Engine::open("local", &d, "pass").await.unwrap();
+    e.register("eric3", "unused-pass-1", None).await.unwrap();
+    for _ in 0..3 {
+        e.sync_once().await.unwrap();
+    }
+    // The app now hands in a longer script: the topic list for the club
+    // and a whole new group, in the middle of the old steps.
+    let new = serde_json::json!({
+        "people": { "mina": { "name": "김민지" }, "leo": { "name": "박서준" }, "yuna": { "name": "유나" } },
+        "rooms": {
+            "r0": { "kind": "dm", "by": "mina", "with": ["mina", "me"] },
+            "club": { "kind": "group", "name": "과학 동아리", "by": "me", "with": ["me", "mina", "leo"] },
+            "trip": { "kind": "group", "name": "제주 여행 모임", "by": "yuna", "with": ["yuna", "me"] }
+        },
+        "ops": [
+            { "room": "trip", "from": "yuna", "op": "text", "body": "제주 가요", "catch_up": "trip#0" },
+            { "room": "r0", "from": "mina", "op": "text", "body": "하나" },
+            { "room": "club", "from": "me", "op": "config", "key": "topics", "value": { "h": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }, "catch_up": "topics:club:config" },
+            { "room": "club", "from": "leo", "op": "text", "body": "안녕" },
+            { "room": "trip", "from": "yuna", "op": "text", "body": "일정 올려요", "topic": "tplan", "catch_up": "trip#1" },
+            { "room": "r0", "from": "mina", "op": "text", "body": "둘" }
+        ]
+    });
+    crate::local_world::set_script(&new.to_string(), vec![]).unwrap();
+    for _ in 0..4 {
+        e.sync_once().await.unwrap();
+    }
+    let joined = e.t.rooms(Membership::Joined);
+    let mut by_name = std::collections::BTreeMap::new();
+    for r in &joined {
+        by_name.insert(e.t.room_display_name(r).await.unwrap_or_default(), r.clone());
+    }
+    assert_eq!(joined.len(), 3, "{by_name:?}");
+    let trip = e.timeline(&by_name["제주 여행 모임"], 50).await.unwrap();
+    let bodies: Vec<_> = trip.iter().filter_map(|m| m.body.clone()).collect();
+    assert_eq!(bodies, ["제주 가요", "일정 올려요"]);
+    assert_eq!(trip[1].topic.as_deref(), Some("tplan"));
+    let dm = e.timeline(&by_name["김민지"], 50).await.unwrap();
+    let bodies: Vec<_> = dm.iter().filter_map(|m| m.body.clone()).collect();
+    assert_eq!(bodies, ["하나", "둘"], "old steps never come again");
+    let club = &by_name["과학 동아리"];
+    let cfg: serde_json::Value = serde_json::from_str(&e.room_config(club).await).unwrap();
+    assert_eq!(cfg["topics"], serde_json::json!({ "h": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }), "{cfg}");
+    // More syncs: nothing comes twice.
+    for _ in 0..3 {
+        e.sync_once().await.unwrap();
+    }
+    assert_eq!(e.timeline(&by_name["제주 여행 모임"], 50).await.unwrap().len(), trip.len());
+}

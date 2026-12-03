@@ -41,7 +41,7 @@ const _server = String.fromEnvironment('BURUMY_SERVER', defaultValue: 'local');
 bool get _local => _server == 'local';
 
 /// Kept apart from every other build on the same site.
-final _p = _local ? 'burumy.mlslocal7.' : 'burumy.mlsreal.';
+final _p = _local ? 'burumy.mlslocal8.' : 'burumy.mlsreal.';
 const _s = FlutterSecureStorage(iOptions: burumyKeychain);
 
 class _Kept implements SessionStore, LockStore {
@@ -69,7 +69,7 @@ Future<RustBackend> _open(int slot) async {
   }
   return RustBackend.open(
     server: _server,
-    dataDir: _local ? 'burumy-mls-local7-$slot' : 'burumy-mls-real-$slot',
+    dataDir: _local ? 'burumy-mls-local8-$slot' : 'burumy-mls-real-$slot',
     storePassphrase: pass,
     store: _Kept('session.$slot'),
     lock: _Kept('lock'),
@@ -79,13 +79,6 @@ Future<RustBackend> _open(int slot) async {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await RustLib.init();
-  // The people living in the page bring the whole v2 preview's chats
-  // (sent for real, a few per sync, after sign-up).
-  if (_local) {
-    final (:b, :photo) = await demoWorld(true);
-    final w = mlsWorldScript(b, photo: photo);
-    await localWorld(script: w.json, media: w.media);
-  }
   // Everything the v2 preview shows is on here too (real builds turn
   // these on one by one at release).
   Features.feed = true;
@@ -132,4 +125,27 @@ Future<void> main() async {
   if (state.backend.loggedIn && !state.locked) await state.afterLogin();
   registerExtraLicenses();
   runApp(AccountsHost(accounts: accounts));
+  // The people living in the page bring the whole v2 preview's chats
+  // (sent for real, a few per sync, after sign-up). Made right after the
+  // first screen shows (about 3 s of work); the engine's world waits for it.
+  if (_local) {
+    await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
+    final (:b, :photo) = await demoWorld(true);
+    await b.runLater(); // every example file made before the script is written
+    final w = mlsWorldScript(b, photo: photo);
+    await localWorld(script: w.json, media: w.media);
+    // The preview's folders and topic-tab places, once the chats are in.
+    final prefs = MlsDemoPrefs(mlsDemoPrefs(b));
+    var busy = false;
+    Timer.periodic(const Duration(seconds: 5), (_) async {
+      if (busy) return;
+      busy = true;
+      try {
+        await prefs.apply(accounts.state);
+      } catch (_) {
+      } finally {
+        busy = false;
+      }
+    });
+  }
 }

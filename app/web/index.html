@@ -160,6 +160,14 @@
 
   <title>Burumy v2</title>
   <link rel="manifest" href="manifest.json">
+  <!-- First load (v3 사용자 불편 #4, 2026-12-02): start the big downloads
+       while the page is still reading, side by side, instead of one after
+       another once the app code has started. Same files, nothing cut. -->
+  <link rel="preload" href="pkg/burumy_bridge_bg.wasm" as="fetch" type="application/wasm" crossorigin>
+  <link rel="preload" href="assets/assets/fonts/Pretendard-Regular.otf" as="fetch" crossorigin>
+  <link rel="preload" href="assets/assets/fonts/Pretendard-Medium.otf" as="fetch" crossorigin>
+  <link rel="preload" href="assets/assets/fonts/Pretendard-SemiBold.otf" as="fetch" crossorigin>
+  <link rel="preload" href="assets/assets/fonts/Pretendard-Bold.otf" as="fetch" crossorigin>
 </head>
 <body>
   <!--

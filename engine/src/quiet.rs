@@ -137,7 +137,7 @@ impl Engine {
             .unwrap_or_default())
     }
 
-    async fn save_quiet(&self, q: &QuietState) -> Result<()> {
+    pub(crate) async fn save_quiet(&self, q: &QuietState) -> Result<()> {
         self.t
             .local_set(KEY, serde_json::to_vec(q)?)
             .await
@@ -406,7 +406,7 @@ impl Engine {
     }
 
     /// Joined chats and their 1:1 partners right now.
-    async fn known_now(&self) -> Vec<String> {
+    pub(crate) async fn known_now(&self) -> Vec<String> {
         let mut out = Vec::new();
         for room in self.joined_rooms() {
             out.push(room.room_id().to_string());
@@ -422,7 +422,7 @@ impl Engine {
     }
 
     /// Chats that the user ids / chat ids point to (1:1 chats for people).
-    async fn rooms_for(&self, ids: &[String]) -> Vec<OwnedRoomId> {
+    pub(crate) async fn rooms_for(&self, ids: &[String]) -> Vec<OwnedRoomId> {
         let mut out = Vec::new();
         for room in self.joined_rooms().into_iter().chain(
             self.invited_rooms().into_iter().filter_map(|id| self.room(&id)),
@@ -514,6 +514,12 @@ impl Engine {
     }
 
     /// Erases the delete list from this device.
+    /// A new phone of mine came in with the delete password: the same
+    /// erasing as the delete password on this phone.
+    pub(crate) async fn erase_chosen(&self, q: &mut QuietState) -> Result<()> {
+        self.erase(q).await
+    }
+
     async fn erase(&self, q: &mut QuietState) -> Result<()> {
         self.erase_marked(q).await;
         let rooms = self.rooms_for(&q.delete).await;

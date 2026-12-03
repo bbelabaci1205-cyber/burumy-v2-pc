@@ -30,7 +30,7 @@ const BOT_PASS: &str = "burumy local test friend";
 /// Script steps per sync (the browser stays smooth).
 const STEPS_PER_TURN: usize = 10;
 #[cfg(target_arch = "wasm32")]
-const SAVE_KEY: &str = "burumy-local-play-v7";
+const SAVE_KEY: &str = "burumy-local-play-v8";
 
 #[derive(Deserialize, Default)]
 pub struct Script {
@@ -92,6 +92,13 @@ struct Play {
     ids: BTreeMap<String, String>,
     /// How many answers each person gave (picks the next line).
     turns: BTreeMap<String, usize>,
+    /// How many steps the script had when this world was played (0 = a
+    /// world saved before this was kept: taken as played to the end).
+    #[serde(default)]
+    len: usize,
+    /// Steps marked "catch_up" that happened (see [`catch_up`]).
+    #[serde(default)]
+    done: std::collections::BTreeSet<String>,
 }
 
 struct People {
@@ -111,7 +118,8 @@ struct World {
 static SCRIPT: RwLock<Option<&'static Script>> = RwLock::new(None);
 static WORLD: OnceCell<World> = OnceCell::const_new();
 
-/// The app hands in the world to play (before anyone signs up).
+/// The app hands in the world to play (on the web: right after its first
+/// screen; the world waits for it).
 pub fn set_script(json: &str, media: Vec<u8>) -> Result<()> {
     let mut s: Script = serde_json::from_str(json).context("world script")?;
     s.media = media;
@@ -177,13 +185,19 @@ async fn world() -> Result<&'static World> {
 pub async fn start(user: &str) {
     let Ok(w) = world().await else { return };
     let mut p = w.play.lock().await;
-    *p = Play { me: user.to_string(), ..Default::default() };
+    *p = Play { me: user.to_string(), len: script().ops.len(), ..Default::default() };
 }
 
 /// One turn of the world (on each sync of the person's phone): the people
 /// read what came and answer, then the next few script steps happen.
 pub async fn tick(me: &Engine) {
     if !me.local.load(Ordering::SeqCst) {
+        return;
+    }
+    // In the page the app hands in the world right after its first screen
+    // (opens faster, 2026-12-02); until then the people wait a turn.
+    #[cfg(target_arch = "wasm32")]
+    if SCRIPT.read().unwrap().is_none() {
         return;
     }
     let Ok(w) = world().await else { return };
@@ -212,24 +226,72 @@ async fn turn(w: &World, me: &Engine) -> Result<()> {
     }
     let mut people = w.people.lock().await;
     let s = script();
+    // The script changed since this world was played (the app got new
+    // chats): a finished world doesn't play the new script from where the
+    // old one ended (that would be other chats' steps again); it only gets
+    // the steps marked "catch_up" below.
+    if play.len != s.ops.len() {
+        if (play.len == 0 && play.next > 0) || (play.len > 0 && play.next >= play.len) {
+            play.next = play.next.max(s.ops.len());
+        }
+        play.len = s.ops.len();
+    }
     let mut n = 0;
     while play.next < s.ops.len() && n < STEPS_PER_TURN {
         let op = &s.ops[play.next];
-        // Sent "as of" the preview's time (newest message = now).
-        burumy_mls::set_clock_back(op["ago"].as_u64().unwrap_or(0));
-        let r = step(me, &mut people, &mut play, op).await;
-        burumy_mls::set_clock_back(0);
-        match r {
-            Ok(cost) => n += cost,
-            // A step that can't happen is skipped: the world goes on.
-            Err(e) => {
-                log(&format!("test world step {}: {e:#}", play.next));
-                n += 1;
-            }
-        }
+        let at = play.next;
+        n += play_step(me, &mut people, &mut play, op, at).await;
         play.next += 1;
+        // Keep the world, the server and the phones in step after every
+        // step: a reload in the middle of a turn used to bring back an
+        // older server (phones then never got a turn again) and replay
+        // steps (the same chat made again, empty).
+        save_play(&play).await;
+        crate::transport::mls::here::save().await;
+    }
+    if play.next >= s.ops.len() && n < STEPS_PER_TURN {
+        catch_up(me, &mut people, &mut play, STEPS_PER_TURN - n).await;
     }
     answer(&mut people, &mut play).await
+}
+
+/// One script step, sent "as of" the preview's time (newest message =
+/// now). Returns its cost; a step that can't happen is skipped (logged).
+async fn play_step(me: &Engine, people: &mut People, play: &mut Play, op: &Value, at: usize) -> usize {
+    burumy_mls::set_clock_back(op["ago"].as_u64().unwrap_or(0));
+    // Boxed: a step is a big future (debug test threads overflowed their stack).
+    let r = Box::pin(step(me, people, play, op)).await;
+    burumy_mls::set_clock_back(0);
+    if let Some(once) = op["catch_up"].as_str() {
+        play.done.insert(once.to_string());
+    }
+    match r {
+        Ok(cost) => cost,
+        Err(e) => {
+            log(&format!("test world step {at}: {e:#}"));
+            1
+        }
+    }
+}
+
+/// A world played before the script got new chats (or a group's topic
+/// list) gets those steps once, after the rest, in script order.
+async fn catch_up(me: &Engine, people: &mut People, play: &mut Play, budget: usize) {
+    let s = script();
+    let mut n = 0;
+    for (i, op) in s.ops.iter().enumerate() {
+        if n >= budget {
+            break;
+        }
+        match op["catch_up"].as_str() {
+            Some(once) if !play.done.contains(once) => {
+                n += play_step(me, people, play, op, i).await;
+                save_play(play).await;
+                crate::transport::mls::here::save().await;
+            }
+            _ => {}
+        }
+    }
 }
 
 fn uid(user: &str) -> Result<UserId> {
@@ -246,14 +308,23 @@ async fn phone(people: &mut People, user: &str) -> Result<Engine> {
         return Ok(e.clone());
     }
     #[cfg(target_arch = "wasm32")]
-    let dir = std::path::PathBuf::from(format!("burumy-local-v7-{user}"));
+    let dir = std::path::PathBuf::from(format!("burumy-local-v8-{user}"));
     #[cfg(not(target_arch = "wasm32"))]
     let dir = std::env::temp_dir().join(format!("burumy-local-{}-{user}", std::process::id()));
     let e = Engine::open(LOCAL, &dir, BOT_PASS).await?;
     // Their phone never plays the world itself.
     e.local.store(false, Ordering::SeqCst);
+    // A phone saved just before a reload that the server never saved:
+    // the server doesn't know them. Start that phone again.
+    if e.is_logged_in() {
+        let ds = crate::transport::mls::here::ds().await?;
+        if ds.uik_get(burumy_mls_proto::UikGet { user: user.to_string() }).is_err() {
+            let _ = e.logout().await;
+        }
+    }
     if !e.is_logged_in() {
         e.register(user, BOT_PASS, None).await?;
+        crate::transport::mls::here::save().await;
         if let Some(p) = script().people.get(user) {
             e.set_my_name(&p.name).await?;
             if let Some(m) = &p.photo {
@@ -338,6 +409,9 @@ async fn room(me: &Engine, people: &mut People, play: &mut Play, key: &str) -> R
         "dm" => maker.create_dm(invite.first().ok_or_else(|| anyhow!("dm without anyone"))?).await?,
         k => maker.create_group(&plan.name, &invite, k == "channel").await.context("make")?,
     };
+    // Known from now on, even if someone's "yes" below fails: a failed
+    // join must not make the next step create the chat again.
+    play.rooms.insert(key.to_string(), r.to_string());
     if let Some(m) = &plan.photo {
         maker.set_room_photo(&r, mime(m), bytes(m)?).await?;
     }
@@ -383,8 +457,30 @@ async fn step(me: &Engine, people: &mut People, play: &mut Play, op: &Value) -> 
     }
     let e = sender(me, people, from).await?;
     let target = |k: &str| play.ids.get(&format!("{key}/{}", s(op, k))).cloned();
+    // 주제 (tip 527): this step's message goes into its topic (cleared again
+    // when the step ends, whatever happens).
+    struct InTopic(String);
+    impl Drop for InTopic {
+        fn drop(&mut self) {
+            crate::topic::set(&self.0, None);
+        }
+    }
+    let _in_topic = (!s(op, "topic").is_empty()).then(|| {
+        crate::topic::set(r.as_str(), Some(s(op, "topic")));
+        InTopic(r.as_str().to_string())
+    });
     let made = match s(op, "op") {
         "" => None,
+        // A room setting (e.g. the topics fingerprint) and a hidden note
+        // (the encrypted topic list) from an admin's phone.
+        "config" => {
+            e.set_room_config(&r, s(op, "key"), &op["value"].to_string()).await?;
+            None
+        }
+        "signal" => {
+            e.send_signal(&r, s(op, "kind"), &op["data"].to_string()).await?;
+            None
+        }
         "text" => {
             let body = s(op, "body");
             Some(match target("reply") {
@@ -559,6 +655,20 @@ async fn step(me: &Engine, people: &mut People, play: &mut Play, op: &Value) -> 
     Ok(cost + 1)
 }
 
+/// A story or feed post (sent to many chats at once), not a message to
+/// one chat.
+fn is_broadcast(c: &Value) -> bool {
+    [
+        crate::STORY_FIELD,
+        crate::STORY_EXTRA_FIELD,
+        crate::FEED_FIELD,
+        crate::ROOM_STORY_FIELD,
+        crate::MEMBER_STORY_FIELD,
+    ]
+    .iter()
+    .any(|f| c.get(*f).is_some())
+}
+
 /// The people read what came: say yes to chats the person made with them,
 /// and answer the person's own messages (in a group only one answers).
 async fn answer(people: &mut People, play: &mut Play) -> Result<()> {
@@ -594,6 +704,12 @@ async fn answer(people: &mut People, play: &mut Play) -> Result<()> {
             continue;
         }
         let c: Value = serde_json::from_slice(&body).unwrap_or_default();
+        // My story or feed post reaches every friend's 1:1 chat as a
+        // message: not something said to them, so nobody answers it (it
+        // made "사진 잘 받았어요 📷" the last line of most chats).
+        if is_broadcast(&c) {
+            continue;
+        }
         let line = match c["msgtype"].as_str() {
             Some("m.image") => "사진 잘 받았어요 📷".to_string(),
             Some("m.video") => "영상 잘 받았어요 🎬".to_string(),
@@ -622,14 +738,32 @@ async fn answer(people: &mut People, play: &mut Play) -> Result<()> {
 
 /// Browser: keep how far the world got, and the server's data.
 async fn save(w: &World) {
+    save_play(&*w.play.lock().await).await;
+    crate::transport::mls::here::save().await;
+}
+
+/// Browser: keep how far the world got (when it changed).
+async fn save_play(play: &Play) {
     #[cfg(target_arch = "wasm32")]
     {
-        let s = serde_json::to_string(&*w.play.lock().await).unwrap_or_default();
+        let Ok(w) = world().await else { return };
+        let s = serde_json::to_string(play).unwrap_or_default();
         if *w.saved.lock().unwrap() != s && crate::transport::mls::web_store_save(SAVE_KEY, s.as_bytes()).await.is_ok() {
             *w.saved.lock().unwrap() = s;
         }
     }
     #[cfg(not(target_arch = "wasm32"))]
-    let _ = w;
-    crate::transport::mls::here::save().await;
+    let _ = play;
+}
+
+#[cfg(test)]
+mod broadcast_tests {
+    use super::is_broadcast;
+
+    #[test]
+    fn stories_and_feed_posts_get_no_answer() {
+        assert!(is_broadcast(&serde_json::json!({"msgtype": "m.image", crate::STORY_FIELD: {"until": 1}})));
+        assert!(is_broadcast(&serde_json::json!({"msgtype": "m.text", crate::FEED_FIELD: true})));
+        assert!(!is_broadcast(&serde_json::json!({"msgtype": "m.image", "body": "a.jpg"})));
+    }
 }

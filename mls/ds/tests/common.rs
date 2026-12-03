@@ -17,6 +17,7 @@ fn e(x: DsError) -> DsErr {
         DsError::Conflict(_) => 409,
         DsError::Full => 507,
         DsError::TooMany => 429,
+        DsError::Locked => 423,
     };
     let epoch = if let DsError::Conflict(n) = x { Some(n) } else { None };
     DsErr { code, epoch }
@@ -52,6 +53,12 @@ impl DsApi for Local {
     }
     async fn backup_delete(&self, r: BackupDelete) -> Result<(), DsErr> {
         self.0.backup_delete(r).map_err(e)
+    }
+    async fn login_put(&self, r: LoginPut) -> Result<(), DsErr> {
+        self.0.login_put(r).map_err(e)
+    }
+    async fn login_get(&self, r: LoginGet) -> Result<LoginGetOk, DsErr> {
+        self.0.login_get(r).map_err(e)
     }
     async fn seq_init(&self, r: SeqInit) -> Result<SeqOk, DsErr> {
         self.0.seq_init(r).map_err(e)

@@ -12,7 +12,7 @@ use burumy_mls::{DsApi, DsErr, HttpDs};
 use burumy_mls_proto::*;
 
 #[cfg(feature = "mls-local")]
-pub use local::{LOCAL, save};
+pub use local::{LOCAL, ds, save};
 
 pub enum Server {
     Http(HttpDs),
@@ -40,6 +40,7 @@ fn code(x: burumy_ds::DsError) -> DsErr {
         E::Conflict(_) => 409,
         E::Full => 507,
         E::TooMany => 429,
+        E::Locked => 423,
     };
     DsErr { code, epoch }
 }
@@ -109,6 +110,9 @@ both! {
     addr_get(AddrGet) -> AddrGetOk;
     addr_del(AddrDel) -> ();
     addr_search(AddrSearch) -> AddrSearchOk;
+    name_check(NameCheck) -> NameCheckOk;
+    login_put(LoginPut) -> ();
+    login_get(LoginGet) -> LoginGetOk;
     feed_comment(FeedComment) -> FeedCommentOk;
     feed_uncomment(FeedUncomment) -> ();
     feed_comments(FeedComments) -> FetchOk;
@@ -125,7 +129,7 @@ mod local {
     /// The server address that means "inside this page".
     pub const LOCAL: &str = "local";
     #[cfg(target_arch = "wasm32")]
-    const SAVE_KEY: &str = "burumy-local-ds-v7";
+    const SAVE_KEY: &str = "burumy-local-ds-v8";
 
     struct Here {
         ds: Arc<Ds>,

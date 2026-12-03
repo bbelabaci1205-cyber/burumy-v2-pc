@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Burumy-Proprietary
 // Small shared pieces: palette lookup, avatar, time label.
+import 'dart:math' as math;
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -65,6 +66,45 @@ class Avatar extends StatelessWidget {
   /// A person: shows the photo I chose for them, if any (나에게만 보이는 사진).
   final String? userId;
 
+  /// Top of a letter avatar's gradient (see [Tokens.avatarTopLift]): our
+  /// colour a little lighter to the eye (OKLCH) and turned a little toward
+  /// yellow, so it never turns pastel or neon.
+  static Color topOf(Color base) {
+    double lin(double c) => c <= 0.04045 ? c / 12.92 : math.pow((c + 0.055) / 1.055, 2.4).toDouble();
+    double gam(double c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * math.pow(c, 1 / 2.4) - 0.055).clamp(0.0, 1.0).toDouble();
+    double cbrt(double x) => math.pow(x, 1 / 3).toDouble();
+    final r = lin(base.r), g = lin(base.g), b = lin(base.b);
+    final l = cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+    final m = cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+    final s = cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+    final L = 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s;
+    final A = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s;
+    final B = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s;
+    final chroma = math.sqrt(A * A + B * B);
+    var hue = math.atan2(B, A) * 180 / math.pi;
+    final d = ((110 - hue + 540) % 360) - 180; // OKLCH yellow is at ~110 deg
+    hue += d.sign * math.min(d.abs(), Tokens.avatarTopHue);
+    final top = math.min(L + Tokens.avatarTopLift, 0.95);
+    List<double> rgb(double c) {
+      final a = c * math.cos(hue * math.pi / 180), bb = c * math.sin(hue * math.pi / 180);
+      final l3 = math.pow(top + 0.3963377774 * a + 0.2158037573 * bb, 3).toDouble();
+      final m3 = math.pow(top - 0.1055613458 * a - 0.0638541728 * bb, 3).toDouble();
+      final s3 = math.pow(top - 0.0894841775 * a - 1.2914855480 * bb, 3).toDouble();
+      return [
+        4.0767416621 * l3 - 3.3077115913 * m3 + 0.2309699292 * s3,
+        -1.2684380046 * l3 + 2.6097574011 * m3 - 0.3413193965 * s3,
+        -0.0041960863 * l3 - 0.7034186147 * m3 + 1.7076147010 * s3,
+      ];
+    }
+
+    // Keep the chroma, lowering it only as far as the screen needs.
+    var out = rgb(chroma);
+    for (var k = 1; k <= 100 && out.any((x) => x < -1e-4 || x > 1 + 1e-4); k++) {
+      out = rgb(chroma * (1 - k / 100));
+    }
+    return Color.from(alpha: base.a, red: gam(out[0]), green: gam(out[1]), blue: gam(out[2]));
+  }
+
   /// Same colour for the same name everywhere (avatar, group sender name).
   static Color colorFor(String name) => tint[name] ?? _colors[name.codeUnits.fold<int>(0, (a, b) => a + b) % _colors.length];
 
@@ -107,7 +147,7 @@ class Avatar extends StatelessWidget {
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Color.lerp(base, const Color(0xFFFFFFFF), Tokens.avatarTopLight)!, base],
+            colors: [Avatar.topOf(base), base],
           ),
         ),
         child: Icon(CupertinoIcons.bookmark_fill, size: size * 0.46, color: const Color(0xFFFFFFFF)),
@@ -124,7 +164,7 @@ class Avatar extends StatelessWidget {
       );
     }
     final base = colorFor(name);
-    final top = Color.lerp(base, const Color(0xFFFFFFFF), Tokens.avatarTopLight)!;
+    final top = Avatar.topOf(base);
     // IDs start with @: the letter is the first one after it.
     final clean = name.trim().replaceFirst(RegExp('^@'), '');
     final letter = clean.isEmpty ? '?' : clean.characters.first.toUpperCase();

@@ -36,6 +36,14 @@ fn fifty() -> i64 {
 
 /// Who may do what (Matrix power levels, same defaults). Users are our
 /// user names (not "user/device": all my phones have my level).
+/// People a change added or removed without the level for it (only a
+/// changed app makes such a change; plain phones refuse to).
+#[derive(Debug, Default)]
+pub(crate) struct Broken {
+    pub added: Vec<String>,
+    pub removed: Vec<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Levels {
     #[serde(default)]
@@ -362,6 +370,7 @@ impl<D: DsApi> Device<D> {
     }
 
     /// Join/leave lines for one change, made the same on every phone.
+    /// Returns who came in / went out against the room's rules.
     /// `left_by_choice`: users who asked to leave (no warning for those).
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn membership_events(
@@ -373,9 +382,10 @@ impl<D: DsApi> Device<D> {
         committer: &str,
         epoch: u64,
         ev: &mut Vec<Event>,
-    ) {
+    ) -> Broken {
         let chat = hex(gh);
-        let Some(c) = self.chats.get(gh) else { return };
+        let mut broken = Broken::default();
+        let Some(c) = self.chats.get(gh) else { return broken };
         let levels = c.room.levels();
         let by = user_of(committer).to_string();
         let mine = levels.user(&by);
@@ -383,12 +393,14 @@ impl<D: DsApi> Device<D> {
         for u in after.difference(before) {
             if mine < levels.invite {
                 ev.push(Event::RuleBroken { chat: chat.clone(), by: committer.to_string(), what: format!("added {u} without the level to invite") });
+                broken.added.push(u.clone());
             }
             lines.push((u.clone(), "join"));
         }
         for u in before.difference(after) {
             if *u != by && !left_by_choice.contains(u) && mine < levels.kick {
                 ev.push(Event::RuleBroken { chat: chat.clone(), by: committer.to_string(), what: format!("removed {u} without the level to remove") });
+                broken.removed.push(u.clone());
             }
             lines.push((u.clone(), "leave"));
         }
@@ -420,6 +432,7 @@ impl<D: DsApi> Device<D> {
             }
         }
         let _ = self.save();
+        broken
     }
 
     /// Old messages from my other phone: rebuild room state from them too.

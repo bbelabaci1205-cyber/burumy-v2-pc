@@ -305,6 +305,8 @@ class _PasswordPageState extends State<PasswordPage> {
     try {
       await widget.onSave(a.text);
       if (mounted) Navigator.pop(context);
+    } on SameAsLoginPassword {
+      setState(() => error = l.lockNotLoginPw);
     } catch (_) {
       setState(() => error = l.passwordUsed);
     }

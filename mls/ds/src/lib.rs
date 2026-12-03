@@ -24,6 +24,10 @@ use openmls_traits::{
 
 #[cfg(feature = "server")]
 pub mod http;
+/// v2's reserved-ID rules, the same file as the v2 name service (Eric
+/// 2026-12-02: "v2 규칙 그대로"): 5+ letters, 16 lists of held names.
+#[path = "../../../server/trust/src/names.rs"]
+pub mod names;
 pub mod opkey;
 #[cfg(feature = "server")]
 pub mod wake;
@@ -34,6 +38,12 @@ pub const MAX_QUEUE_LEN: usize = 10_000;
 /// contact mailbox can't make the server keep gigabytes for it; chat
 /// letters are small, files go to the media store).
 pub const MAX_QUEUE_BYTES: i64 = 64 * 1024 * 1024;
+/// First-contact mailboxes (in the phone book: anyone can drop letters
+/// there) are much smaller, so a stranger can't make a phone download
+/// 64 MB of junk (실전 시험 2026-12-02). Real use: welcome letters, each
+/// at most ~200 KB (bigger ones go through the file store).
+pub const MAX_INTRO_BYTES: i64 = 8 * 1024 * 1024;
+pub const MAX_INTRO_LEN: usize = 500;
 /// Most cards one phone can leave in the phone book.
 pub const MAX_KEY_PACKAGES: usize = 100;
 /// Most phones one person can have in the phone book (step 13: keeps
@@ -88,6 +98,9 @@ pub enum DsError {
     /// Too many lookups of this person in a short time.
     #[error("too many requests")]
     TooMany,
+    /// Log-in by password locked after too many wrong tries.
+    #[error("locked")]
+    Locked,
 }
 
 /// Phone-book lookups of one person allowed per window (every lookup
@@ -120,13 +133,71 @@ pub struct Ds {
     signups: Mutex<(u64, u32, std::collections::HashMap<String, u32>)>,
     /// The in-page test world: any name, no sign-up limits.
     test_world: std::sync::atomic::AtomicBool,
+    /// v2's ID rules (5+ letters, held lists). On unless
+    /// BURUMY_DS_ID_RULES=off (the older tests here use short IDs like
+    /// "bob"; mls/.cargo/config.toml turns it off for `cargo test`).
+    id_rules: std::sync::atomic::AtomicBool,
+    /// New accounts per hour in all (BURUMY_DS_SIGNUPS_PER_HOUR, default
+    /// SIGNUPS_PER_HOUR). 실전 시험 2026-12-02: 12 network addresses use up
+    /// 60 and stop every real newcomer for the rest of the hour; set it to
+    /// what launch traffic needs.
+    signups_per_hour: u32,
+    /// Views counted this hour per (network address, post). Memory only,
+    /// like `signups`: one address can't push a post's count up by more
+    /// than VIEWS_PER_ADDRESS (실전 시험 2026-12-02: 1000 calls = +1000).
+    views: Mutex<(u64, std::collections::HashMap<(String, Vec<u8>, u64), u32>)>,
 }
+
+/// Views of one post one network address can add per hour (a family or a
+/// office behind one address still counts; a script can't inflate).
+pub const VIEWS_PER_ADDRESS: u32 = 8;
+/// Most (address, post) pairs remembered per hour; past it, new views from
+/// unseen pairs are not counted until the hour turns.
+const VIEWS_REMEMBERED: usize = 500_000;
 
 /// New accounts per hour from one network address, and in all.
 pub const SIGNUPS_PER_ADDRESS: u32 = 5;
 pub const SIGNUPS_PER_HOUR: u32 = 60;
 /// Identity tokens one person may hold at once (newest kept).
 pub const ID_TOKENS_PER_USER: usize = 5;
+
+/// The v2 lists (server/trust/reserved/README.md); an earlier list wins.
+const LISTS: &[(&str, &str)] = &[
+    ("system", include_str!("../../../server/trust/reserved/00-system.txt")),
+    ("government", include_str!("../../../server/trust/reserved/10-government.txt")),
+    ("countries", include_str!("../../../server/trust/reserved/11-countries.txt")),
+    ("cities", include_str!("../../../server/trust/reserved/12-cities.txt")),
+    ("global-companies", include_str!("../../../server/trust/reserved/20-global-companies.txt")),
+    ("korea-companies", include_str!("../../../server/trust/reserved/21-korea-companies.txt")),
+    ("websites-apps", include_str!("../../../server/trust/reserved/22-websites-apps.txt")),
+    ("media", include_str!("../../../server/trust/reserved/24-media.txt")),
+    ("finance-crypto", include_str!("../../../server/trust/reserved/25-finance-crypto.txt")),
+    ("celebrities-global", include_str!("../../../server/trust/reserved/30-celebrities-global.txt")),
+    ("celebrities-korea", include_str!("../../../server/trust/reserved/31-celebrities-korea.txt")),
+    ("creators-channels", include_str!("../../../server/trust/reserved/32-creators-channels.txt")),
+    ("sports", include_str!("../../../server/trust/reserved/40-sports.txt")),
+    ("games-esports", include_str!("../../../server/trust/reserved/41-games.txt")),
+    ("premium-words", include_str!("../../../server/trust/reserved/50-premium-words.txt")),
+    ("hangul", include_str!("../../../server/trust/reserved/51-hangul.txt")),
+];
+
+/// The lists plus BURUMY_DS_RESERVED (held for their owner), read once.
+fn held() -> &'static names::Reserved {
+    static L: std::sync::OnceLock<names::Reserved> = std::sync::OnceLock::new();
+    L.get_or_init(|| {
+        let mut r = names::Reserved::parse(LISTS);
+        for n in reserved_list() {
+            r.add(&n, names::Claim::Owner, "operator", true);
+        }
+        r
+    })
+}
+
+/// The v2 verdict for an ID: our words, held lists, 4 letters or fewer,
+/// short number IDs and one repeated letter.
+pub fn id_verdict(id: &str) -> names::Verdict {
+    names::check(id, None, held(), &[])
+}
 
 /// BURUMY_DS_RESERVED: a file with one held-back name per line.
 fn reserved_list() -> Vec<String> {
@@ -135,6 +206,49 @@ fn reserved_list() -> Vec<String> {
         .and_then(|p| std::fs::read_to_string(p).ok())
         .map(|t| t.lines().map(|l| l.trim().to_ascii_lowercase().replace(['.', '_', '-'], "")).filter(|l| !l.is_empty()).collect())
         .unwrap_or_default()
+}
+
+/// What an ID looks like to a person in a hurry (실전 시험 2026-12-02):
+/// "minji.kim", "minjikim", "minji_kim", "m1nji.kim" and "rninji.kirn"
+/// all read as the same person. Only one ID per look is handed out.
+pub fn id_skeleton(id: &str) -> String {
+    let s: String = id
+        .to_ascii_lowercase()
+        .chars()
+        .filter(|c| !matches!(c, '.' | '_' | '-'))
+        .map(|c| match c {
+            '0' => 'o',
+            '1' | 'i' | '|' => 'l',
+            '3' => 'e',
+            '4' => 'a',
+            '5' => 's',
+            '8' => 'b',
+            c => c,
+        })
+        .collect();
+    s.replace("rn", "m").replace("vv", "w")
+}
+
+/// Our own words also when written with digits (adm1n, supp0rt, 0fficial,
+/// bururny).
+fn reserved_lookalike(id: &str, extra: &[String]) -> bool {
+    let bare: String = id.to_ascii_lowercase().chars().filter(|c| !matches!(c, '.' | '_' | '-')).collect();
+    let digits = |one: char| -> String {
+        bare.chars()
+            .map(|c| match c {
+                '0' => 'o',
+                '1' => one,
+                '3' => 'e',
+                '4' => 'a',
+                '5' => 's',
+                '8' => 'b',
+                c => c,
+            })
+            .collect::<String>()
+            .replace("rn", "m")
+            .replace("vv", "w")
+    };
+    [digits('i'), digits('l')].iter().any(|v| burumy_mls_proto::name_reserved(v, extra))
 }
 
 pub fn now_secs() -> u64 {
@@ -148,7 +262,7 @@ impl Default for Ds {
 }
 
 const SCHEMA: &str = "
-PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;
+PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA secure_delete=ON;
 CREATE TABLE IF NOT EXISTS queues (qid BLOB PRIMARY KEY, auth_pub BLOB NOT NULL, token_hash BLOB NOT NULL, next_seq INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS items (qid BLOB NOT NULL, seq INTEGER NOT NULL, blob BLOB NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (qid, seq));
 CREATE TABLE IF NOT EXISTS users (user TEXT PRIMARY KEY, uik BLOB NOT NULL);
@@ -156,6 +270,8 @@ CREATE TABLE IF NOT EXISTS book (user TEXT NOT NULL, device TEXT NOT NULL, sign_
 CREATE TABLE IF NOT EXISTS cards (n INTEGER PRIMARY KEY AUTOINCREMENT, user TEXT NOT NULL, device TEXT NOT NULL, kp BLOB NOT NULL);
 CREATE INDEX IF NOT EXISTS cards_ud ON cards (user, device, n);
 CREATE TABLE IF NOT EXISTS backups (slot BLOB PRIMARY KEY, token_hash BLOB NOT NULL, blob BLOB NOT NULL, at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS logins (user TEXT NOT NULL, verifier BLOB NOT NULL, blob BLOB NOT NULL, PRIMARY KEY (user, verifier));
+CREATE TABLE IF NOT EXISTS login_tries (user TEXT PRIMARY KEY, fails INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS seqs (gh BLOB PRIMARY KEY, epoch INTEGER NOT NULL, key_hash BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS reports (n INTEGER PRIMARY KEY AUTOINCREMENT, blob BLOB NOT NULL, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS addrs (name TEXT PRIMARY KEY, owner_pub BLOB NOT NULL, card BLOB NOT NULL, info TEXT, search TEXT, members INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL);
@@ -167,6 +283,8 @@ CREATE TABLE IF NOT EXISTS feed_comments (id BLOB NOT NULL, seq INTEGER NOT NULL
 CREATE TABLE IF NOT EXISTS feed_reacts (id BLOB NOT NULL, seq INTEGER NOT NULL, slot BLOB NOT NULL, blob BLOB NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (id, seq, slot));
 CREATE TABLE IF NOT EXISTS blobs (id BLOB PRIMARY KEY, token_hash BLOB NOT NULL, chunks INTEGER NOT NULL, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS chunks (id BLOB NOT NULL, idx INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (id, idx));
+CREATE TABLE IF NOT EXISTS skels (s TEXT PRIMARY KEY, user TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS intro_qids (qid BLOB PRIMARY KEY);
 ";
 
 fn dberr(_: rusqlite::Error) -> DsError {
@@ -201,6 +319,14 @@ impl Ds {
         c.execute_batch(SCHEMA).expect("schema");
         // Databases from before view counts (fails harmlessly when present).
         let _ = c.execute("ALTER TABLE feed_items ADD COLUMN views INTEGER NOT NULL DEFAULT 0", []);
+        // Look-alike guard for accounts made before it existed.
+        let users: Vec<String> = c
+            .prepare("SELECT user FROM users WHERE user NOT IN (SELECT user FROM skels)")
+            .and_then(|mut st| st.query_map([], |x| x.get(0))?.collect())
+            .unwrap_or_default();
+        for u in users {
+            let _ = c.execute("INSERT OR IGNORE INTO skels (s, user) VALUES (?1, ?2)", params![id_skeleton(&u), u]);
+        }
         Self { crypto: CryptoProvider::new().expect("crypto"), db: Mutex::new(c), media_limit: 100 << 30,
             wakes_out: Mutex::new(vec![]),
             claims: Mutex::new(Default::default()),
@@ -208,13 +334,23 @@ impl Ds {
             id_tokens: Mutex::new(Default::default()),
             reserved: reserved_list(),
             signups: Mutex::new(Default::default()),
+            views: Mutex::new(Default::default()),
             test_world: Default::default(),
+            id_rules: std::sync::atomic::AtomicBool::new(std::env::var("BURUMY_DS_ID_RULES").map(|v| v != "off").unwrap_or(true)),
+            signups_per_hour: std::env::var("BURUMY_DS_SIGNUPS_PER_HOUR").ok().and_then(|v| v.parse().ok()).unwrap_or(SIGNUPS_PER_HOUR),
         }
     }
     /// The in-page test world (friends with names like "burumy", dozens
     /// of sign-ups at once): no name rules, no sign-up limits.
     pub fn test_world(&self) {
         self.test_world.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+    /// Turns v2's ID rules on or off (tests).
+    pub fn id_rules(&self, on: bool) {
+        self.id_rules.store(on, std::sync::atomic::Ordering::Relaxed);
+    }
+    fn v2_held(&self, user: &str) -> bool {
+        self.id_rules.load(std::sync::atomic::Ordering::Relaxed) && id_verdict(user) != names::Verdict::Ok
     }
     fn is_test_world(&self) -> bool {
         self.test_world.load(std::sync::atomic::Ordering::Relaxed)
@@ -229,7 +365,7 @@ impl Ds {
         if !burumy_mls_proto::user_id_ok(user) {
             return Err(DsError::Bad("id: use a-z, 0-9, . _ - (2-32)"));
         }
-        if burumy_mls_proto::name_reserved(user, &self.reserved) {
+        if burumy_mls_proto::name_reserved(user, &self.reserved) || reserved_lookalike(user, &self.reserved) || self.v2_held(user) {
             // 403 (the app says "this ID is held back").
             return Err(DsError::Forbidden);
         }
@@ -239,7 +375,7 @@ impl Ds {
             *g = (hour, 0, Default::default());
         }
         let by = from.map(|a| g.2.get(a).copied().unwrap_or(0)).unwrap_or(0);
-        if g.1 >= SIGNUPS_PER_HOUR || by >= SIGNUPS_PER_ADDRESS {
+        if g.1 >= self.signups_per_hour || by >= SIGNUPS_PER_ADDRESS {
             return Err(DsError::TooMany);
         }
         g.1 += 1;
@@ -324,7 +460,9 @@ impl Ds {
         let (n, bytes): (i64, i64) = c
             .query_row("SELECT COUNT(*), COALESCE(SUM(LENGTH(blob)), 0) FROM items WHERE qid = ?1", params![r.qid], |x| Ok((x.get(0)?, x.get(1)?)))
             .map_err(dberr)?;
-        if n as usize >= MAX_QUEUE_LEN || bytes + r.blob.len() as i64 > MAX_QUEUE_BYTES {
+        let intro: bool = c.query_row("SELECT 1 FROM intro_qids WHERE qid = ?1", params![r.qid], |_| Ok(())).optional().map_err(dberr)?.is_some();
+        let (max_n, max_b) = if intro { (MAX_INTRO_LEN, MAX_INTRO_BYTES) } else { (MAX_QUEUE_LEN, MAX_QUEUE_BYTES) };
+        if n as usize >= max_n || bytes + r.blob.len() as i64 > max_b {
             return Err(DsError::Full);
         }
         let tx = c.transaction().map_err(dberr)?;
@@ -456,6 +594,25 @@ impl Ds {
     }
 
     /// One more view of a post. Nothing about the viewer is kept.
+    /// A view as the TLS proxy saw it (`from` = network address). Over the
+    /// per-address limit the call still answers "ok", it just isn't counted.
+    pub fn feed_view_from(&self, r: FeedView, from: Option<&str>) -> Result<(), DsError> {
+        if let Some(a) = from {
+            let hour = now_secs() / 3600;
+            let mut g = self.views.lk();
+            if g.0 != hour {
+                *g = (hour, Default::default());
+            }
+            let key = (a.to_string(), r.id.clone(), r.seq);
+            let n = g.1.get(&key).copied().unwrap_or(0);
+            if n >= VIEWS_PER_ADDRESS || (n == 0 && g.1.len() >= VIEWS_REMEMBERED) {
+                return Ok(());
+            }
+            g.1.insert(key, n + 1);
+        }
+        self.feed_view(r)
+    }
+
     pub fn feed_view(&self, r: FeedView) -> Result<(), DsError> {
         let n = self
             .db
@@ -564,6 +721,43 @@ impl Ds {
         self.verify(&owner, &addr_del_sig_text(&r.name, r.ts), &r.sig)?;
         c.execute("DELETE FROM addrs WHERE name = ?1", params![r.name]).map_err(dberr)?;
         Ok(())
+    }
+
+    /// May this ID be taken (asked while typing, before any account)? The
+    /// same answer in the in-page test world, so the preview shows it.
+    pub fn name_check(&self, r: NameCheck) -> Result<NameCheckOk, DsError> {
+        let id = r.id.trim().trim_start_matches('@').to_ascii_lowercase();
+        if id.len() > 64 {
+            return Err(DsError::Bad("id: too long"));
+        }
+        if burumy_mls_proto::name_reserved(&id, &self.reserved) || reserved_lookalike(&id, &self.reserved) {
+            return Ok(NameCheckOk { why: "reserved".into(), claim: "system".into() });
+        }
+        let v = id_verdict(&id);
+        if v != names::Verdict::Ok {
+            return Ok(NameCheckOk { why: v.code().into(), claim: v.claim().into() });
+        }
+        // Someone already has it, or an ID that reads the same (실전 시험
+        // 2026-12-02: the screen said "free", then sign-up failed at the
+        // last step with "this ID is held back"). Who has an ID is already
+        // public through /v0/dir/uik, so this tells nothing new.
+        let c = self.db.lk();
+        let taken: bool = c
+            .query_row("SELECT 1 FROM users WHERE user = ?1", params![id], |_| Ok(()))
+            .optional()
+            .map_err(dberr)?
+            .is_some();
+        if taken {
+            return Ok(NameCheckOk { why: "taken".into(), claim: String::new() });
+        }
+        if !self.is_test_world() {
+            let twin: Option<String> =
+                c.query_row("SELECT user FROM skels WHERE s = ?1", params![id_skeleton(&id)], |x| x.get(0)).optional().map_err(dberr)?;
+            if twin.is_some() {
+                return Ok(NameCheckOk { why: "taken".into(), claim: String::new() });
+            }
+        }
+        Ok(NameCheckOk { why: String::new(), claim: String::new() })
     }
 
     /// Listed groups/channels whose address, name or description has the
@@ -922,6 +1116,17 @@ impl Ds {
             return Err(DsError::Forbidden);
         }
         if uik.is_none() {
+            if !self.is_test_world() {
+                // Someone already has an ID that looks the same (403: the app
+                // says this ID can't be used).
+                let twin: Option<String> = c
+                    .query_row("SELECT user FROM skels WHERE s = ?1", params![id_skeleton(&r.user)], |x| x.get(0))
+                    .optional()
+                    .map_err(dberr)?;
+                if twin.is_some_and(|t| t != r.user) {
+                    return Err(DsError::Forbidden);
+                }
+            }
             self.new_account(&r.user, from)?;
         }
         if owner.is_none() {
@@ -933,6 +1138,7 @@ impl Ds {
         let tx = c.transaction().map_err(dberr)?;
         if uik.is_none() {
             tx.execute("INSERT INTO users (user, uik) VALUES (?1, ?2)", params![r.user, r.uik_pub]).map_err(dberr)?;
+            tx.execute("INSERT OR IGNORE INTO skels (s, user) VALUES (?1, ?2)", params![id_skeleton(&r.user), r.user]).map_err(dberr)?;
         }
         tx.execute(
             "INSERT INTO book (user, device, sign_pub, intro) VALUES (?1, ?2, ?3, ?4)
@@ -940,6 +1146,7 @@ impl Ds {
             params![r.user, r.device, r.sign_pub, intro],
         )
         .map_err(dberr)?;
+        tx.execute("INSERT OR IGNORE INTO intro_qids (qid) VALUES (?1)", params![r.intro.qid]).map_err(dberr)?;
         for k in &r.key_packages {
             tx.execute("INSERT INTO cards (user, device, kp) VALUES (?1, ?2, ?3)", params![r.user, r.device, k]).map_err(dberr)?;
         }
@@ -998,6 +1205,89 @@ impl Ds {
         }
         c.execute("DELETE FROM backups WHERE slot = ?1", params![r.slot]).map_err(dberr)?;
         Ok(())
+    }
+
+    /// My phone replaces my sealed log-in copies (see LoginPut). A new put
+    /// also lifts a lock.
+    pub fn login_put(&self, r: LoginPut) -> Result<(), DsError> {
+        Self::fresh(r.ts)?;
+        if r.slots.len() > LOGIN_SLOTS
+            || r.slots.iter().any(|s| s.verifier.len() != 32 || s.blob.is_empty() || s.blob.len() > MAX_BLOB)
+        {
+            return Err(DsError::Bad("sizes"));
+        }
+        let mut c = self.db.lk();
+        let uik: Vec<u8> = c
+            .query_row("SELECT uik FROM users WHERE user = ?1", params![r.user], |x| x.get(0))
+            .optional()
+            .map_err(dberr)?
+            .ok_or(DsError::NotFound)?;
+        self.verify(&uik, &login_put_sig_text(&r.user, &r.slots, r.ts), &r.sig)?;
+        let tx = c.transaction().map_err(dberr)?;
+        tx.execute("DELETE FROM logins WHERE user = ?1", params![r.user]).map_err(dberr)?;
+        tx.execute("DELETE FROM login_tries WHERE user = ?1", params![r.user]).map_err(dberr)?;
+        for s in &r.slots {
+            tx.execute(
+                "INSERT OR REPLACE INTO logins (user, verifier, blob) VALUES (?1, ?2, ?3)",
+                params![r.user, s.verifier, s.blob],
+            )
+            .map_err(dberr)?;
+        }
+        tx.commit().map_err(dberr)
+    }
+
+    /// Sizes of a person's sealed log-in copies (tests: they must all look
+    /// the same).
+    pub fn login_slot_sizes(&self, user: &str) -> Vec<usize> {
+        let c = self.db.lk();
+        let mut st = c.prepare("SELECT length(blob) FROM logins WHERE user = ?1").expect("sql");
+        st.query_map(params![user], |x| x.get::<_, i64>(0)).expect("sql").filter_map(|x| x.ok()).map(|x| x as usize).collect()
+    }
+
+    /// A new phone shows a proof made from the password. Right: the sealed
+    /// copy (and the wrong-try count starts again). Wrong: nothing, one
+    /// try fewer; at none left, locked until my phone puts new copies.
+    pub fn login_get(&self, r: LoginGet) -> Result<LoginGetOk, DsError> {
+        if r.proof.len() != 32 {
+            return Err(DsError::Bad("sizes"));
+        }
+        let v = self.sha256(&r.proof);
+        let c = self.db.lk();
+        let slots: Vec<(Vec<u8>, Vec<u8>)> = {
+            let mut st = c.prepare("SELECT verifier, blob FROM logins WHERE user = ?1").map_err(dberr)?;
+            st.query_map(params![r.user], |x| Ok((x.get(0)?, x.get(1)?))).map_err(dberr)?.collect::<Result<_, _>>().map_err(dberr)?
+        };
+        if slots.is_empty() {
+            return Err(DsError::NotFound);
+        }
+        let fails: u32 =
+            c.query_row("SELECT fails FROM login_tries WHERE user = ?1", params![r.user], |x| x.get(0)).optional().map_err(dberr)?.unwrap_or(0);
+        if fails >= LOGIN_TRIES {
+            return Err(DsError::Locked);
+        }
+        // Every slot is compared (no early exit): the time does not tell
+        // which kind of password it was.
+        let mut found: Option<Vec<u8>> = None;
+        for (ver, blob) in slots {
+            if ct_eq(&ver, &v) && found.is_none() {
+                found = Some(blob);
+            }
+        }
+        match found {
+            Some(blob) => {
+                c.execute("DELETE FROM login_tries WHERE user = ?1", params![r.user]).map_err(dberr)?;
+                Ok(LoginGetOk { blob, left: LOGIN_TRIES })
+            }
+            None => {
+                let n = fails + 1;
+                c.execute(
+                    "INSERT INTO login_tries (user, fails) VALUES (?1, ?2) ON CONFLICT (user) DO UPDATE SET fails = excluded.fails",
+                    params![r.user, n],
+                )
+                .map_err(dberr)?;
+                Ok(LoginGetOk { blob: vec![], left: LOGIN_TRIES - n })
+            }
+        }
     }
 
     pub fn unpublish(&self, r: Unpublish) -> Result<(), DsError> {
@@ -1177,10 +1467,23 @@ mod export_tests {
 mod signup_tests {
     use super::*;
 
+    /// One person, one look (실전 시험 2026-12-02).
+    #[test]
+    fn look_alike_ids_read_the_same() {
+        let k = id_skeleton("minji.kim");
+        for twin in ["minjikim", "minji_kim", "minji-kim", "m1nji.kim", "rninji.kirn", "MINJI.KIM", "mlnjl.klm"] {
+            assert_eq!(id_skeleton(twin), k, "{twin}");
+        }
+        for other in ["minji.kim2", "minju.kim", "seojun"] {
+            assert_ne!(id_skeleton(other), k, "{other}");
+        }
+    }
+
     /// IDs, held-back names and sign-ups per address (v3 검수 X1, X2, X4).
     #[test]
     fn new_accounts_follow_the_rules() {
         let ds = Ds::new();
+        ds.id_rules(true);
         for bad in ["Minji", "min ji", "m\u{0456}nji", "민지", "x", ".minji", "a_very_long_id_that_goes_past_32_chars"] {
             assert!(ds.new_account(bad, None).is_err(), "{bad}");
         }
@@ -1192,6 +1495,30 @@ mod signup_tests {
         }
         assert_eq!(ds.new_account("minji_more", Some("10.0.0.1")), Err(DsError::TooMany));
         ds.new_account("seojun", Some("10.0.0.2")).unwrap();
+        // Our words written with digits (실전 시험 2026-12-02).
+        for held in ["adm1n", "supp0rt", "0fficial", "officia1", "bururny"] {
+            assert_eq!(ds.new_account(held, None), Err(DsError::Forbidden), "{held}");
+        }
+        // v2 rules (Eric 2026-12-02): 4 letters or fewer, short numbers,
+        // one repeated letter and the 16 lists are held.
+        for held in ["mina", "abc", "123456", "aaaaaa", "samsung", "samsung_official", "newjeans", "seoul", "news"] {
+            assert_eq!(ds.new_account(held, Some("10.0.0.3")), Err(DsError::Forbidden), "{held}");
+        }
+        let why = |id: &str| {
+            let r = ds.name_check(NameCheck { id: id.into() }).unwrap();
+            format!("{}/{}", r.why, r.claim)
+        };
+        assert_eq!(why("xqzt"), "reserved/sale");
+        assert_eq!(why("samsung"), "reserved/owner");
+        assert_eq!(why("news"), "reserved/sale");
+        assert_eq!(why("adm1n"), "reserved/system");
+        assert_eq!(why("eric.kim"), "/");
+        // Taken, or reads the same as a taken one.
+        ds.db.lk().execute("INSERT INTO users (user, uik) VALUES ('minji.kim', x'00')", []).unwrap();
+        ds.db.lk().execute("INSERT OR IGNORE INTO skels (s, user) VALUES (?1, ?2)", params![id_skeleton("minji.kim"), "minji.kim"]).unwrap();
+        assert_eq!(why("minji.kim"), "taken/");
+        assert_eq!(why("minjikim"), "taken/");
+        assert_eq!(why("m1nji_kim"), "taken/");
         // The in-page test world has friends named "burumy".
         let w = Ds::new();
         w.test_world();

@@ -112,7 +112,23 @@ class Accounts extends ChangeNotifier {
         plus = j['plus'] as bool? ?? false;
       } catch (_) {}
     }
-    final b = await openSlot(active);
+    // The app was closed while adding an account (the empty slot was on
+    // screen): open where I was, not a sign-up page with no way back.
+    var b = await openSlot(active);
+    if (list.isNotEmpty && !list.any((e) => e.slot == active)) {
+      if (b.loggedIn && b.userId != null && !list.any((e) => e.userId == b.userId)) {
+        // Signed up just before closing: keep it.
+        list = [...list, AccountEntry(active, b.userId!)];
+      } else {
+        final empty = active;
+        active = list.first.slot;
+        try {
+          await eraseSlot(empty);
+        } catch (_) {}
+        b = await openSlot(active);
+      }
+      await _save();
+    }
     state = makeState(b)..accounts = this;
     // An older install: the one logged-in account is slot 0.
     if (list.isEmpty && b.loggedIn && b.userId != null) {

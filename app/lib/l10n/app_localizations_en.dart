@@ -76,7 +76,7 @@ class LEn extends L {
   String get noAccount => 'Create a new account';
 
   @override
-  String get logInTitle => 'Welcome back';
+  String get logInTitle => 'Log in';
 
   @override
   String get fieldRequired => 'Enter your ID and password';
@@ -89,8 +89,11 @@ class LEn extends L {
   String get somethingWrong => 'Something went wrong. Try again in a moment.';
 
   @override
+  String get dmNoSuchUser => 'No one has this ID. Check the spelling.';
+
+  @override
   String get idRule =>
-      'IDs use lowercase letters, digits, dot, underscore and dash, 2 to 32 long.';
+      'IDs use lowercase letters, digits, dot, underscore and dash, 5 to 32 long.';
 
   @override
   String get signupTooMany =>
@@ -98,7 +101,7 @@ class LEn extends L {
 
   @override
   String get loginUseQr =>
-      'On the new engine you sign in with a QR code, not a password: tap \"QR log-in\" below and scan it from Settings > Devices > Link a computer on your phone.';
+      'Password log-in is not on for this account yet. Tap \"Connect with my phone (QR)\" below and scan it from Settings > Devices > Link a computer on your phone.';
 
   @override
   String get newChat => 'New Chat';
@@ -191,6 +194,9 @@ class LEn extends L {
 
   @override
   String get done => 'Done';
+
+  @override
+  String get searchNameOrId => 'Search by name or ID';
 
   @override
   String get searchById => 'Search by ID';
@@ -310,6 +316,9 @@ class LEn extends L {
 
   @override
   String get lockWrong => 'Wrong password';
+
+  @override
+  String get lockLastTry => 'One more wrong try erases every chat';
 
   @override
   String get appLock => 'App Lock';
@@ -1582,7 +1591,7 @@ class LEn extends L {
   String get blockUser => 'Block user';
 
   @override
-  String get veilDots => 'Hide chat';
+  String get veilDots => 'Hide with sparkle dots';
 
   @override
   String get veilDotsInfo =>
@@ -1592,7 +1601,7 @@ class LEn extends L {
   String get readHere => 'Read receipts in this chat';
 
   @override
-  String get veilBlur => 'Sensitive chat';
+  String get veilBlur => 'Hide behind frosted glass';
 
   @override
   String get veilBlurInfo =>
@@ -5658,6 +5667,9 @@ class LEn extends L {
       'This ID looks too much like an official account. Please pick another.';
 
   @override
+  String get idTaken => 'Someone already has this ID. Please pick another.';
+
+  @override
   String get accountsAdd => 'Add account';
 
   @override
@@ -6125,7 +6137,7 @@ class LEn extends L {
 
   @override
   String get idReservedOwner =>
-      'This ID is held for its real owner. If it\'s yours, enter the code from \'Get a reserved ID\'.';
+      'This ID is held for its real owner. If it\'s yours, tap \'I have a code\' below and enter the code we sent you.';
 
   @override
   String get roomReservedOwner =>
@@ -12351,4 +12363,175 @@ class LEn extends L {
   @override
   String get hideResetNote =>
       'A forgotten hide password cannot be recovered. If you set the hide password here, any chats hidden now are erased from this phone. Change it after opening with the hide password to keep them.';
+
+  @override
+  String groupCreatedLine(String name) {
+    return '$name created the group';
+  }
+
+  @override
+  String get groupCreatedLineMine => 'You created the group';
+
+  @override
+  String groupInvitedLine(String name, String names) {
+    return '$name invited $names';
+  }
+
+  @override
+  String groupInvitedLineMe(String name) {
+    return '$name invited you';
+  }
+
+  @override
+  String groupInvitedLineMeToo(String name, String names) {
+    return '$name invited you and $names';
+  }
+
+  @override
+  String groupInvitedLineMine(String names) {
+    return 'You invited $names';
+  }
+
+  @override
+  String namesAndMore(String names, int count) {
+    return '$names and $count more';
+  }
+
+  @override
+  String get veilBothInfo =>
+      'Both hide this chat’s messages and show them only while your finger rests on them. Sparkle dots cover each message with moving dots; frosted glass blurs the whole chat.';
+
+  @override
+  String get authStartTitle => 'Start with Burumy';
+
+  @override
+  String get authStartSub => 'Sign up with an ID. No phone number needed.';
+
+  @override
+  String get authIdLabel => 'Burumy ID';
+
+  @override
+  String get authIdHint => '5+ letters or digits';
+
+  @override
+  String get authNameLabel => 'Name';
+
+  @override
+  String get authNameHint => 'Shown in chats';
+
+  @override
+  String authIdFree(String id) {
+    return '@$id is free.';
+  }
+
+  @override
+  String get authIdChecking => 'Checking…';
+
+  @override
+  String get authIdAbout =>
+      'For logging in and for friends to find you. Only you can have it. (a–z, 0–9, . _ -, 5–32 long)';
+
+  @override
+  String get authNameAbout =>
+      'Shown in chats. It can be the same as someone else\'s, and you can change it any time.';
+
+  @override
+  String get authInviteHint => 'Optional · leave empty if none';
+
+  @override
+  String get authNext => 'Next';
+
+  @override
+  String get authIdShort =>
+      'IDs are at least 5 characters. Shorter ones need a code from us.';
+
+  @override
+  String get authPwTitle => 'Create a password';
+
+  @override
+  String authPwSub(String id) {
+    return 'You\'ll use it to log in as @$id.';
+  }
+
+  @override
+  String get authPwAgain => 'Again';
+
+  @override
+  String get authPwAgainHint => 'Same password';
+
+  @override
+  String get authPwMismatch => 'The two passwords are different';
+
+  @override
+  String get authStrength => 'Strength';
+
+  @override
+  String get authStrength0 => 'Too short';
+
+  @override
+  String get authStrength1 => 'Weak';
+
+  @override
+  String get authStrength2 => 'Fair';
+
+  @override
+  String get authStrength3 => 'Strong';
+
+  @override
+  String get authStrength4 => 'Very strong';
+
+  @override
+  String get authRuleLength => '8 or more characters';
+
+  @override
+  String get authRuleLetter => 'Has a letter';
+
+  @override
+  String get authRuleDigit => 'Has a digit';
+
+  @override
+  String get authRuleSpecial => 'A symbol (!@#) makes it stronger';
+
+  @override
+  String get authLoginSub => 'Enter your ID and password.';
+
+  @override
+  String get authOr => 'or';
+
+  @override
+  String get authQrButton => 'Connect with my phone (QR)';
+
+  @override
+  String get authQrNote =>
+      'On a new device, scan the QR with your phone and your chats come along.';
+
+  @override
+  String get authShowPassword => 'Show password';
+
+  @override
+  String get authBack => 'Back';
+
+  @override
+  String get lockLocked => 'Burumy is locked';
+
+  @override
+  String get authClaimLabel => 'Code';
+
+  @override
+  String get authLoginWrong => 'The ID or password is not right.';
+
+  @override
+  String get authLoginLastTry =>
+      'One more wrong try locks password log-in. Forgot it? Use \"Connect with my phone (QR)\" below.';
+
+  @override
+  String get authLoginLocked =>
+      'Password log-in is locked after 10 wrong tries. It unlocks within a day once Burumy is open on your phone. To get in now, use \"Connect with my phone (QR)\" below.';
+
+  @override
+  String get lockNotLoginPw =>
+      'Choose a password different from your log-in password.';
+
+  @override
+  String get photoRetry => 'Download again';
 }

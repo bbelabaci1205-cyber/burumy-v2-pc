@@ -183,10 +183,13 @@ void addAudioReaderSample(FakeBackend b, bool ko, {List<int>? round}) {
     };
   }
   // C major-ish little tunes (semitones from A4).
-  b.files['mu1'] = demoTune([3, 7, 10, 7, 12, 10, 7, 3, 5, 8, 12, 8, 10, 7, 3, null], seconds: 24);
-  b.files['mu2'] = demoTune([-2, 2, 5, 9, 7, 5, 2, null, 0, 3, 7, 10, 9, 7, 3, null], beat: 0.26, seconds: 22);
-  b.files['mu3'] = demoTune([0, 4, 7, 4, 9, 7, 4, 0, -1, 2, 7, 2, 5, 4, 0, null], beat: 0.4, seconds: 26);
-  b.files['mu5'] = demoTune([0, null, 7, null, 5, 4, 2, null, 0, null, 4, null, 2, 0, -3, null], beat: 0.45, seconds: 75, rate: 8000);
+  // Made after the first screen shows (opens faster).
+  b.later(() async {
+    b.files['mu1'] = demoTune([3, 7, 10, 7, 12, 10, 7, 3, 5, 8, 12, 8, 10, 7, 3, null], seconds: 24);
+    b.files['mu2'] = demoTune([-2, 2, 5, 9, 7, 5, 2, null, 0, 3, 7, 10, 9, 7, 3, null], beat: 0.26, seconds: 22);
+    b.files['mu3'] = demoTune([0, 4, 7, 4, 9, 7, 4, 0, -1, 2, 7, 2, 5, 4, 0, null], beat: 0.4, seconds: 26);
+    b.files['mu5'] = demoTune([0, null, 7, null, 5, 4, 2, null, 0, null, 4, null, 2, 0, -3, null], beat: 0.45, seconds: 75, rate: 8000);
+  });
 
   // 2. A channel with a long post (요약) and an article link (읽기 모드).
   const c = '!walk-channel';

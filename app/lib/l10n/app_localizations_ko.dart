@@ -73,26 +73,29 @@ class LKo extends L {
   String get noAccount => '새로 가입할게요';
 
   @override
-  String get logInTitle => '다시 오셨네요';
+  String get logInTitle => '로그인';
 
   @override
   String get fieldRequired => '아이디와 비밀번호를 넣어 주세요';
 
   @override
-  String get passwordRule => '비밀번호는 8자 이상, 글자와 숫자를 섞어 주세요';
+  String get passwordRule => '비밀번호는 8자 이상, 영문과 숫자를 섞어 주세요';
 
   @override
   String get somethingWrong => '잠시 후 다시 해 볼까요?';
 
   @override
-  String get idRule => '아이디는 영어 소문자, 숫자, 점(.), 밑줄(_), 빼기(-)로 2~32자예요.';
+  String get dmNoSuchUser => '이 아이디를 가진 사람이 없어요. 철자를 확인해 주세요.';
+
+  @override
+  String get idRule => '아이디는 영어 소문자, 숫자, 점(.), 밑줄(_), 빼기(-)로 5~32자예요.';
 
   @override
   String get signupTooMany => '지금은 가입이 많아요. 1시간쯤 뒤에 다시 해 주세요.';
 
   @override
   String get loginUseQr =>
-      '새 엔진에서는 비밀번호 대신 QR로 로그인해요. 아래 \"QR로 로그인\"을 누르고, 쓰던 휴대폰의 설정 > 기기 > QR로 PC 연결로 찍어 주세요.';
+      '이 계정은 아직 비밀번호 로그인이 켜져 있지 않아요. 아래 \"내 폰으로 QR 연결\"을 누르고, 쓰던 휴대폰의 설정 > 기기 > QR로 PC 연결로 찍어 주세요.';
 
   @override
   String get newChat => '새 대화';
@@ -184,6 +187,9 @@ class LKo extends L {
 
   @override
   String get done => '완료';
+
+  @override
+  String get searchNameOrId => '이름이나 아이디로 찾기';
 
   @override
   String get searchById => '아이디로 찾기';
@@ -301,6 +307,9 @@ class LKo extends L {
 
   @override
   String get lockWrong => '비밀번호가 맞지 않아요';
+
+  @override
+  String get lockLastTry => '한 번 더 틀리면 모든 대화가 지워져요';
 
   @override
   String get appLock => '앱 잠금';
@@ -1542,7 +1551,7 @@ class LKo extends L {
   String get blockUser => '사용자 차단';
 
   @override
-  String get veilDots => '대화방 가리기';
+  String get veilDots => '반짝이 점으로 가리기';
 
   @override
   String get veilDotsInfo =>
@@ -1552,7 +1561,7 @@ class LKo extends L {
   String get readHere => '이 대화에서 읽음 표시';
 
   @override
-  String get veilBlur => '민감한 대화';
+  String get veilBlur => '흐린 유리로 가리기';
 
   @override
   String get veilBlurInfo =>
@@ -5428,6 +5437,9 @@ class LKo extends L {
   String get idLookalikeRefused => '공식 계정과 너무 비슷한 ID예요. 다른 ID를 써 주세요.';
 
   @override
+  String get idTaken => '이미 누가 쓰고 있는 ID예요. 다른 ID를 골라 주세요.';
+
+  @override
   String get accountsAdd => '계정 추가';
 
   @override
@@ -5876,7 +5888,7 @@ class LKo extends L {
 
   @override
   String get idReservedOwner =>
-      '진짜 주인을 위해 맡아 둔 ID예요. 주인이면 \'예약 아이디 받기\'로 받은 코드를 넣어 주세요.';
+      '진짜 주인을 위해 맡아 둔 ID예요. 주인이면 아래 \'받은 코드가 있어요\'를 누르고 저희가 보낸 코드를 넣어 주세요.';
 
   @override
   String get roomReservedOwner =>
@@ -8160,32 +8172,33 @@ class LKo extends L {
   String get callNoteVoiceHint => '누르면 녹음해요. 한 번 더 누르면 보내요.';
 
   @override
-  String get idKey => '아이디 키';
+  String get idKey => '첫 대화 암호';
 
   @override
-  String get idKeyMine => '내 키';
+  String get idKeyMine => '내 암호';
 
   @override
   String get idKeyHint => '예: blue7';
 
   @override
   String get idKeyInfo =>
-      '키를 정하면, 처음 대화하는 사람은 아이디와 이 키를 둘 다 알아야 메시지를 보낼 수 있어요. 키가 틀리면 메시지가 오지 않고, 보낸 사람에게도 알리지 않아요. 친구와 이미 대화한 사람은 그대로예요. 키는 이 폰에만 있고 서버로 가지 않아요. 글자·숫자 4~20자예요.';
+      '암호를 정하면, 처음 대화하는 사람은 아이디와 이 암호를 둘 다 알아야 메시지를 보낼 수 있어요. 암호가 틀리면 메시지가 오지 않고, 보낸 사람에게도 알리지 않아요. 친구와 이미 대화한 사람은 그대로예요. 암호는 이 폰에만 있고 서버로 가지 않아요. 글자·숫자 4~20자예요.';
 
   @override
   String get idKeyBad => '글자나 숫자로 4~20자를 써 주세요.';
 
   @override
-  String get idKeyOff => '키 끄기';
+  String get idKeyOff => '암호 끄기';
 
   @override
   String get idKeyOffInfo => '끄면 기다리던 처음 대화도 다시 들어와요.';
 
   @override
-  String get idKeyEnterHint => '아이디 키 (받았다면)';
+  String get idKeyEnterHint => '첫 대화 암호 (받은 경우만)';
 
   @override
-  String get idKeyEnterInfo => '상대가 아이디 키를 알려 줬다면 같이 써요. 처음 대화할 때만 필요해요.';
+  String get idKeyEnterInfo =>
+      '상대가 \'첫 대화 암호\'를 알려 줬다면 여기에 넣어요. 처음 말을 걸 때만 필요하고, 없으면 비워 두세요.';
 
   @override
   String get voiceToText => '글로 보기';
@@ -10070,11 +10083,11 @@ class LKo extends L {
   String get chatLinkNameInfo => '이름은 나만 봐요.';
 
   @override
-  String get chatLinkKey => '아이디 키 넣기';
+  String get chatLinkKey => '첫 대화 암호 넣기';
 
   @override
   String get chatLinkKeyInfo =>
-      '켜면 처음 보는 사람도 아이디 키 없이 대화를 시작할 수 있어요. 링크가 퍼지면 키도 같이 퍼져요.';
+      '켜면 처음 보는 사람도 첫 대화 암호 없이 대화를 시작할 수 있어요. 링크가 퍼지면 암호도 같이 퍼져요.';
 
   @override
   String get chatLinkIdInfo => '링크를 받은 사람은 내 아이디를 볼 수 있어요.';
@@ -11899,4 +11912,171 @@ class LKo extends L {
   @override
   String get hideResetNote =>
       '숨김 비밀번호는 잊으면 되찾을 수 없어요. 숨김 비밀번호를 여기서 새로 정하면, 지금 숨겨 둔 대화가 있을 경우 이 휴대폰에서 지워져요. 숨김 비밀번호로 연 상태에서 바꾸면 그대로 남아요.';
+
+  @override
+  String groupCreatedLine(String name) {
+    return '$name 님이 그룹을 만들었어요';
+  }
+
+  @override
+  String get groupCreatedLineMine => '그룹을 만들었어요';
+
+  @override
+  String groupInvitedLine(String name, String names) {
+    return '$name 님이 $names 님을 초대했어요';
+  }
+
+  @override
+  String groupInvitedLineMe(String name) {
+    return '$name 님이 나를 초대했어요';
+  }
+
+  @override
+  String groupInvitedLineMeToo(String name, String names) {
+    return '$name 님이 나와 $names 님을 초대했어요';
+  }
+
+  @override
+  String groupInvitedLineMine(String names) {
+    return '$names 님을 초대했어요';
+  }
+
+  @override
+  String namesAndMore(String names, int count) {
+    return '$names 외 $count명';
+  }
+
+  @override
+  String get veilBothInfo =>
+      '둘 다 이 대화방의 메시지를 가리고, 손가락을 대고 있는 동안만 보여 줘요. 반짝이 점: 메시지 위에 반짝이는 점이 덮여요. 흐린 유리: 대화방 전체가 흐린 유리 아래 있어요. 옆사람이 훔쳐보기 어려워요.';
+
+  @override
+  String get authStartTitle => '부루미 시작하기';
+
+  @override
+  String get authStartSub => '전화번호 없이 아이디로 가입해요.';
+
+  @override
+  String get authIdLabel => '부루미 아이디';
+
+  @override
+  String get authIdHint => '영어 · 숫자 5자 이상';
+
+  @override
+  String get authNameLabel => '이름';
+
+  @override
+  String get authNameHint => '대화에 보일 이름';
+
+  @override
+  String authIdFree(String id) {
+    return '@$id 쓸 수 있어요.';
+  }
+
+  @override
+  String get authIdChecking => '쓸 수 있는지 보고 있어요…';
+
+  @override
+  String get authIdAbout =>
+      '로그인 · 친구가 나를 찾을 때 써요. 나만 가질 수 있어요. (영어 소문자 · 숫자 · . _ -, 5~32자)';
+
+  @override
+  String get authNameAbout => '대화에 보이는 이름이에요. 남과 같아도 되고 언제든 바꿀 수 있어요.';
+
+  @override
+  String get authInviteHint => '선택 · 없으면 비워 두세요';
+
+  @override
+  String get authNext => '다음';
+
+  @override
+  String get authIdShort => '아이디는 5글자 이상이에요. 4글자 이하는 받은 코드가 있을 때만 만들 수 있어요.';
+
+  @override
+  String get authPwTitle => '비밀번호 만들기';
+
+  @override
+  String authPwSub(String id) {
+    return '@$id 으로 로그인할 때 써요.';
+  }
+
+  @override
+  String get authPwAgain => '한 번 더';
+
+  @override
+  String get authPwAgainHint => '같은 비밀번호';
+
+  @override
+  String get authPwMismatch => '두 비밀번호가 달라요';
+
+  @override
+  String get authStrength => '비밀번호 강도';
+
+  @override
+  String get authStrength0 => '너무 짧아요';
+
+  @override
+  String get authStrength1 => '약해요';
+
+  @override
+  String get authStrength2 => '보통이에요';
+
+  @override
+  String get authStrength3 => '강해요';
+
+  @override
+  String get authStrength4 => '아주 강해요';
+
+  @override
+  String get authRuleLength => '8자 이상';
+
+  @override
+  String get authRuleLetter => '영어 글자 포함';
+
+  @override
+  String get authRuleDigit => '숫자 포함';
+
+  @override
+  String get authRuleSpecial => '특수문자(!@#)를 넣으면 더 강해져요';
+
+  @override
+  String get authLoginSub => '아이디와 비밀번호를 넣어 주세요.';
+
+  @override
+  String get authOr => '또는';
+
+  @override
+  String get authQrButton => '내 폰으로 QR 연결';
+
+  @override
+  String get authQrNote => '새 기기는 쓰던 폰의 QR로 연결하면 대화가 그대로 와요.';
+
+  @override
+  String get authShowPassword => '비밀번호 보기';
+
+  @override
+  String get authBack => '뒤로';
+
+  @override
+  String get lockLocked => '부루미가 잠겨 있어요';
+
+  @override
+  String get authClaimLabel => '받은 코드';
+
+  @override
+  String get authLoginWrong => '아이디나 비밀번호가 맞지 않아요.';
+
+  @override
+  String get authLoginLastTry =>
+      '한 번 더 틀리면 비밀번호 로그인이 잠겨요. 잊으셨다면 아래 \"내 폰으로 QR 연결\"을 써 주세요.';
+
+  @override
+  String get authLoginLocked =>
+      '비밀번호를 10번 틀려서 비밀번호 로그인이 잠겼어요. 쓰던 휴대폰에서 부루미를 열어 두면 하루 안에 풀려요. 지금 바로 들어가려면 아래 \"내 폰으로 QR 연결\"을 써 주세요.';
+
+  @override
+  String get lockNotLoginPw => '로그인 비밀번호와 다르게 정해 주세요.';
+
+  @override
+  String get photoRetry => '다시 받기';
 }

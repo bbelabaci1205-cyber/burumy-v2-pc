@@ -133,6 +133,30 @@ void main() {
     a.state.stopLive();
   });
 
+  test('closed while adding an account: opens back on my account, not a stuck sign-up page', () async {
+    final lock = FakeLock();
+    final store = MemoryBookStore();
+    final made = <int, FakeBackend>{};
+    Accounts make() => Accounts(
+      store: store,
+      openSlot: (slot) async => made[slot] ??= FakeBackend(lock: lock),
+      eraseSlot: (slot) async => made.remove(slot),
+      makeState: (b) => AppState(b, locale: const Locale('ko')),
+    );
+    final a = make();
+    final s = await a.load();
+    await s.login('me', 'x');
+    await a.noteLogin();
+    expect(await a.startAdd(), isTrue);
+    expect(a.active, isNot(0));
+    // The app is closed here and opened again.
+    final again = make();
+    final s2 = await again.load();
+    expect(again.active, 0);
+    expect(s2.backend.userId, '@me:test');
+    expect(again.list, hasLength(1));
+  });
+
   testWidgets('the same account can not come twice', (t) async {
     final (a, _) = await start(t);
     await addVia(t, 'me');

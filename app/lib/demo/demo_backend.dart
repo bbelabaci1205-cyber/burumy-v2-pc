@@ -390,7 +390,40 @@ class FakeBackend implements Backend {
   }
 
   @override
-  Future<List<int>> downloadFile(String roomId, String eventId) async => files[eventId] ?? const [];
+  Future<List<int>> downloadFile(String roomId, String eventId) async {
+    if (!files.containsKey(eventId)) await afterFirstScreen;
+    return files[eventId] ?? const [];
+  }
+
+  /// Look-only preview opens faster (2026-12-02): example files that take
+  /// long to make (drawn photos, GIFs, tunes) are made right after the first
+  /// screen shows. Anything that asks for such a file waits for them.
+  final _later = <Future<void> Function()>[];
+  Future<void>? _laterDone;
+
+  /// Run [job] after the first screen; the result arrives when it is done.
+  Future<T> later<T>(Future<T> Function() job) {
+    final done = Completer<T>();
+    _later.add(() async {
+      try {
+        done.complete(await job());
+      } catch (e, s) {
+        done.completeError(e, s);
+      }
+    });
+    return done.future;
+  }
+
+  /// Make the late example files now (once). Tests call it straight away.
+  Future<void> runLater() => _laterDone ??= () async {
+    for (var i = 0; i < _later.length; i++) {
+      await _later[i]();
+      await Future<void>.delayed(Duration.zero); // let the screen draw in between
+    }
+  }();
+
+  /// Done when the late example files are made (at once if there are none).
+  Future<void> get afterFirstScreen => _later.isEmpty ? Future.value() : runLater();
 
   /// Kept copies (tests read these).
   final kept = <String>{};
@@ -595,7 +628,10 @@ class FakeBackend implements Backend {
   }
 
   @override
-  Future<List<int>> downloadSecret(String file) async => secrets[file] ?? (throw StateError('no file'));
+  Future<List<int>> downloadSecret(String file) async {
+    if (!secrets.containsKey(file)) await afterFirstScreen;
+    return secrets[file] ?? (throw StateError('no file'));
+  }
 
   @override
   List<Signal> takeSignals() {
@@ -639,6 +675,15 @@ class FakeBackend implements Backend {
 
   @override
   Future<void> dropBlob(String name) async => savedBlobs.remove(name);
+
+  @override
+  Future<void> setLoginPassword(int kind, String? password) async {}
+
+  @override
+  Future<bool?> loginPasswordIs(String password) async => null;
+
+  @override
+  List<String> takeNewPhones() => const [];
 
   @override
   Future<List<String>> takeEraseNotices() async {
@@ -2579,6 +2624,7 @@ class FakeBackend implements Backend {
     final i = l.indexWhere((m) => m.id == id);
     final m = l[i];
     if (m.opened || m.mine) throw StateError('no');
+    if (!files.containsKey(id)) await afterFirstScreen;
     l[i] = Msg(id: m.id, sender: m.sender, body: m.body, time: m.time, mine: m.mine, kind: m.kind, viewOnce: true, opened: true, bubble: m.bubble);
     return files[id] ?? const [];
   }

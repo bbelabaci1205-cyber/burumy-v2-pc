@@ -1685,18 +1685,21 @@ class _ChatInfoPageState extends State<ChatInfoPage> {
                   ),
               ],
             ),
+            // 가리기 두 가지 (실전 시험 2026-12-02: "대화방 가리기" and "민감한
+            // 대화" read as unrelated): one card, named by how they look.
             IosSection(
-              footer: sectionFooter(context, l.veilDotsInfo),
-              children: [PrefSwitch('veil_dots:${widget.roomId}', title: l.veilDots)],
-            ),
-            IosSection(
-              footer: sectionFooter(context, l.veilBlurInfo),
+              footer: sectionFooter(context, l.veilBothInfo),
               children: [
-                if (!widget.isChannel)
-                  PrefSwitch('send_read:${widget.roomId}', title: l.readHere, icon: CupertinoIcons.checkmark_alt, color: p.tileGreen, fallback: true),
+                PrefSwitch('veil_dots:${widget.roomId}', title: l.veilDots, icon: CupertinoIcons.sparkles, color: Palette.tileIndigo),
                 PrefSwitch('veil_blur:${widget.roomId}', title: l.veilBlur, icon: CupertinoIcons.eye_slash_fill, color: Palette.tileGrey),
               ],
             ),
+            if (!widget.isChannel)
+              IosSection(
+                children: [
+                  PrefSwitch('send_read:${widget.roomId}', title: l.readHere, icon: CupertinoIcons.checkmark_alt, color: p.tileGreen, fallback: true),
+                ],
+              ),
             Padding(
               padding: EdgeInsets.fromLTRB(Tokens.space[4], Tokens.space[2], Tokens.space[4], Tokens.space[2]),
               child: IosSegmented<int>(

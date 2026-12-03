@@ -36,7 +36,7 @@ class CommunityAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final base = Avatar.colorFor(name);
-    final top = Color.lerp(base, const Color(0xFFFFFFFF), Tokens.avatarTopLight)!;
+    final top = Avatar.topOf(base);
     return Container(
       width: size,
       height: size,

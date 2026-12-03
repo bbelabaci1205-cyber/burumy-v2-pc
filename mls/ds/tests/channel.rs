@@ -268,3 +268,24 @@ mod hex {
         (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).ok()).collect()
     }
 }
+
+#[tokio::test]
+async fn one_address_cant_inflate_views() {
+    // 실전 시험 2026-12-02 D3: 1000 calls from one network address were
+    // 1000 views. Now at most VIEWS_PER_ADDRESS per post per hour.
+    let server = Arc::new(Ds::new());
+    let ds = Local(server.clone());
+    let mut a = Device::create("alice", "phone", ds.clone(), mem()).await.unwrap();
+    let mut c = Device::create("carol", "phone", ds.clone(), mem()).await.unwrap();
+    let admins = a.create_channel().await.unwrap();
+    let ch = c.follow(&a.channel_link(&admins).unwrap()).unwrap();
+    a.channel_post(&admins, "m.room.message", b"post").await.unwrap();
+    let seq = c.sync().await.unwrap().iter().find_map(|x| if let Event::ChannelPost { seq, .. } = x { Some(*seq) } else { None }).unwrap();
+    let id: Vec<u8> = (0..ch.len()).step_by(2).map(|i| u8::from_str_radix(&ch[i..i + 2], 16).unwrap()).collect();
+    for _ in 0..1000 {
+        server.feed_view_from(burumy_mls_proto::FeedView { id: id.clone(), seq }, Some("203.0.113.9")).unwrap();
+    }
+    server.feed_view_from(burumy_mls_proto::FeedView { id: id.clone(), seq }, Some("198.51.100.7")).unwrap();
+    let st = &a.channel_stats(&ch, &[seq]).await.unwrap()[0];
+    assert_eq!(st.views, burumy_ds::VIEWS_PER_ADDRESS as u64 + 1);
+}

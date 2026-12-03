@@ -1,0 +1,5 @@
+# `cargo test` here: the older tests sign up short IDs ("bob", "ann"), so
+# v2's ID rules (5+ letters, held lists) are off for them. A server started
+# any other way keeps the rules on (see burumy_ds::Ds::id_rules).
+[env]
+BURUMY_DS_ID_RULES = "off"

@@ -17,6 +17,7 @@ impl IntoResponse for DsError {
             DsError::Conflict(_) => StatusCode::CONFLICT,
             DsError::Full => StatusCode::INSUFFICIENT_STORAGE,
             DsError::TooMany => StatusCode::TOO_MANY_REQUESTS,
+            DsError::Locked => StatusCode::LOCKED,
         };
         let epoch = if let DsError::Conflict(e) = self { Some(e) } else { None };
         (code, Json(serde_json::json!({ "error": code.as_u16(), "epoch": epoch }))).into_response()
@@ -43,8 +44,14 @@ async fn ack(State(d): S, Json(r): Json<Ack>) -> R<serde_json::Value> {
 }
 async fn publish(State(d): S, headers: axum::http::HeaderMap, Json(r): Json<Publish>) -> R<serde_json::Value> {
     // The TLS proxy in front (Caddy) says who connected; counts sign-ups.
-    let from = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).and_then(|v| v.split(',').next()).map(str::trim);
-    d.publish_from(r, from).map(|_| ok())
+    // The LAST address is the one our own proxy added: earlier ones can be
+    // typed in by the caller (실전 시험 2026-12-02: a forged first entry
+    // gave a fresh "address" for every sign-up behind an appending proxy).
+    d.publish_from(r, last_forwarded(&headers)).map(|_| ok())
+}
+/// The address our own proxy added (last X-Forwarded-For entry).
+fn last_forwarded(headers: &axum::http::HeaderMap) -> Option<&str> {
+    headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).and_then(|v| v.rsplit(',').next()).map(str::trim)
 }
 async fn claim(State(d): S, Json(r): Json<Claim>) -> R<ClaimOk> {
     d.claim(r).map(Json)
@@ -57,6 +64,12 @@ async fn backup_put(State(d): S, Json(r): Json<BackupPut>) -> R<serde_json::Valu
 }
 async fn backup_get(State(d): S, Json(r): Json<BackupGet>) -> R<BackupGetOk> {
     d.backup_get(r).map(Json)
+}
+async fn login_put(State(d): S, Json(r): Json<LoginPut>) -> R<serde_json::Value> {
+    d.login_put(r).map(|_| ok())
+}
+async fn login_get(State(d): S, Json(r): Json<LoginGet>) -> R<LoginGetOk> {
+    d.login_get(r).map(Json)
 }
 async fn backup_delete(State(d): S, Json(r): Json<BackupDelete>) -> R<serde_json::Value> {
     d.backup_delete(r).map(|_| ok())
@@ -86,8 +99,8 @@ async fn feed_post(State(d): S, Json(r): Json<FeedPost>) -> R<serde_json::Value>
 async fn feed_read(State(d): S, Json(r): Json<FeedRead>) -> R<FetchOk> {
     d.feed_read(r).map(Json)
 }
-async fn feed_view(State(d): S, Json(r): Json<FeedView>) -> R<serde_json::Value> {
-    d.feed_view(r).map(|_| ok())
+async fn feed_view(State(d): S, headers: axum::http::HeaderMap, Json(r): Json<FeedView>) -> R<serde_json::Value> {
+    d.feed_view_from(r, last_forwarded(&headers)).map(|_| ok())
 }
 async fn feed_react(State(d): S, Json(r): Json<FeedReact>) -> R<serde_json::Value> {
     d.feed_react(r).map(|_| ok())
@@ -103,6 +116,9 @@ async fn addr_get(State(d): S, Json(r): Json<AddrGet>) -> R<AddrGetOk> {
 }
 async fn addr_del(State(d): S, Json(r): Json<AddrDel>) -> R<serde_json::Value> {
     d.addr_del(r).map(|_| ok())
+}
+async fn name_check(State(d): S, Json(r): Json<NameCheck>) -> R<NameCheckOk> {
+    d.name_check(r).map(Json)
 }
 async fn addr_search(State(d): S, Json(r): Json<AddrSearch>) -> R<AddrSearchOk> {
     d.addr_search(r).map(Json)
@@ -180,6 +196,8 @@ pub fn router(ds: Arc<Ds>) -> Router {
         .route("/v0/backup/put", post(backup_put))
         .route("/v0/backup/get", post(backup_get))
         .route("/v0/backup/delete", post(backup_delete))
+        .route("/v0/login/put", post(login_put))
+        .route("/v0/login/get", post(login_get))
         .route("/v0/seq/init", post(seq_init))
         .route("/v0/seq/commit", post(seq_commit))
         .route("/v0/queue/wake", post(set_wake))
@@ -198,6 +216,7 @@ pub fn router(ds: Arc<Ds>) -> Router {
         .route("/v0/addr/get", post(addr_get))
         .route("/v0/addr/del", post(addr_del))
         .route("/v0/addr/search", post(addr_search))
+        .route("/v0/name/check", post(name_check))
         .route("/_matrix/federation/v1/openid/userinfo", axum::routing::get(userinfo))
         .route("/v0/feed/comment", post(feed_comment))
         .route("/v0/feed/uncomment", post(feed_uncomment))

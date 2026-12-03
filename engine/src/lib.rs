@@ -25,6 +25,7 @@ pub mod poll;
 pub mod preview;
 pub mod search;
 mod quiet;
+mod login_pw;
 pub mod signal;
 pub mod streak;
 pub mod topic;
@@ -39,6 +40,8 @@ mod audit_v3_tests;
 mod audit_pw_tests;
 #[cfg(all(test, feature = "mls-active", not(target_arch = "wasm32")))]
 mod audit_pw2_tests;
+#[cfg(all(test, feature = "mls-active", not(target_arch = "wasm32")))]
+mod login_pw_tests;
 #[cfg(all(test, feature = "mls-active", feature = "mls-local", not(target_arch = "wasm32")))]
 mod mls_local_tests;
 #[cfg(all(feature = "mls-active", feature = "mls-local"))]
@@ -215,6 +218,12 @@ pub struct Message {
     /// channel that shows authors); `{"room":"!id","addr":"name"}` = as
     /// one of the sender's public channels. The app checks the claim.
     pub post_as: Option<String>,
+    /// A tiny blurred copy of the photo (small JPEG, made by the sender's
+    /// phone) shown while the real photo downloads. Never for view-once.
+    pub blur: Option<Vec<u8>>,
+    /// Photo/video size in pixels from the sender (keeps the box shape).
+    pub media_w: Option<u32>,
+    pub media_h: Option<u32>,
 }
 
 /// A bubble waiting on my home screen: who and when, never what.
@@ -369,6 +378,66 @@ pub const SILENT_FIELD: &str = "app.burumy.silent";
 /// "name": writer (only when it came from another chat)}. Inside the
 /// encrypted content, so the server never sees it.
 pub const QUOTE_FIELD: &str = "app.burumy.quote";
+/// A tiny blurred preview of a photo (base64 JPEG, at most [BLUR_MAX]
+/// bytes), inside the encrypted content so the server never sees it.
+pub const BLUR_FIELD: &str = "app.burumy.blur";
+pub const BLUR_MAX: usize = 2048;
+
+/// The blurred preview and pixel size of a photo, made before sending.
+/// Only JPEG/PNG up to 30 MB; anything else just has no preview.
+#[cfg(feature = "media-blur")]
+pub fn photo_blur(mime: &str, data: &[u8]) -> Option<(String, u32, u32)> {
+    use base64::Engine as _;
+    use image::{ImageFormat, ImageReader};
+    let fmt = match mime {
+        "image/jpeg" | "image/jpg" => ImageFormat::Jpeg,
+        "image/png" => ImageFormat::Png,
+        _ => return None,
+    };
+    if data.len() > 30 << 20 {
+        return None;
+    }
+    let mut r = ImageReader::with_format(std::io::Cursor::new(data), fmt);
+    let mut lim = image::Limits::default();
+    lim.max_image_width = Some(12_000);
+    lim.max_image_height = Some(12_000);
+    lim.max_alloc = Some(512 << 20);
+    r.limits(lim);
+    let img = r.decode().ok()?;
+    let (w, h) = (img.width(), img.height());
+    if w == 0 || h == 0 {
+        return None;
+    }
+    let small = img.thumbnail(32, 32).to_rgb8();
+    let mut out = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 50).encode_image(&small).ok()?;
+    (out.len() <= BLUR_MAX).then(|| (base64::engine::general_purpose::STANDARD.encode(out), w, h))
+}
+
+#[cfg(not(feature = "media-blur"))]
+pub fn photo_blur(_mime: &str, _data: &[u8]) -> Option<(String, u32, u32)> {
+    None
+}
+
+/// Reads a blurred preview back (refuses anything big or not JPEG).
+pub fn read_blur(v: &serde_json::Value) -> Option<Vec<u8>> {
+    use base64::Engine as _;
+    let s = v.as_str().filter(|s| s.len() <= BLUR_MAX * 4 / 3 + 4)?;
+    let b = base64::engine::general_purpose::STANDARD.decode(s).ok()?;
+    (b.len() <= BLUR_MAX && b.starts_with(&[0xFF, 0xD8])).then_some(b)
+}
+
+/// Puts the blurred preview and the pixel size into a photo message.
+pub fn put_blur(v: &mut serde_json::Value, blur: Option<(String, u32, u32)>) {
+    if let Some((b, w, h)) = blur {
+        v[BLUR_FIELD] = b.into();
+        if v.get("info").is_some_and(|i| i.is_object()) {
+            v["info"]["w"] = w.into();
+            v["info"]["h"] = h.into();
+        }
+    }
+}
+
 /// Field inside an encrypted message: who it was sent as (see `post_as`).
 pub const AS_FIELD: &str = "app.burumy.as";
 
@@ -880,6 +949,8 @@ pub struct Engine {
     community_kind: std::sync::Arc<std::sync::Mutex<std::collections::HashMap<String, bool>>>,
     /// 보내는 이름 picked per chat (this phone only, set by the app).
     send_as: std::sync::Arc<std::sync::Mutex<std::collections::HashMap<OwnedRoomId, serde_json::Value>>>,
+    /// New phones of mine that logged in by password, not shown yet.
+    new_phones: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
     /// Test world inside the page: this is the person (not one of the
     /// people living in the page), so syncing also lets the world move.
     #[cfg(all(feature = "mls-active", feature = "mls-local"))]
@@ -923,6 +994,7 @@ impl Engine {
             my_cards: Default::default(),
             opened_here: Default::default(),
             signals: Default::default(),
+            new_phones: Default::default(),
             community_rounds: Default::default(),
             community_kind: Default::default(),
             send_as: Default::default(),
@@ -950,6 +1022,8 @@ impl Engine {
         #[cfg(all(feature = "mls-active", feature = "mls-local"))]
         if self.local.load(std::sync::atomic::Ordering::SeqCst) {
             local_world::start(username).await;
+            // Saved right away: a reload must not find a server without me.
+            crate::transport::mls::here::save().await;
         }
         self.after_login(password).await
     }
@@ -966,6 +1040,11 @@ impl Engine {
     pub async fn login_token(&self, token: &str, device_name: &str) -> Result<()> {
         self.t.login_token(token, device_name).await?;
         self.after_login("").await
+    }
+
+    /// Sign-up: may this ID be taken? "" = free (see Transport::name_check).
+    pub async fn name_check(&self, id: &str) -> Result<String> {
+        self.t.name_check(id).await
     }
 
     /// QR로 PC 연결 (MLS): the QR this new device shows.
@@ -1041,6 +1120,8 @@ impl Engine {
         Box::pin(self.on_erase_requests(&b.rooms)).await;
         Box::pin(self.drop_erased_news(&b.rooms)).await;
         Box::pin(self.follow_quiet()).await;
+        Box::pin(self.on_phones_joined(&b.phones_joined)).await;
+        Box::pin(self.login_skips()).await;
         self.on_signals(&b.rooms);
         Box::pin(self.community_duty(&self.community_rounds.clone())).await;
     }
@@ -3466,6 +3547,7 @@ impl Engine {
         let clip_size = video.len();
         let clip = self.t.upload_encrypted(video).await?;
         let photo = self.room_link(room_id).await.web.then(|| (mime.to_owned(), data.clone()));
+        let blur = photo_blur(mime, &data);
         let size = format::UInt::new(data.len() as u64);
         let file: EncryptedFile = serde_json::from_value(self.t.upload_encrypted(data).await?)?;
         let caption = caption.trim();
@@ -3478,6 +3560,7 @@ impl Engine {
         .info(Some(Box::new(info)));
         image.filename = (!caption.is_empty()).then(|| name.to_owned());
         let mut v = serde_json::to_value(RoomMessageEventContent::new(MessageType::Image(image)))?;
+        put_blur(&mut v, blur);
         v[LIVE_FIELD] = serde_json::json!({
             "file": clip,
             "mimetype": video_mime,
@@ -3588,11 +3671,18 @@ impl Engine {
         bubble: bool,
         caption: &str,
     ) -> Result<String> {
+        // A tiny blurred preview + size for the receiver's loading box
+        // (not for view-once photos, which must stay unseen until opened).
+        let blur = if view_once { None } else { photo_blur(mime, &data) };
         let msgtype = Box::pin(self.media_msgtype(name, mime, data, caption)).await?;
         if !bubble {
-            return self
-                .send_timed_with(room, RoomMessageEventContent::new(msgtype), view_once)
-                .await;
+            let mut v = serde_json::to_value(RoomMessageEventContent::new(msgtype))?;
+            if view_once {
+                v[VIEW_ONCE_FIELD] = serde_json::Value::Bool(true);
+                v[TTL_FIELD] = VIEW_ONCE_TTL.into();
+            }
+            put_blur(&mut v, blur);
+            return Box::pin(self.send_timed_value(room, v)).await;
         }
         let mut v = serde_json::to_value(RoomMessageEventContent::new(msgtype))?;
         v[VIEW_ONCE_FIELD] = true.into();
@@ -4558,6 +4648,20 @@ impl Engine {
                     .map(|q| read_quote(&q))
                     .unwrap_or((None, None));
                 let post_as = raw.as_ref().and_then(|v| clean_post_as(v.get("content")?.get(AS_FIELD)?));
+                // Blurred preview + pixel size: photos only, never view-once.
+                let is_photo = matches!(m.content.msgtype, MessageType::Image(_)) && !view_once;
+                let blur = raw
+                    .as_ref()
+                    .and_then(|v| read_blur(v.get("content")?.get(BLUR_FIELD)?))
+                    .filter(|_| is_photo);
+                let dim = |k: &str| -> Option<u32> {
+                    let n = raw.as_ref()?.get("content")?.get("info")?.get(k)?.as_u64()?;
+                    (1..=20_000).contains(&n).then_some(n as u32)
+                };
+                let (media_w, media_h) = match (dim("w"), dim("h")) {
+                    (Some(w), Some(h)) if is_photo => (Some(w), Some(h)),
+                    _ => (None, None),
+                };
                 let expires_at = raw
                     .as_ref()
                     .and_then(|v| v.get("content")?.get(TTL_FIELD)?.as_u64())
@@ -4621,6 +4725,9 @@ impl Engine {
                     media_from: None,
                     media_changed: false,
                     post_as,
+                    blur,
+                    media_w,
+                    media_h,
                 })
             }
             AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::RoomEncrypted(_)) => {
@@ -4663,6 +4770,9 @@ impl Engine {
                     media_from: None,
                     media_changed: false,
                     post_as: None,
+                    blur: None,
+                    media_w: None,
+                    media_h: None,
                 })
             }
             _ => {
@@ -4718,6 +4828,9 @@ impl Engine {
                         media_from: None,
                         media_changed: false,
                         post_as: None,
+                        blur: None,
+                        media_w: None,
+                        media_h: None,
                     });
                 }
                 if v["type"].as_str() == Some(ROOM_PHOTO_TYPE) {
@@ -4767,6 +4880,9 @@ impl Engine {
                         media_from: None,
                         media_changed: false,
                         post_as: None,
+                        blur: None,
+                        media_w: None,
+                        media_h: None,
                     });
                 }
                 if v["type"].as_str() == Some(CONTACT_TYPE) {
@@ -4818,6 +4934,9 @@ impl Engine {
                         media_from: None,
                         media_changed: false,
                         post_as: None,
+                        blur: None,
+                        media_w: None,
+                        media_h: None,
                     });
                 }
                 let is_list = v["type"].as_str() == Some(checklist::START);
@@ -4881,6 +5000,9 @@ impl Engine {
                     media_from: None,
                     media_changed: false,
                     post_as: None,
+                    blur: None,
+                    media_w: None,
+                    media_h: None,
                 })
             }
         }
@@ -5057,6 +5179,9 @@ impl Engine {
                         media_from: None,
                         media_changed: false,
                         post_as: None,
+                        blur: None,
+                        media_w: None,
+                        media_h: None,
                     },
                 );
             }
@@ -6563,5 +6688,31 @@ mod post_as_tests {
         assert_eq!(clean_post_as(&json!({"room": "@me:b"})), None);
         assert_eq!(clean_post_as(&json!({"ch": false})), None);
         assert_eq!(clean_post_as(&json!("x")), None);
+    }
+}
+
+#[cfg(all(test, feature = "media-blur"))]
+mod blur_tests {
+    use super::{BLUR_FIELD, photo_blur, put_blur, read_blur};
+
+    #[test]
+    fn blur_is_tiny_and_reads_back() {
+        let img = image::RgbImage::from_fn(800, 600, |x, y| image::Rgb([(x % 256) as u8, (y % 256) as u8, 90]));
+        let mut png = Vec::new();
+        image::DynamicImage::ImageRgb8(img)
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        let (b64, w, h) = photo_blur("image/png", &png).expect("blur");
+        assert_eq!((w, h), (800, 600));
+        let mut v = serde_json::json!({"msgtype": "m.image", "info": {"size": 1}});
+        put_blur(&mut v, Some((b64, w, h)));
+        assert_eq!(v["info"]["w"], 800);
+        let back = read_blur(&v[BLUR_FIELD]).expect("reads back");
+        assert!(back.len() <= super::BLUR_MAX && back.starts_with(&[0xFF, 0xD8]));
+        // Not a photo it knows, or junk: no preview, never an error.
+        assert!(photo_blur("image/gif", &png).is_none());
+        assert!(photo_blur("image/png", b"junk").is_none());
+        assert!(read_blur(&serde_json::json!("iVBORw0KGgo=")).is_none());
+        assert!(read_blur(&serde_json::json!("A".repeat(10_000))).is_none());
     }
 }

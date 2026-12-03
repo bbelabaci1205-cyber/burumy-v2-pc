@@ -294,6 +294,9 @@ pub struct Batch {
     pub to_device: Vec<DeviceMessage>,
     /// Who is typing now, per room (replaces the previous list).
     pub typing: BTreeMap<RoomId, Vec<UserId>>,
+    /// New phones of mine that came in with my ID and a password: (phone,
+    /// 0 normal / 1 hide / 2 delete password).
+    pub phones_joined: Vec<(String, u8)>,
 }
 
 /// What a room is like, as this device knows it right now (local, fast).
@@ -510,6 +513,12 @@ pub trait Transport: Clone + Sized + 'static {
     async fn login(&self, username: &str, password: &str, device_name: &str) -> Result<()>;
     /// QR로 PC 연결: one-time token my phone vouched for.
     async fn login_token(&self, token: &str, device_name: &str) -> Result<()>;
+    /// May this ID be taken at sign-up (asks the server; no account
+    /// needed)? "" = free, else "reserved_owner" / "reserved_sale" /
+    /// "reserved" / "lookalike" / "mark". Servers without the check say "".
+    async fn name_check(&self, _id: &str) -> Result<String> {
+        Ok(String::new())
+    }
     /// QR로 PC 연결 where no server ever holds my keys (MLS). New device,
     /// step 1: a link request to show as a QR (a new one each call).
     async fn link_request(&self) -> Result<String> {
@@ -736,6 +745,20 @@ pub trait Transport: Clone + Sized + 'static {
     async fn enable_recovery(&self) -> Result<String>;
     async fn recover(&self, key: &str) -> Result<()>;
     fn has_recovery(&self) -> bool;
+    /// Log-in by password (new engine): keep a sealed copy for this kind
+    /// of password (0 normal, 1 hide, 2 delete) on the server, or remove
+    /// it (None). Servers that log in by password themselves: nothing to do.
+    async fn set_login_password(&self, _kind: u8, _password: Option<&str>) -> Result<()> {
+        Ok(())
+    }
+    /// Chats a phone logged in with that kind of password must not get.
+    async fn set_login_skip(&self, _kind: u8, _skip: &[RoomId]) -> Result<()> {
+        Ok(())
+    }
+    /// Is this my log-in password? (None: this server can't tell here.)
+    async fn login_password_is(&self, _password: &str) -> Option<bool> {
+        None
+    }
     /// Opens a room's old messages from the backup (after recovery).
     async fn download_room_keys(&self, room: &RoomId) -> Result<()>;
     /// Encrypted to every device of one person. Returns (devices, failed);

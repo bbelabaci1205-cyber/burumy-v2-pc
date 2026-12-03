@@ -172,6 +172,7 @@ void addMoreChats(FakeBackend b, bool ko, List<int> photo) {
 
   // 10. Timer chat (messages vanish after an hour).
   final t = room('비밀 프로젝트', 'Secret project', peer: '@hana:test');
+  b.directory['@hana:test'] = ko ? '오하나' : 'Hana Oh';
   b.rooms[t] = [text('m10', '@hana:test', ko ? '자료는 내일까지만 볼 수 있어요' : 'The files are only up until tomorrow', now.subtract(const Duration(days: 3)))];
   b.timers[t] = 3600;
 

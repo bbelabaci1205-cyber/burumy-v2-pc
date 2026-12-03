@@ -285,6 +285,67 @@ pub struct BackupDelete {
     pub token: Vec<u8>,
 }
 
+// ---- password log-in (Eric 2026-12-02 "비밀번호 로그인 추가") ----
+// A new phone can become me with my ID and password. My phone puts up to
+// LOGIN_SLOTS sealed copies of what a new phone needs (normal, hide,
+// delete password); each is opened with a key made from that password
+// (Argon2id on the phone; the server never sees a password). The server
+// keeps only a hash of a proof made from the same key, hands the sealed
+// copy to whoever shows a matching proof, and locks after LOGIN_TRIES
+// wrong proofs in a row (until my phone puts new copies).
+
+/// Most sealed copies per person (normal + hide + delete password).
+pub const LOGIN_SLOTS: usize = 3;
+/// Wrong tries in a row before log-in by password is locked.
+pub const LOGIN_TRIES: u32 = 10;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LoginSlot {
+    /// SHA-256 of the proof (32 bytes).
+    #[serde(with = "b64")]
+    pub verifier: Vec<u8>,
+    #[serde(with = "b64")]
+    pub blob: Vec<u8>,
+}
+/// Replace all my sealed copies (signed with my identity key). An empty
+/// list turns log-in by password off.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct LoginPut {
+    pub user: String,
+    pub slots: Vec<LoginSlot>,
+    pub ts: u64,
+    #[serde(with = "b64")]
+    pub sig: Vec<u8>,
+}
+pub fn login_put_sig_text(user: &str, slots: &[LoginSlot], ts: u64) -> Vec<u8> {
+    let mut v = b"burumy-ds-v0 login put".to_vec();
+    v.extend_from_slice(&(user.len() as u32).to_be_bytes());
+    v.extend_from_slice(user.as_bytes());
+    v.extend_from_slice(&(slots.len() as u32).to_be_bytes());
+    for s in slots {
+        for b in [&s.verifier, &s.blob] {
+            v.extend_from_slice(&(b.len() as u32).to_be_bytes());
+            v.extend_from_slice(b);
+        }
+    }
+    v.extend_from_slice(&ts.to_be_bytes());
+    v
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct LoginGet {
+    pub user: String,
+    #[serde(with = "b64")]
+    pub proof: Vec<u8>,
+}
+/// `blob` is empty when the proof was wrong; `left` = wrong tries left
+/// before the lock. Locked: HTTP 423. Nothing put up: 404.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct LoginGetOk {
+    #[serde(with = "b64")]
+    pub blob: Vec<u8>,
+    pub left: u32,
+}
+
 // ---- media (step 6) ----
 // Photos, videos, files: the phone encrypts them with a fresh key and
 // uploads only ciphertext in equal-size chunks; the key travels inside the
@@ -582,6 +643,19 @@ pub struct AddrDel {
     pub ts: u64,
     #[serde(with = "b64")]
     pub sig: Vec<u8>,
+}
+/// May this ID be taken? Asked while typing at sign-up (no account yet).
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct NameCheck {
+    pub id: String,
+}
+/// `why` = "" (free) / "reserved" / "lookalike" / "mark"; `claim` =
+/// system / owner / sale for held IDs (owner and sale open with a code).
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct NameCheckOk {
+    pub why: String,
+    #[serde(default)]
+    pub claim: String,
 }
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct AddrSearch {

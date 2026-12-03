@@ -144,6 +144,8 @@ Future<({FakeBackend b, Uint8List photo})> demoWorld(bool ko) async {
   addGroup16Sample(b, ko);
   // 주제 (tip 527): a club group with encrypted topics.
   addTopicsSample(b, ko);
+  // 주제 more ways: tabs on top (제주 여행 모임) and the list (코딩 스터디).
+  addMoreTopicsSample(b, ko);
   // 채널에 글 제안 (tip 531, no money).
   await addSuggestSample(b, ko, photo: still);
   // 이모지 찾기·반응 + 스티커 묶음 (tip batches #19 + #20).

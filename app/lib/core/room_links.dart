@@ -38,7 +38,7 @@ class RoomLinks {
   static String web(String address) => 'https://$host/ch/$address';
 
   /// Short text shown in the app (no https://).
-  static String shown(String link) => link.replaceFirst(RegExp(r'^https?://'), '');
+  static String shown(String link) => prettyUrl(link.replaceFirst(RegExp(r'^https?://'), ''));
 
   /// Our link inside any text, or null. Takes with or without https://.
   static LinkTarget? parse(String text) {
@@ -250,4 +250,32 @@ class MyChatLink {
   static String listTo(List<MyChatLink> l) => jsonEncode([for (final x in l) x.toJson()]);
 
   ChatLink link(String me, {String key = ''}) => ChatLink(userId: me, text: text, key: withKey ? key : '');
+}
+
+/// A link as people read it (실전 시험 2026-12-02: Korean links showed as
+/// "%EA%B0%80…"): only the %-runs that spell non-ASCII letters (UTF-8) are
+/// turned back into letters; ASCII escapes such as %2F stay as they are,
+/// and a run that would bring in invisible or direction-flipping marks is
+/// left encoded, so the shown text can't pretend to be another address.
+/// Tapping still opens the exact link that was sent.
+String prettyUrl(String url) {
+  if (!url.contains('%')) return url;
+  // Plain signs (space, @, :, ! ...) are shown as themselves; the ones that
+  // change how a link is read (% # & = ? /) stay encoded.
+  const keep = {0x25, 0x23, 0x26, 0x3D, 0x3F, 0x2F};
+  url = url.replaceAllMapped(RegExp(r'%([2-7][0-9A-Fa-f])'), (m) {
+    final c = int.parse(m.group(1)!, radix: 16);
+    return c < 0x20 || c == 0x7F || keep.contains(c) ? m.group(0)! : String.fromCharCode(c);
+  });
+  return url.replaceAllMapped(RegExp(r'(?:%[89A-Fa-f][0-9A-Fa-f])+'), (m) {
+    final run = m.group(0)!;
+    try {
+      final bytes = [for (var i = 0; i < run.length; i += 3) int.parse(run.substring(i + 1, i + 3), radix: 16)];
+      final text = utf8.decode(bytes);
+      final bad = text.runes.any((r) => r < 0xA0 || (r >= 0x200B && r <= 0x200F) || (r >= 0x2028 && r <= 0x202E) || (r >= 0x2060 && r <= 0x206F) || r == 0xFEFF || (r >= 0xFFF0 && r <= 0xFFFF) || (r >= 0xE0000 && r <= 0xE007F));
+      return bad ? run : text;
+    } catch (_) {
+      return run;
+    }
+  });
 }

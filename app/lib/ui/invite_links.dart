@@ -216,7 +216,8 @@ class _InviteLinkPageState extends State<InviteLinkPage> {
         try {
           why = await b.nameCheck(a);
         } catch (_) {}
-        if (why.isNotEmpty) {
+        // 'taken' = a person has this ID; addresses are their own list.
+        if (why.isNotEmpty && why != 'taken') {
           final t = await b.trustList();
           final mine = t.badges.any(
             (x) => x.user == b.userId && (nameCore(x.name) == nameCore(a) || nameCore(x.user.replaceFirst('@', '').split(':').first) == nameCore(a)),

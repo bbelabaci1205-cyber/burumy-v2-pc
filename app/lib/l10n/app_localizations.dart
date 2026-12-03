@@ -226,7 +226,7 @@ abstract class L {
   /// No description provided for @logInTitle.
   ///
   /// In ko, this message translates to:
-  /// **'다시 오셨네요'**
+  /// **'로그인'**
   String get logInTitle;
 
   /// No description provided for @fieldRequired.
@@ -238,7 +238,7 @@ abstract class L {
   /// No description provided for @passwordRule.
   ///
   /// In ko, this message translates to:
-  /// **'비밀번호는 8자 이상, 글자와 숫자를 섞어 주세요'**
+  /// **'비밀번호는 8자 이상, 영문과 숫자를 섞어 주세요'**
   String get passwordRule;
 
   /// No description provided for @somethingWrong.
@@ -247,10 +247,16 @@ abstract class L {
   /// **'잠시 후 다시 해 볼까요?'**
   String get somethingWrong;
 
+  /// No description provided for @dmNoSuchUser.
+  ///
+  /// In ko, this message translates to:
+  /// **'이 아이디를 가진 사람이 없어요. 철자를 확인해 주세요.'**
+  String get dmNoSuchUser;
+
   /// No description provided for @idRule.
   ///
   /// In ko, this message translates to:
-  /// **'아이디는 영어 소문자, 숫자, 점(.), 밑줄(_), 빼기(-)로 2~32자예요.'**
+  /// **'아이디는 영어 소문자, 숫자, 점(.), 밑줄(_), 빼기(-)로 5~32자예요.'**
   String get idRule;
 
   /// No description provided for @signupTooMany.
@@ -262,7 +268,7 @@ abstract class L {
   /// No description provided for @loginUseQr.
   ///
   /// In ko, this message translates to:
-  /// **'새 엔진에서는 비밀번호 대신 QR로 로그인해요. 아래 \"QR로 로그인\"을 누르고, 쓰던 휴대폰의 설정 > 기기 > QR로 PC 연결로 찍어 주세요.'**
+  /// **'이 계정은 아직 비밀번호 로그인이 켜져 있지 않아요. 아래 \"내 폰으로 QR 연결\"을 누르고, 쓰던 휴대폰의 설정 > 기기 > QR로 PC 연결로 찍어 주세요.'**
   String get loginUseQr;
 
   /// No description provided for @newChat.
@@ -438,6 +444,12 @@ abstract class L {
   /// In ko, this message translates to:
   /// **'완료'**
   String get done;
+
+  /// No description provided for @searchNameOrId.
+  ///
+  /// In ko, this message translates to:
+  /// **'이름이나 아이디로 찾기'**
+  String get searchNameOrId;
 
   /// No description provided for @searchById.
   ///
@@ -672,6 +684,12 @@ abstract class L {
   /// In ko, this message translates to:
   /// **'비밀번호가 맞지 않아요'**
   String get lockWrong;
+
+  /// No description provided for @lockLastTry.
+  ///
+  /// In ko, this message translates to:
+  /// **'한 번 더 틀리면 모든 대화가 지워져요'**
+  String get lockLastTry;
 
   /// No description provided for @appLock.
   ///
@@ -3010,7 +3028,7 @@ abstract class L {
   /// No description provided for @veilDots.
   ///
   /// In ko, this message translates to:
-  /// **'대화방 가리기'**
+  /// **'반짝이 점으로 가리기'**
   String get veilDots;
 
   /// No description provided for @veilDotsInfo.
@@ -3028,7 +3046,7 @@ abstract class L {
   /// No description provided for @veilBlur.
   ///
   /// In ko, this message translates to:
-  /// **'민감한 대화'**
+  /// **'흐린 유리로 가리기'**
   String get veilBlur;
 
   /// No description provided for @veilBlurInfo.
@@ -10213,6 +10231,12 @@ abstract class L {
   /// **'공식 계정과 너무 비슷한 ID예요. 다른 ID를 써 주세요.'**
   String get idLookalikeRefused;
 
+  /// No description provided for @idTaken.
+  ///
+  /// In ko, this message translates to:
+  /// **'이미 누가 쓰고 있는 ID예요. 다른 ID를 골라 주세요.'**
+  String get idTaken;
+
   /// No description provided for @accountsAdd.
   ///
   /// In ko, this message translates to:
@@ -11044,7 +11068,7 @@ abstract class L {
   /// No description provided for @idReservedOwner.
   ///
   /// In ko, this message translates to:
-  /// **'진짜 주인을 위해 맡아 둔 ID예요. 주인이면 \'예약 아이디 받기\'로 받은 코드를 넣어 주세요.'**
+  /// **'진짜 주인을 위해 맡아 둔 ID예요. 주인이면 아래 \'받은 코드가 있어요\'를 누르고 저희가 보낸 코드를 넣어 주세요.'**
   String get idReservedOwner;
 
   /// No description provided for @roomReservedOwner.
@@ -15178,13 +15202,13 @@ abstract class L {
   /// No description provided for @idKey.
   ///
   /// In ko, this message translates to:
-  /// **'아이디 키'**
+  /// **'첫 대화 암호'**
   String get idKey;
 
   /// No description provided for @idKeyMine.
   ///
   /// In ko, this message translates to:
-  /// **'내 키'**
+  /// **'내 암호'**
   String get idKeyMine;
 
   /// No description provided for @idKeyHint.
@@ -15196,7 +15220,7 @@ abstract class L {
   /// No description provided for @idKeyInfo.
   ///
   /// In ko, this message translates to:
-  /// **'키를 정하면, 처음 대화하는 사람은 아이디와 이 키를 둘 다 알아야 메시지를 보낼 수 있어요. 키가 틀리면 메시지가 오지 않고, 보낸 사람에게도 알리지 않아요. 친구와 이미 대화한 사람은 그대로예요. 키는 이 폰에만 있고 서버로 가지 않아요. 글자·숫자 4~20자예요.'**
+  /// **'암호를 정하면, 처음 대화하는 사람은 아이디와 이 암호를 둘 다 알아야 메시지를 보낼 수 있어요. 암호가 틀리면 메시지가 오지 않고, 보낸 사람에게도 알리지 않아요. 친구와 이미 대화한 사람은 그대로예요. 암호는 이 폰에만 있고 서버로 가지 않아요. 글자·숫자 4~20자예요.'**
   String get idKeyInfo;
 
   /// No description provided for @idKeyBad.
@@ -15208,7 +15232,7 @@ abstract class L {
   /// No description provided for @idKeyOff.
   ///
   /// In ko, this message translates to:
-  /// **'키 끄기'**
+  /// **'암호 끄기'**
   String get idKeyOff;
 
   /// No description provided for @idKeyOffInfo.
@@ -15220,13 +15244,13 @@ abstract class L {
   /// No description provided for @idKeyEnterHint.
   ///
   /// In ko, this message translates to:
-  /// **'아이디 키 (받았다면)'**
+  /// **'첫 대화 암호 (받은 경우만)'**
   String get idKeyEnterHint;
 
   /// No description provided for @idKeyEnterInfo.
   ///
   /// In ko, this message translates to:
-  /// **'상대가 아이디 키를 알려 줬다면 같이 써요. 처음 대화할 때만 필요해요.'**
+  /// **'상대가 \'첫 대화 암호\'를 알려 줬다면 여기에 넣어요. 처음 말을 걸 때만 필요하고, 없으면 비워 두세요.'**
   String get idKeyEnterInfo;
 
   /// No description provided for @voiceToText.
@@ -18502,13 +18526,13 @@ abstract class L {
   /// No description provided for @chatLinkKey.
   ///
   /// In ko, this message translates to:
-  /// **'아이디 키 넣기'**
+  /// **'첫 대화 암호 넣기'**
   String get chatLinkKey;
 
   /// No description provided for @chatLinkKeyInfo.
   ///
   /// In ko, this message translates to:
-  /// **'켜면 처음 보는 사람도 아이디 키 없이 대화를 시작할 수 있어요. 링크가 퍼지면 키도 같이 퍼져요.'**
+  /// **'켜면 처음 보는 사람도 첫 대화 암호 없이 대화를 시작할 수 있어요. 링크가 퍼지면 암호도 같이 퍼져요.'**
   String get chatLinkKeyInfo;
 
   /// No description provided for @chatLinkIdInfo.
@@ -21666,6 +21690,300 @@ abstract class L {
   /// In ko, this message translates to:
   /// **'숨김 비밀번호는 잊으면 되찾을 수 없어요. 숨김 비밀번호를 여기서 새로 정하면, 지금 숨겨 둔 대화가 있을 경우 이 휴대폰에서 지워져요. 숨김 비밀번호로 연 상태에서 바꾸면 그대로 남아요.'**
   String get hideResetNote;
+
+  /// No description provided for @groupCreatedLine.
+  ///
+  /// In ko, this message translates to:
+  /// **'{name} 님이 그룹을 만들었어요'**
+  String groupCreatedLine(String name);
+
+  /// No description provided for @groupCreatedLineMine.
+  ///
+  /// In ko, this message translates to:
+  /// **'그룹을 만들었어요'**
+  String get groupCreatedLineMine;
+
+  /// No description provided for @groupInvitedLine.
+  ///
+  /// In ko, this message translates to:
+  /// **'{name} 님이 {names} 님을 초대했어요'**
+  String groupInvitedLine(String name, String names);
+
+  /// No description provided for @groupInvitedLineMe.
+  ///
+  /// In ko, this message translates to:
+  /// **'{name} 님이 나를 초대했어요'**
+  String groupInvitedLineMe(String name);
+
+  /// No description provided for @groupInvitedLineMeToo.
+  ///
+  /// In ko, this message translates to:
+  /// **'{name} 님이 나와 {names} 님을 초대했어요'**
+  String groupInvitedLineMeToo(String name, String names);
+
+  /// No description provided for @groupInvitedLineMine.
+  ///
+  /// In ko, this message translates to:
+  /// **'{names} 님을 초대했어요'**
+  String groupInvitedLineMine(String names);
+
+  /// No description provided for @namesAndMore.
+  ///
+  /// In ko, this message translates to:
+  /// **'{names} 외 {count}명'**
+  String namesAndMore(String names, int count);
+
+  /// No description provided for @veilBothInfo.
+  ///
+  /// In ko, this message translates to:
+  /// **'둘 다 이 대화방의 메시지를 가리고, 손가락을 대고 있는 동안만 보여 줘요. 반짝이 점: 메시지 위에 반짝이는 점이 덮여요. 흐린 유리: 대화방 전체가 흐린 유리 아래 있어요. 옆사람이 훔쳐보기 어려워요.'**
+  String get veilBothInfo;
+
+  /// No description provided for @authStartTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'부루미 시작하기'**
+  String get authStartTitle;
+
+  /// No description provided for @authStartSub.
+  ///
+  /// In ko, this message translates to:
+  /// **'전화번호 없이 아이디로 가입해요.'**
+  String get authStartSub;
+
+  /// No description provided for @authIdLabel.
+  ///
+  /// In ko, this message translates to:
+  /// **'부루미 아이디'**
+  String get authIdLabel;
+
+  /// No description provided for @authIdHint.
+  ///
+  /// In ko, this message translates to:
+  /// **'영어 · 숫자 5자 이상'**
+  String get authIdHint;
+
+  /// No description provided for @authNameLabel.
+  ///
+  /// In ko, this message translates to:
+  /// **'이름'**
+  String get authNameLabel;
+
+  /// No description provided for @authNameHint.
+  ///
+  /// In ko, this message translates to:
+  /// **'대화에 보일 이름'**
+  String get authNameHint;
+
+  /// No description provided for @authIdFree.
+  ///
+  /// In ko, this message translates to:
+  /// **'@{id} 쓸 수 있어요.'**
+  String authIdFree(String id);
+
+  /// No description provided for @authIdChecking.
+  ///
+  /// In ko, this message translates to:
+  /// **'쓸 수 있는지 보고 있어요…'**
+  String get authIdChecking;
+
+  /// No description provided for @authIdAbout.
+  ///
+  /// In ko, this message translates to:
+  /// **'로그인 · 친구가 나를 찾을 때 써요. 나만 가질 수 있어요. (영어 소문자 · 숫자 · . _ -, 5~32자)'**
+  String get authIdAbout;
+
+  /// No description provided for @authNameAbout.
+  ///
+  /// In ko, this message translates to:
+  /// **'대화에 보이는 이름이에요. 남과 같아도 되고 언제든 바꿀 수 있어요.'**
+  String get authNameAbout;
+
+  /// No description provided for @authInviteHint.
+  ///
+  /// In ko, this message translates to:
+  /// **'선택 · 없으면 비워 두세요'**
+  String get authInviteHint;
+
+  /// No description provided for @authNext.
+  ///
+  /// In ko, this message translates to:
+  /// **'다음'**
+  String get authNext;
+
+  /// No description provided for @authIdShort.
+  ///
+  /// In ko, this message translates to:
+  /// **'아이디는 5글자 이상이에요. 4글자 이하는 받은 코드가 있을 때만 만들 수 있어요.'**
+  String get authIdShort;
+
+  /// No description provided for @authPwTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'비밀번호 만들기'**
+  String get authPwTitle;
+
+  /// No description provided for @authPwSub.
+  ///
+  /// In ko, this message translates to:
+  /// **'@{id} 으로 로그인할 때 써요.'**
+  String authPwSub(String id);
+
+  /// No description provided for @authPwAgain.
+  ///
+  /// In ko, this message translates to:
+  /// **'한 번 더'**
+  String get authPwAgain;
+
+  /// No description provided for @authPwAgainHint.
+  ///
+  /// In ko, this message translates to:
+  /// **'같은 비밀번호'**
+  String get authPwAgainHint;
+
+  /// No description provided for @authPwMismatch.
+  ///
+  /// In ko, this message translates to:
+  /// **'두 비밀번호가 달라요'**
+  String get authPwMismatch;
+
+  /// No description provided for @authStrength.
+  ///
+  /// In ko, this message translates to:
+  /// **'비밀번호 강도'**
+  String get authStrength;
+
+  /// No description provided for @authStrength0.
+  ///
+  /// In ko, this message translates to:
+  /// **'너무 짧아요'**
+  String get authStrength0;
+
+  /// No description provided for @authStrength1.
+  ///
+  /// In ko, this message translates to:
+  /// **'약해요'**
+  String get authStrength1;
+
+  /// No description provided for @authStrength2.
+  ///
+  /// In ko, this message translates to:
+  /// **'보통이에요'**
+  String get authStrength2;
+
+  /// No description provided for @authStrength3.
+  ///
+  /// In ko, this message translates to:
+  /// **'강해요'**
+  String get authStrength3;
+
+  /// No description provided for @authStrength4.
+  ///
+  /// In ko, this message translates to:
+  /// **'아주 강해요'**
+  String get authStrength4;
+
+  /// No description provided for @authRuleLength.
+  ///
+  /// In ko, this message translates to:
+  /// **'8자 이상'**
+  String get authRuleLength;
+
+  /// No description provided for @authRuleLetter.
+  ///
+  /// In ko, this message translates to:
+  /// **'영어 글자 포함'**
+  String get authRuleLetter;
+
+  /// No description provided for @authRuleDigit.
+  ///
+  /// In ko, this message translates to:
+  /// **'숫자 포함'**
+  String get authRuleDigit;
+
+  /// No description provided for @authRuleSpecial.
+  ///
+  /// In ko, this message translates to:
+  /// **'특수문자(!@#)를 넣으면 더 강해져요'**
+  String get authRuleSpecial;
+
+  /// No description provided for @authLoginSub.
+  ///
+  /// In ko, this message translates to:
+  /// **'아이디와 비밀번호를 넣어 주세요.'**
+  String get authLoginSub;
+
+  /// No description provided for @authOr.
+  ///
+  /// In ko, this message translates to:
+  /// **'또는'**
+  String get authOr;
+
+  /// No description provided for @authQrButton.
+  ///
+  /// In ko, this message translates to:
+  /// **'내 폰으로 QR 연결'**
+  String get authQrButton;
+
+  /// No description provided for @authQrNote.
+  ///
+  /// In ko, this message translates to:
+  /// **'새 기기는 쓰던 폰의 QR로 연결하면 대화가 그대로 와요.'**
+  String get authQrNote;
+
+  /// No description provided for @authShowPassword.
+  ///
+  /// In ko, this message translates to:
+  /// **'비밀번호 보기'**
+  String get authShowPassword;
+
+  /// No description provided for @authBack.
+  ///
+  /// In ko, this message translates to:
+  /// **'뒤로'**
+  String get authBack;
+
+  /// No description provided for @lockLocked.
+  ///
+  /// In ko, this message translates to:
+  /// **'부루미가 잠겨 있어요'**
+  String get lockLocked;
+
+  /// No description provided for @authClaimLabel.
+  ///
+  /// In ko, this message translates to:
+  /// **'받은 코드'**
+  String get authClaimLabel;
+
+  /// No description provided for @authLoginWrong.
+  ///
+  /// In ko, this message translates to:
+  /// **'아이디나 비밀번호가 맞지 않아요.'**
+  String get authLoginWrong;
+
+  /// No description provided for @authLoginLastTry.
+  ///
+  /// In ko, this message translates to:
+  /// **'한 번 더 틀리면 비밀번호 로그인이 잠겨요. 잊으셨다면 아래 \"내 폰으로 QR 연결\"을 써 주세요.'**
+  String get authLoginLastTry;
+
+  /// No description provided for @authLoginLocked.
+  ///
+  /// In ko, this message translates to:
+  /// **'비밀번호를 10번 틀려서 비밀번호 로그인이 잠겼어요. 쓰던 휴대폰에서 부루미를 열어 두면 하루 안에 풀려요. 지금 바로 들어가려면 아래 \"내 폰으로 QR 연결\"을 써 주세요.'**
+  String get authLoginLocked;
+
+  /// No description provided for @lockNotLoginPw.
+  ///
+  /// In ko, this message translates to:
+  /// **'로그인 비밀번호와 다르게 정해 주세요.'**
+  String get lockNotLoginPw;
+
+  /// No description provided for @photoRetry.
+  ///
+  /// In ko, this message translates to:
+  /// **'다시 받기'**
+  String get photoRetry;
 }
 
 class _LDelegate extends LocalizationsDelegate<L> {

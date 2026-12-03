@@ -102,25 +102,28 @@ Future<void> addCxSample(FakeBackend b, bool ko) async {
 /// 내 GIF (tip 558): four saved GIFs (three drawn here, plus 다은's wave
 /// clip) and, in 하윤's chat, a GIF with words drawn over it.
 Future<void> addGifSample(FakeBackend b, bool ko) async {
-  final saved = <Map<String, Object?>>[];
-  Future<void> keep(List<int> bytes, String name, String mime) async {
-    saved.add({'id': Gifs.idOf(bytes), 'f': await b.uploadSecret(bytes), 'n': name, 'm': mime});
-  }
-
-  await keep(_drawnGif('HI!', 0xFF0088FF, 'hop'), 'hi.gif', 'image/gif');
-  await keep(_drawnGif('LOL', 0xFFFF8D28, 'shake'), 'lol.gif', 'image/gif');
-  await keep(_drawnGif('', 0xFF34C759, 'ball'), 'ball.gif', 'image/gif');
-  final clip = b.files['gif0'];
-  if (clip != null && clip.isNotEmpty) await keep(clip, 'wave.mp4', 'video/mp4');
-  b.prefs['my_gifs'] = jsonEncode(saved);
-
-  // 하윤 sends a party GIF with "생일 축하해!" drawn over it.
-  final party = _drawnGif('YAY', 0xFFFF2D55, 'party');
-  b.files['gf1'] = party;
+  // The GIFs are drawn after the first screen shows (opens faster); 내 GIF
+  // and the party GIF below show once they are ready.
   const layer = 'a1b2c3d4e5f6';
-  final png = await _wordsLayer(ko ? '생일 축하해! 🎉' : 'Happy birthday! 🎉');
-  b.prefs['gif_layers'] = jsonEncode({
-    layer: {'f': await b.uploadSecret(png), 'from': '@hayun:test'},
+  b.later(() async {
+    final saved = <Map<String, Object?>>[];
+    Future<void> keep(List<int> bytes, String name, String mime) async {
+      saved.add({'id': Gifs.idOf(bytes), 'f': await b.uploadSecret(bytes), 'n': name, 'm': mime});
+    }
+
+    await keep(_drawnGif('HI!', 0xFF0088FF, 'hop'), 'hi.gif', 'image/gif');
+    await keep(_drawnGif('LOL', 0xFFFF8D28, 'shake'), 'lol.gif', 'image/gif');
+    await keep(_drawnGif('', 0xFF34C759, 'ball'), 'ball.gif', 'image/gif');
+    final clip = b.files['gif0'];
+    if (clip != null && clip.isNotEmpty) await keep(clip, 'wave.mp4', 'video/mp4');
+    b.prefs['my_gifs'] = jsonEncode(saved);
+
+    // 하윤 sends a party GIF with "생일 축하해!" drawn over it.
+    b.files['gf1'] = _drawnGif('YAY', 0xFFFF2D55, 'party');
+    final png = await _wordsLayer(ko ? '생일 축하해! 🎉' : 'Happy birthday! 🎉');
+    b.prefs['gif_layers'] = jsonEncode({
+      layer: {'f': await b.uploadSecret(png), 'from': '@hayun:test'},
+    });
   });
   b.rooms['!fx-friend']?.add(
     Msg(

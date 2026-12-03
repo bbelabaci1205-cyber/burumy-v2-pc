@@ -6,6 +6,7 @@ import 'package:flutter/cupertino.dart';
 import '../core/app_state.dart';
 import '../design/tokens.dart';
 import '../l10n/app_localizations.dart';
+import 'auth_glass.dart';
 import 'common.dart';
 
 class LockPage extends StatefulWidget {
@@ -19,7 +20,9 @@ class _LockPageState extends State<LockPage> {
   bool busy = false;
   bool wrong = false;
 
-  /// Wrong tries left before everything is erased (shown when 3 or fewer).
+  /// Wrong tries left before everything is erased. Shown only before the
+  /// very last try (Eric 2026-12-03, 검수 E6): a count on every wrong try
+  /// would tell someone forcing the phone how close the wipe is.
   int? left;
 
   Future<void> open() async {
@@ -38,7 +41,7 @@ class _LockPageState extends State<LockPage> {
       setState(() {
         busy = false;
         wrong = true;
-        left = n <= 3 ? n : null;
+        left = n == 1 ? n : null;
       });
     }
   }
@@ -46,56 +49,84 @@ class _LockPageState extends State<LockPage> {
   @override
   Widget build(BuildContext context) {
     final l = L.of(context);
-    final p = paletteOf(context);
-    return CupertinoPageScaffold(
-      backgroundColor: p.background,
+    final ink = AuthGlass.onWhite(paletteOf(context).accent);
+    const white = Color(0xFFFFFFFF);
+    // Same glass as sign-up (Eric 2026-12-02 "디자인이랑 색상은 통일").
+    return GlassBackdrop(
       child: SafeArea(
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: Tokens.space[4]),
           child: Column(
             children: [
               const Spacer(flex: 2),
-              Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(color: p.accent, shape: BoxShape.circle),
-                child: Icon(CupertinoIcons.lock_fill, color: p.onAccent, size: 30),
-              ),
+              const Icon(CupertinoIcons.lock_fill, color: white, size: AuthGlass.lockIcon),
+              SizedBox(height: Tokens.space[3]),
+              Text(l.lockLocked, textAlign: TextAlign.center, style: onGlass(Tokens.cardTitle, weight: Tokens.semi)),
+              SizedBox(height: Tokens.space[1]),
+              Text(l.lockTitle, textAlign: TextAlign.center, style: onGlass(Tokens.preview, alpha: 0.9)),
               SizedBox(height: Tokens.space[4]),
-              Text(l.lockTitle, style: Tokens.cardTitle.style.copyWith(color: p.label)),
-              SizedBox(height: Tokens.space[4]),
-              CupertinoTextField(
-                key: const Key('lock-password'),
-                controller: pw,
-                obscureText: true,
-                autofocus: true,
-                enabled: !busy,
-                textAlign: TextAlign.center,
-                padding: EdgeInsets.symmetric(vertical: Tokens.space[2]),
-                style: Tokens.body.style.copyWith(color: p.label),
-                decoration: BoxDecoration(color: p.card, borderRadius: BorderRadius.circular(Tokens.radius[2])),
-                onSubmitted: (_) => open(),
+              // Glass capsule with the white round arrow inside.
+              Glass(
+                radius: Tokens.capsule,
+                child: SizedBox(
+                  height: AuthGlass.button,
+                  child: Row(
+                    children: [
+                      SizedBox(width: Tokens.space[4]),
+                      Expanded(
+                        child: CupertinoTextField(
+                          key: const Key('lock-password'),
+                          controller: pw,
+                          obscureText: true,
+                          autofocus: true,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          enabled: !busy,
+                          cursorColor: white,
+                          padding: EdgeInsets.symmetric(vertical: Tokens.space[2]),
+                          style: onGlass(Tokens.body),
+                          placeholder: l.signUpPassword,
+                          placeholderStyle: Tokens.body.style.copyWith(color: white.withValues(alpha: 0.6)),
+                          decoration: null,
+                          onSubmitted: (_) => open(),
+                        ),
+                      ),
+                      Padding(
+                        padding: EdgeInsets.all(Tokens.space[1]),
+                        child: CupertinoButton(
+                          key: const Key('lock-open'),
+                          padding: EdgeInsets.zero,
+                          minimumSize: Size.zero,
+                          onPressed: busy ? null : open,
+                          child: Semantics(
+                            button: true,
+                            label: l.open,
+                            child: Container(
+                              width: AuthGlass.button - Tokens.space[1] * 2,
+                              height: AuthGlass.button - Tokens.space[1] * 2,
+                              decoration: const BoxDecoration(color: white, shape: BoxShape.circle),
+                              child: busy
+                                  ? CupertinoActivityIndicator(color: ink)
+                                  : Icon(CupertinoIcons.arrow_right, color: ink, size: Tokens.closeIcon),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
               SizedBox(height: Tokens.space[2]),
               SizedBox(
-                height: Tokens.space[4],
+                height: Tokens.space[5],
                 child: wrong
                     ? Text(
-                        left == null ? l.lockWrong : l.wipeWarning(left!),
+                        left == null ? l.lockWrong : l.lockLastTry,
                         key: const Key('lock-wrong'),
                         textAlign: TextAlign.center,
-                        style: Tokens.caption.style.copyWith(color: Palette.tileRed),
+                        style: onGlass(Tokens.caption, weight: Tokens.semi),
                       )
                     : null,
-              ),
-              SizedBox(height: Tokens.space[2]),
-              SizedBox(
-                width: double.infinity,
-                child: CupertinoButton.filled(
-                  key: const Key('lock-open'),
-                  onPressed: busy ? null : open,
-                  child: busy ? const CupertinoActivityIndicator() : Text(l.open),
-                ),
               ),
               const Spacer(flex: 3),
             ],

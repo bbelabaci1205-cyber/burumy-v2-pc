@@ -465,8 +465,14 @@ class AppState extends ChangeNotifier {
     if (l != null) locale = l.isEmpty ? null : Locale(l);
   }
 
-  Future<void> register(String id, String password, String? invite) async {
+  Future<void> register(String id, String password, String? invite, {String name = ''}) async {
     await backend.register(id: id, password: password, invite: invite);
+    // 이름 (shown in chats) typed at sign-up; the ID stands in if it fails.
+    if (name.isNotEmpty) {
+      try {
+        await backend.setMyName(name);
+      } catch (_) {}
+    }
     await _noteAccount();
     await afterLogin();
   }
@@ -1443,6 +1449,9 @@ class AppState extends ChangeNotifier {
       final n = await backend.takeEraseNotices();
       if (n.isNotEmpty) erasedBy = [...erasedBy, ...n];
     } catch (_) {}
+    // A new phone of mine came in with my ID and password: the 새 로그인
+    // card asks about it now, not at the next round.
+    if (backend.takeNewPhones().isNotEmpty) unawaited(checkNewLogins(now: true));
     try {
       final friends = await _contactIds();
       final all = await backend.ringingCalls();

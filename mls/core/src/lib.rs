@@ -34,6 +34,7 @@ pub mod room;
 pub mod media;
 mod push;
 mod myphones;
+pub mod login;
 mod profile;
 pub mod channel;
 mod call;
@@ -82,6 +83,9 @@ pub enum Error {
     Store(#[from] StoreError),
     #[error("{0}")]
     Other(&'static str),
+    /// Log-in by password: wrong; tries left before the server locks it.
+    #[error("wrong password ({0} tries left)")]
+    WrongPassword(u32),
 }
 pub type Result<T> = std::result::Result<T, Error>;
 /// No answer, or a server-side hiccup: worth trying again later.
@@ -135,6 +139,10 @@ pub enum Event {
     /// I refused to join a chat (a phone in it failed the identity check, or
     /// a person I had verified changed key).
     JoinRefused { reason: String },
+    /// A new phone of mine came in with my ID and password (login.rs).
+    /// `kind` 0 normal, 1 hide password, 2 delete password: the app warns
+    /// me, and for 2 erases what the delete password erases.
+    PhoneJoined { device: String, kind: u8 },
 }
 
 /// What a new phone needs from my existing phone to become "me" (step 4
@@ -157,6 +165,29 @@ enum PinState {
     Changed { verified: bool },
 }
 
+/// Undo a change a changed app made against the room's rules: the one who
+/// made it goes out, those it put out come back, those it let in go out.
+#[derive(Clone, Serialize, Deserialize)]
+struct Heal {
+    #[serde(with = "b64")]
+    gh: Vec<u8>,
+    breaker: String,
+    back: Vec<String>,
+    out: Vec<String>,
+}
+
+/// A big welcome letter still to fetch from the file store.
+#[derive(Clone, Serialize, Deserialize)]
+struct WaitingWelcome {
+    #[serde(with = "b64")]
+    gh: Vec<u8>,
+    at: media::MediaRef,
+    tries: u32,
+    /// The chat's letters that came before the welcome could be fetched.
+    #[serde(default)]
+    held: Vec<Vec<u8>>,
+}
+
 /// Inside the seal (only the receiving phone can open it).
 #[derive(Serialize, Deserialize)]
 enum Sealed {
@@ -177,6 +208,22 @@ enum Sealed {
         #[serde(with = "b64")]
         msg: Vec<u8>,
     },
+    /// A welcome too big for one envelope (big groups: the tree and the
+    /// address list grow with every phone). The full `Welcome` sits,
+    /// encrypted, in the file store; only this small pointer is sealed.
+    WelcomeAt {
+        #[serde(with = "b64")]
+        gh: Vec<u8>,
+        at: media::MediaRef,
+    },
+    /// A chat change too big for one envelope (adding many people to a
+    /// big group): the MLS message itself sits, encrypted, in the file
+    /// store. Same trust as `Mls`: the MLS layer checks it.
+    MlsAt {
+        #[serde(with = "b64")]
+        gh: Vec<u8>,
+        at: media::MediaRef,
+    },
     /// From my existing phone to my new phone (after the QR scan): my
     /// identity key, and where to say "done".
     Link {
@@ -192,6 +239,15 @@ enum Sealed {
     /// Signed with the identity key (only my phones have it).
     LinkDone {
         device: String,
+        #[serde(with = "b64")]
+        sig: Vec<u8>,
+    },
+    /// New phone (logged in by password) -> my existing phones: "add me".
+    /// Signed with the identity key; `kind` says which password opened it.
+    PhoneJoin {
+        device: String,
+        kind: u8,
+        ts: u64,
         #[serde(with = "b64")]
         sig: Vec<u8>,
     },
@@ -298,6 +354,17 @@ fn history_text(gh: &[u8], msgs: &[u8]) -> Vec<u8> {
 const HISTORY_FOR_NEW_PHONE: u32 = 500;
 /// History envelope size limit (under the server's MAX_BLOB after sealing).
 const HISTORY_CHUNK: usize = 120 * 1024;
+/// A welcome bigger than this goes through the file store (the sealed
+/// envelope must stay under the server's MAX_BLOB, ~4/3 for base64).
+const WELCOME_INLINE: usize = 150 * 1024;
+/// Biggest welcome we fetch (300 phones is ~1.5 MB).
+const WELCOME_MAX: u64 = 16 * 1024 * 1024;
+/// How many fetch tries for a big welcome before giving up.
+const WELCOME_TRIES: u32 = 20;
+/// New phones per roster note.
+const ROSTER_PART: usize = 40;
+/// New phones per change (each card is ~3 KB inside the change itself).
+const ADDS_PER_CHANGE: usize = 40;
 
 /// A new phone waiting to be linked: show `qr` and scan it with your
 /// existing phone (Settings > Devices > Link).
@@ -395,6 +462,14 @@ pub struct Device<D: DsApi> {
     /// Chats a new phone of mine must not get: (phone, chat ids). Set when
     /// it was linked while chats were hidden or erased on this phone.
     link_skip: Vec<(String, Vec<ChatId>)>,
+    /// Big welcome letters (left in the file store) still to fetch:
+    /// (chat, where, tries). Kept across a broken connection.
+    welcome_waiting: Vec<WaitingWelcome>,
+    /// Rule-breaking changes this phone undoes (it is the room's first
+    /// admin present).
+    heal_todo: Vec<Heal>,
+    /// Big chat changes still to fetch from the file store.
+    mls_waiting: Vec<WaitingWelcome>,
     /// Events found while doing something else (e.g. during a change retry).
     held: Vec<Event>,
     /// Chats where I should commit waiting proposals (someone left).
@@ -404,6 +479,10 @@ pub struct Device<D: DsApi> {
     /// Recovery code secret (if turned on) and what was last backed up.
     recovery: Option<Vec<u8>>,
     backed_up: Vec<u8>,
+    /// Password log-in copies to keep on the server (login.rs) and what
+    /// was last put up.
+    login_keys: Vec<login::LoginKey>,
+    login_put: Vec<u8>,
     /// Channels I follow.
     subs: Vec<channel::Sub>,
     /// Earlier private mailboxes still read until the time given (rotation).
@@ -602,6 +681,12 @@ struct Saved {
     #[serde(default)]
     link_skip: Vec<(String, Vec<String>)>,
     #[serde(default)]
+    welcome_waiting: Vec<WaitingWelcome>,
+    #[serde(default)]
+    heal_todo: Vec<Heal>,
+    #[serde(default)]
+    mls_waiting: Vec<WaitingWelcome>,
+    #[serde(default)]
     commits_todo: Vec<Vec<u8>>,
     #[serde(default)]
     rejoin_todo: Vec<(Vec<u8>, String, Vec<String>)>,
@@ -609,6 +694,10 @@ struct Saved {
     recovery: Option<Vec<u8>>,
     #[serde(default)]
     backed_up: Vec<u8>,
+    #[serde(default)]
+    login_keys: Vec<login::LoginKey>,
+    #[serde(default)]
+    login_put: Vec<u8>,
     #[serde(default)]
     subs: Vec<channel::Sub>,
     #[serde(default)]
@@ -747,11 +836,16 @@ impl<D: DsApi> Device<D> {
                 pending_links: vec![],
                 links_todo: vec![],
                 link_skip: vec![],
+                welcome_waiting: vec![],
+                heal_todo: vec![],
+                mls_waiting: vec![],
                 held: vec![],
                 commits_todo: vec![],
                 rejoin_todo: vec![],
                 recovery: None,
                 backed_up: vec![],
+                login_keys: vec![],
+                login_put: vec![],
                 subs: vec![],
                 old_private: vec![],
                 cards_used: 0,
@@ -812,11 +906,16 @@ impl<D: DsApi> Device<D> {
             pending_links: sv.pending_links,
             links_todo: sv.links_todo,
             link_skip: sv.link_skip,
+            welcome_waiting: sv.welcome_waiting,
+            heal_todo: sv.heal_todo,
+            mls_waiting: sv.mls_waiting,
             held: vec![],
             commits_todo: sv.commits_todo,
             rejoin_todo: sv.rejoin_todo,
             recovery: sv.recovery,
             backed_up: sv.backed_up,
+            login_keys: sv.login_keys,
+            login_put: sv.login_put,
             subs: sv.subs,
             old_private,
             cards_used: sv.cards_used,
@@ -859,10 +958,15 @@ impl<D: DsApi> Device<D> {
             pending_links: self.pending_links.clone(),
             links_todo: self.links_todo.clone(),
             link_skip: self.link_skip.clone(),
+            welcome_waiting: self.welcome_waiting.clone(),
+            heal_todo: self.heal_todo.clone(),
+            mls_waiting: self.mls_waiting.clone(),
             commits_todo: self.commits_todo.clone(),
             rejoin_todo: self.rejoin_todo.clone(),
             recovery: self.recovery.clone(),
             backed_up: self.backed_up.clone(),
+            login_keys: self.login_keys.clone(),
+            login_put: self.login_put.clone(),
             subs: self.subs.clone(),
             old_private: self.old_private.iter().map(|(m, t)| (sm(m), *t)).collect(),
             cards_used: self.cards_used,
@@ -1079,6 +1183,15 @@ impl<D: DsApi> Device<D> {
         let raw = serde_json::to_vec(msgs).map_err(mls)?;
         let sig = self.provider.crypto().sign(SignatureScheme::ED25519, &history_text(gh, &raw), &self.uik.0).map_err(mls)?;
         self.post(q, &Sealed::History { gh: gh.to_vec(), msgs: raw, sig }).await
+    }
+
+    /// Log-out: this phone leaves the phone book (no new chat adds it).
+    pub async fn unpublish_me(&self) -> Result<()> {
+        let ts = now();
+        let text = unpublish_sig_text(&self.user, &self.device, ts);
+        let sig = self.provider.crypto().sign(SignatureScheme::ED25519, &text, &self.uik.0).map_err(mls)?;
+        self.ds.unpublish(Unpublish { user: self.user.clone(), device: self.device.clone(), ts, sig }).await?;
+        Ok(())
     }
 
     /// A phone of mine is lost: take it out of every chat and the phone book.
@@ -1347,7 +1460,18 @@ impl<D: DsApi> Device<D> {
         if kps.is_empty() {
             return Ok(());
         }
-        // Welcomes and the roster note go out with the change (see finish_commit).
+        // Welcomes and the roster note go out with the change (see
+        // finish_commit). Many at once: in parts, so each change stays
+        // under the server's envelope limit.
+        let mut kps = kps;
+        let mut intros = intros;
+        while kps.len() > ADDS_PER_CHANGE {
+            let rest_k = kps.split_off(ADDS_PER_CHANGE);
+            let rest_i = intros.split_off(ADDS_PER_CHANGE);
+            self.commit(&gh, Op::Add(kps), intros).await?;
+            kps = rest_k;
+            intros = rest_i;
+        }
         self.commit(&gh, Op::Add(kps), intros).await
     }
 
@@ -1477,6 +1601,40 @@ impl<D: DsApi> Device<D> {
     async fn finish_commit(&mut self, inf: Inflight) -> Result<()> {
         let gh = inf.gh.as_slice();
         let me = self.identity();
+        // The welcome for new phones, made (and, when big, uploaded) before
+        // anything changes here: a broken upload leaves the change waiting
+        // and the next sync finishes it (the server says "yours" again).
+        let welcome = match self.chats.get(gh) {
+            Some(c) if !inf.intros.is_empty() => {
+                let mut roster = c.roster.clone();
+                for (i, q) in &inf.intros {
+                    roster.insert(i.clone(), q.clone());
+                }
+                let mut rd = c.room.clone();
+                rd.read.clear();
+                let full = Sealed::Welcome {
+                    gh: gh.to_vec(),
+                    welcome: inf.welcome.clone(),
+                    roster: roster.into_iter().collect(),
+                    room: Some(rd),
+                };
+                let plain = serde_json::to_vec(&full).map_err(mls)?;
+                if plain.len() <= WELCOME_INLINE {
+                    Some(full)
+                } else {
+                    let at = self.upload(&plain).await?;
+                    Some(Sealed::WelcomeAt { gh: gh.to_vec(), at })
+                }
+            }
+            _ => None,
+        };
+        // The change for everyone: big ones (many new people in a big
+        // group) through the file store too.
+        let change = if inf.msg.len() * 4 / 3 + 256 <= WELCOME_INLINE {
+            Sealed::Mls { gh: gh.to_vec(), msg: inf.msg.clone() }
+        } else {
+            Sealed::MlsAt { gh: gh.to_vec(), at: self.upload(&inf.msg).await? }
+        };
         let Some(c) = self.chats.get_mut(gh) else {
             self.inflight = None;
             return self.save();
@@ -1493,21 +1651,20 @@ impl<D: DsApi> Device<D> {
         self.membership_events(gh, &before, &after, &left, &me, epoch, &mut ev);
         self.held.append(&mut ev);
         self.prune_roster(gh);
-        self.queue_spread(&targets, &Sealed::Mls { gh: gh.to_vec(), msg: inf.msg.clone() }, None)?;
-        if !inf.intros.is_empty() {
+        self.queue_spread(&targets, &change, None)?;
+        if let Some(s) = welcome {
             let c = self.chats.get_mut(gh).ok_or(Error::NoChat)?;
             for (i, q) in &inf.intros {
                 c.roster.insert(i.clone(), q.clone());
             }
-            let roster: Vec<_> = c.roster.iter().map(|(a, b)| (a.clone(), b.clone())).collect();
-            let mut rd = c.room.clone();
-            rd.read.clear();
             for (_, q) in &inf.intros {
-                let s = Sealed::Welcome { gh: gh.to_vec(), welcome: inf.welcome.clone(), roster: roster.clone(), room: Some(rd.clone()) };
                 self.queue(q, &s, None)?;
             }
-            // Others learn where the new phones are until their own Hello.
-            self.queue_app(gh, &AppMsg::Roster { entries: inf.intros.clone() })?;
+            // Others learn where the new phones are until their own Hello
+            // (in parts, so one note stays far under the envelope limit).
+            for part in inf.intros.chunks(ROSTER_PART) {
+                self.queue_app(gh, &AppMsg::Roster { entries: part.to_vec() })?;
+            }
         }
         self.inflight = None;
         self.save()?;
@@ -1735,6 +1892,12 @@ impl<D: DsApi> Device<D> {
             self.save()?;
             ev.append(&mut std::mem::take(&mut self.held));
         }
+        while let Some(h) = self.heal_todo.first().cloned() {
+            self.heal(&h).await?;
+            self.heal_todo.remove(0);
+            self.save()?;
+            ev.append(&mut std::mem::take(&mut self.held));
+        }
         while let Some((gh, user, drop)) = self.rejoin_todo.first().cloned() {
             self.do_rejoin(&gh, &user, &drop).await?;
             self.rejoin_todo.remove(0);
@@ -1742,6 +1905,8 @@ impl<D: DsApi> Device<D> {
             ev.append(&mut std::mem::take(&mut self.held));
         }
         self.backup_if_needed().await?;
+        // Best effort: the server may be an old one without log-in.
+        let _ = self.login_if_needed().await;
         // Half the one-time cards used: a new batch (best effort, next sync
         // tries again; the last-resort card covers the time between).
         if self.cards_used as usize >= KEY_PACKAGES / 2 {
@@ -1945,6 +2110,12 @@ impl<D: DsApi> Device<D> {
 
     async fn sync_once(&mut self) -> Result<Vec<Event>> {
         let mut events = vec![];
+        if !self.welcome_waiting.is_empty() {
+            self.fetch_welcomes(&mut events).await;
+        }
+        if !self.mls_waiting.is_empty() {
+            self.fetch_big_changes(&mut events).await;
+        }
         for which in 0..2 + self.old_private.len() {
             loop {
                 let mb = self.mailbox(which);
@@ -1999,121 +2170,253 @@ impl<D: DsApi> Device<D> {
         }
     }
 
-    async fn handle(&mut self, s: Sealed, ev: &mut Vec<Event>) {
-        match s {
-            Sealed::Welcome { gh, welcome, roster, room: given } => {
-                if self.chats.contains_key(&gh) {
-                    return;
-                }
-                let Ok(MlsMessageBodyIn::Welcome(w)) = MlsMessageIn::tls_deserialize_exact(&welcome).map(|m| m.extract()) else {
-                    return;
-                };
-                let Ok(staged) = StagedWelcome::new_from_welcome(&self.provider, &join_cfg(), w, None) else { return };
-                // Check every phone in the chat before joining.
-                let mut bad = None;
-                let mut changed = vec![];
-                let mut fakes = vec![];
-                let seen: Vec<(Vec<u8>, Vec<u8>)> = staged.members().map(|m| (m.credential.serialized_content().to_vec(), m.signature_key.clone())).collect();
-                for (cred, sk) in seen {
-                    match identity::check(self.provider.crypto(), &cred, &sk) {
-                        None => bad = Some(format!("{} has no valid certificate", identity::ident_of(&cred))),
-                        Some((id, uik)) => match self.pin_state(user_of(&id), &uik) {
-                            // Pinned only when our phone book agrees (v3 검수 A2).
-                            Ok(PinState::New) => match self.book_agrees(user_of(&id), &uik).await {
-                                Some(true) => {
-                                    let _ = self.set_pin(user_of(&id), &uik, false);
-                                }
-                                Some(false) => fakes.push(id),
-                                None => {}
-                            },
-                            Ok(PinState::Same) => {}
-                            Ok(PinState::Changed { verified: true }) => bad = Some(format!("verified person {} changed key", user_of(&id))),
-                            Ok(PinState::Changed { verified: false }) => changed.push(user_of(&id).to_string()),
-                            Err(_) => bad = Some("store".into()),
-                        },
+    /// Join a chat from its welcome letter (checks every phone first).
+    async fn join_welcome(&mut self, gh: Vec<u8>, welcome: Vec<u8>, roster: Vec<(String, QueueRef)>, given: Option<room::RoomData>, ev: &mut Vec<Event>) {
+        if self.chats.contains_key(&gh) {
+            return;
+        }
+        let Ok(MlsMessageBodyIn::Welcome(w)) = MlsMessageIn::tls_deserialize_exact(&welcome).map(|m| m.extract()) else {
+            return;
+        };
+        let Ok(staged) = StagedWelcome::new_from_welcome(&self.provider, &join_cfg(), w, None) else { return };
+        // Check every phone in the chat before joining.
+        let mut bad = None;
+        let mut changed = vec![];
+        let mut fakes = vec![];
+        let seen: Vec<(Vec<u8>, Vec<u8>)> = staged.members().map(|m| (m.credential.serialized_content().to_vec(), m.signature_key.clone())).collect();
+        for (cred, sk) in seen {
+            match identity::check(self.provider.crypto(), &cred, &sk) {
+                None => bad = Some(format!("{} has no valid certificate", identity::ident_of(&cred))),
+                Some((id, uik)) => match self.pin_state(user_of(&id), &uik) {
+                    // Pinned only when our phone book agrees (v3 검수 A2).
+                    Ok(PinState::New) => match self.book_agrees(user_of(&id), &uik).await {
+                        Some(true) => {
+                            let _ = self.set_pin(user_of(&id), &uik, false);
+                        }
+                        Some(false) => fakes.push(id),
+                        None => {}
+                    },
+                    Ok(PinState::Same) => {}
+                    Ok(PinState::Changed { verified: true }) => bad = Some(format!("verified person {} changed key", user_of(&id))),
+                    Ok(PinState::Changed { verified: false }) => changed.push(user_of(&id).to_string()),
+                    Err(_) => bad = Some("store".into()),
+                },
+            }
+        }
+        if let Some(reason) = bad {
+            ev.push(Event::JoinRefused { reason });
+            return;
+        }
+        changed.sort();
+        changed.dedup();
+        for user in changed {
+            ev.push(Event::IdentityChanged { user });
+        }
+        let adder = staged
+            .welcome_sender()
+            .map(|l| identity::ident_of(l.credential().serialized_content()))
+            .unwrap_or_default();
+        let Ok(g) = staged.into_group(&self.provider) else { return };
+        self.cards_used += 1;
+        let mut r: BTreeMap<String, QueueRef> = roster.into_iter().collect();
+        r.insert(self.identity(), self.private.r.clone());
+        // The chat's maker is leaf 0 (first in the tree).
+        let creator = g
+            .member(LeafNodeIndex::new(0))
+            .map(|c| user_of(&identity::ident_of(c.serialized_content())).to_string())
+            .unwrap_or_default();
+        let room = given.unwrap_or(room::RoomData { creator, ..Default::default() });
+        let epoch = g.epoch().as_u64();
+        let after = room::users_in(&g);
+        let me = self.identity();
+        // A new phone of someone already here (me) is not a "joined".
+        let first_of_mine = !g.members().any(|m| {
+            let id = identity::ident_of(m.credential.serialized_content());
+            id != me && user_of(&id) == self.user
+        });
+        self.chats.insert(gh.clone(), Chat { mls: g, roster: r, later: vec![], room });
+        self.prune_roster(&gh);
+        // Put in by someone else, not asked for: an invitation. The
+        // app shows it (or keeps it hidden by my "who may add me"
+        // setting); my phone stays quiet in it until I say yes.
+        let chat = hex(&gh);
+        for member in fakes {
+            ev.push(Event::IdentityProblem { chat: chat.clone(), member });
+        }
+        let t = now();
+        let mine = user_of(&adder) == self.user;
+        let asked = self.asked.iter().any(|(c, _)| *c == chat) || self.expect.iter().any(|(c, _)| *c == chat);
+        let invited = !mine && !asked;
+        if invited {
+            self.invites.retain(|(c, _, _)| *c != chat);
+            self.invites.push((chat.clone(), user_of(&adder).to_string(), t));
+        }
+        self.expect.retain(|(c, at)| *c != chat && t <= at + joins::ASK_WAIT_SECS);
+        let _ = self.save();
+        ev.push(Event::Joined { chat: hex(&gh) });
+        // My own "joined" line (same id the others made).
+        let mut before = after.clone();
+        if first_of_mine {
+            before.remove(&self.user);
+        }
+        self.membership_events(&gh, &before, &after, &Default::default(), &adder, epoch, ev);
+        if !invited {
+            let hello = AppMsg::Hello { queue: self.private.r.clone() };
+            let _ = self.send_app(&gh, &hello).await;
+        }
+    }
+
+    /// After a rule-breaking change: the admin present with the lowest
+    /// place in the tree (one phone, so not everyone commits at once)
+    /// undoes it.
+    fn plan_heal(&mut self, gh: &[u8], committer: &str, b: room::Broken) {
+        if b.added.is_empty() && b.removed.is_empty() {
+            return;
+        }
+        let Some(c) = self.chats.get(gh) else { return };
+        let levels = c.room.levels();
+        let breaker = user_of(committer).to_string();
+        let first = c
+            .mls
+            .members()
+            .filter(|m| {
+                let u = user_of(&identity::ident_of(m.credential.serialized_content())).to_string();
+                u != breaker && levels.user(&u) >= levels.kick && levels.user(&u) >= levels.invite
+            })
+            .map(|m| m.index)
+            .min();
+        if first != Some(c.mls.own_leaf_index()) {
+            return;
+        }
+        self.heal_todo.push(Heal { gh: gh.to_vec(), breaker, back: b.removed, out: b.added });
+        let _ = self.save();
+    }
+
+    async fn heal(&mut self, h: &Heal) -> Result<()> {
+        let id = hex(&h.gh);
+        if !self.chats.contains_key(&h.gh) {
+            return Ok(());
+        }
+        let mut out = h.out.clone();
+        out.push(h.breaker.clone());
+        for u in out {
+            if u != self.user && self.chats.get(&h.gh).is_some_and(|c| room::users_in(&c.mls).contains(&u)) {
+                // Best effort: one failing (e.g. already gone) doesn't stop the rest.
+                let _ = self.remove(&id, &u).await;
+            }
+        }
+        let back: Vec<&str> = h
+            .back
+            .iter()
+            .filter(|u| self.chats.get(&h.gh).is_some_and(|c| !room::users_in(&c.mls).contains(u.as_str())))
+            .map(|u| u.as_str())
+            .collect();
+        if !back.is_empty() {
+            let _ = self.add(&id, &back).await;
+        }
+        Ok(())
+    }
+
+    /// Fetch big welcome letters still waiting in the file store. A network
+    /// problem keeps them for the next sync (with the chat's letters that
+    /// came meanwhile); a missing or broken one is dropped.
+    async fn fetch_welcomes(&mut self, ev: &mut Vec<Event>) {
+        let waiting = std::mem::take(&mut self.welcome_waiting);
+        for mut w in waiting {
+            if self.chats.contains_key(&w.gh) {
+                continue;
+            }
+            match self.download(&w.at).await {
+                Ok(plain) => {
+                    let Ok(Sealed::Welcome { gh, welcome, roster, room }) = serde_json::from_slice::<Sealed>(&plain) else { continue };
+                    if gh != w.gh {
+                        continue;
+                    }
+                    self.join_welcome(gh.clone(), welcome, roster, room, ev).await;
+                    if let Some(c) = self.chats.get_mut(&gh) {
+                        c.later.append(&mut w.held);
+                        self.drain(&gh, ev).await;
                     }
                 }
-                if let Some(reason) = bad {
-                    ev.push(Event::JoinRefused { reason });
-                    return;
+                Err(Error::Ds(e)) if is_transient(&e) && w.tries + 1 < WELCOME_TRIES => {
+                    w.tries += 1;
+                    self.welcome_waiting.push(w);
                 }
-                changed.sort();
-                changed.dedup();
-                for user in changed {
-                    ev.push(Event::IdentityChanged { user });
-                }
-                let adder = staged
-                    .welcome_sender()
-                    .map(|l| identity::ident_of(l.credential().serialized_content()))
-                    .unwrap_or_default();
-                let Ok(g) = staged.into_group(&self.provider) else { return };
-                self.cards_used += 1;
-                let mut r: BTreeMap<String, QueueRef> = roster.into_iter().collect();
-                r.insert(self.identity(), self.private.r.clone());
-                // The chat's maker is leaf 0 (first in the tree).
-                let creator = g
-                    .member(LeafNodeIndex::new(0))
-                    .map(|c| user_of(&identity::ident_of(c.serialized_content())).to_string())
-                    .unwrap_or_default();
-                let room = given.unwrap_or(room::RoomData { creator, ..Default::default() });
-                let epoch = g.epoch().as_u64();
-                let after = room::users_in(&g);
-                let me = self.identity();
-                // A new phone of someone already here (me) is not a "joined".
-                let first_of_mine = !g.members().any(|m| {
-                    let id = identity::ident_of(m.credential.serialized_content());
-                    id != me && user_of(&id) == self.user
-                });
-                self.chats.insert(gh.clone(), Chat { mls: g, roster: r, later: vec![], room });
-                self.prune_roster(&gh);
-                // Put in by someone else, not asked for: an invitation. The
-                // app shows it (or keeps it hidden by my "who may add me"
-                // setting); my phone stays quiet in it until I say yes.
-                let chat = hex(&gh);
-                for member in fakes {
-                    ev.push(Event::IdentityProblem { chat: chat.clone(), member });
-                }
-                let t = now();
-                let mine = user_of(&adder) == self.user;
-                let asked = self.asked.iter().any(|(c, _)| *c == chat) || self.expect.iter().any(|(c, _)| *c == chat);
-                let invited = !mine && !asked;
-                if invited {
-                    self.invites.retain(|(c, _, _)| *c != chat);
-                    self.invites.push((chat.clone(), user_of(&adder).to_string(), t));
-                }
-                self.expect.retain(|(c, at)| *c != chat && t <= at + joins::ASK_WAIT_SECS);
-                let _ = self.save();
-                ev.push(Event::Joined { chat: hex(&gh) });
-                // My own "joined" line (same id the others made).
-                let mut before = after.clone();
-                if first_of_mine {
-                    before.remove(&self.user);
-                }
-                self.membership_events(&gh, &before, &after, &Default::default(), &adder, epoch, ev);
-                if !invited {
-                    let hello = AppMsg::Hello { queue: self.private.r.clone() };
-                    let _ = self.send_app(&gh, &hello).await;
-                }
+                Err(_) => {}
             }
-            Sealed::Mls { gh, msg } => {
-                let Some(c) = self.chats.get_mut(&gh) else { return };
-                // Step 13: someone who was in the chat (and so knows its
-                // handle and my mailbox) could send piles of "future"
-                // letters that wait forever. Real ones are at most a few
-                // changes ahead; unreadable or far-ahead ones are dropped,
-                // and only so many wait.
-                let cur = c.mls.epoch().as_u64();
-                let Ok(pm) = MlsMessageIn::tls_deserialize_exact(&msg).map_err(|_| ()).and_then(|x| x.try_into_protocol_message().map_err(|_| ())) else {
-                    return;
-                };
-                if pm.epoch().as_u64() > cur + MAX_EPOCHS_AHEAD {
+        }
+        let _ = self.save();
+    }
+
+    /// One chat letter (change or message): kept in order, then applied.
+    async fn take_mls(&mut self, gh: Vec<u8>, msg: Vec<u8>, ev: &mut Vec<Event>) {
+        let Some(c) = self.chats.get_mut(&gh) else {
+            // A chat whose big welcome is still being fetched: keep
+            // its letters for after the join.
+            if let Some(w) = self.welcome_waiting.iter_mut().find(|w| w.gh == gh)
+                && w.held.len() < MAX_WAITING_LETTERS
+            {
+                w.held.push(msg);
+                let _ = self.save();
+            }
+            return;
+        };
+        // Step 13: someone who was in the chat (and so knows its
+        // handle and my mailbox) could send piles of "future"
+        // letters that wait forever. Real ones are at most a few
+        // changes ahead; unreadable or far-ahead ones are dropped,
+        // and only so many wait.
+        let cur = c.mls.epoch().as_u64();
+        let Ok(pm) = MlsMessageIn::tls_deserialize_exact(&msg).map_err(|_| ()).and_then(|x| x.try_into_protocol_message().map_err(|_| ())) else {
+            return;
+        };
+        if pm.epoch().as_u64() > cur + MAX_EPOCHS_AHEAD {
+            return;
+        }
+        if c.later.len() >= MAX_WAITING_LETTERS {
+            c.later.remove(0);
+        }
+        c.later.push(msg);
+        self.drain(&gh, ev).await;
+    }
+
+    /// Fetch big chat changes left in the file store (see `Sealed::MlsAt`).
+    async fn fetch_big_changes(&mut self, ev: &mut Vec<Event>) {
+        let waiting = std::mem::take(&mut self.mls_waiting);
+        for mut w in waiting {
+            match self.download(&w.at).await {
+                Ok(msg) => self.take_mls(w.gh, msg, ev).await,
+                Err(Error::Ds(e)) if is_transient(&e) && w.tries + 1 < WELCOME_TRIES => {
+                    w.tries += 1;
+                    self.mls_waiting.push(w);
+                }
+                Err(_) => {}
+            }
+        }
+        let _ = self.save();
+    }
+
+    async fn handle(&mut self, s: Sealed, ev: &mut Vec<Event>) {
+        match s {
+            Sealed::WelcomeAt { gh, at } => {
+                if self.chats.contains_key(&gh) || at.size > WELCOME_MAX {
                     return;
                 }
-                if c.later.len() >= MAX_WAITING_LETTERS {
-                    c.later.remove(0);
+                if !self.welcome_waiting.iter().any(|w| w.at.id == at.id) {
+                    self.welcome_waiting.push(WaitingWelcome { gh, at, tries: 0, held: vec![] });
                 }
-                c.later.push(msg);
-                self.drain(&gh, ev).await;
+                self.fetch_welcomes(ev).await;
+            }
+            Sealed::Welcome { gh, welcome, roster, room: given } => self.join_welcome(gh, welcome, roster, given, ev).await,
+            Sealed::Mls { gh, msg } => self.take_mls(gh, msg, ev).await,
+            Sealed::MlsAt { gh, at } => {
+                if at.size > WELCOME_MAX || !(self.chats.contains_key(&gh) || self.welcome_waiting.iter().any(|w| w.gh == gh)) {
+                    return;
+                }
+                if !self.mls_waiting.iter().any(|w| w.at.id == at.id) {
+                    self.mls_waiting.push(WaitingWelcome { gh, at, tries: 0, held: vec![] });
+                }
+                self.fetch_big_changes(ev).await;
             }
             Sealed::LinkDone { device, sig } => {
                 let ok = self
@@ -2127,6 +2430,7 @@ impl<D: DsApi> Device<D> {
                     let _ = self.save();
                 }
             }
+            Sealed::PhoneJoin { device, kind, ts, sig } => self.take_phone_join(device, kind, ts, sig, ev),
             Sealed::History { gh, msgs, sig } => {
                 let ok = self
                     .provider
@@ -2168,12 +2472,22 @@ impl<D: DsApi> Device<D> {
 
     /// Process every waiting message whose epoch has come; keep later ones.
     async fn drain(&mut self, gh: &[u8], ev: &mut Vec<Event>) {
+        // Changes that could not be read yet (실전 시험 2026-12-02: a leave
+        // proposal reaches me after the change that carries it out, since
+        // they come from two different phones, each with its own time
+        // blur). Tried again after anything else is read, and kept for the
+        // next sync, instead of dropped (which left the phone stuck on the
+        // old epoch, getting nothing more from that chat).
+        let mut parked: Vec<Vec<u8>> = vec![];
         loop {
             let Some(c) = self.chats.get_mut(gh) else { return };
             let cur = c.mls.epoch().as_u64();
             let mut idx = None;
             let mut stale = vec![];
             for (i, m) in c.later.iter().enumerate() {
+                if parked.contains(m) {
+                    continue;
+                }
                 let Ok(pm) = MlsMessageIn::tls_deserialize_exact(m).map_err(|_| ()).and_then(|x| x.try_into_protocol_message().map_err(|_| ())) else {
                     stale.push(i);
                     continue;
@@ -2195,18 +2509,35 @@ impl<D: DsApi> Device<D> {
             }
             let Some(i) = idx else { return };
             let m = c.later.remove(i);
-            self.process(gh, &m, ev).await;
+            if self.process(gh, &m, ev).await {
+                // Back in the queue; not tried again until something else
+                // is read.
+                if let Some(c) = self.chats.get_mut(gh) {
+                    c.later.push(m.clone());
+                }
+                parked.push(m);
+            } else {
+                parked.clear();
+            }
         }
     }
 
-    async fn process(&mut self, gh: &[u8], m: &[u8], ev: &mut Vec<Event>) {
-        let chat = hex(gh);
-        let Some(c) = self.chats.get_mut(gh) else { return };
+    /// true = a change for my current epoch I can't read yet (keep it).
+    async fn process(&mut self, gh: &[u8], m: &[u8], ev: &mut Vec<Event>) -> bool {
+        let Some(c) = self.chats.get_mut(gh) else { return false };
         let Ok(pm) = MlsMessageIn::tls_deserialize_exact(m).map_err(|_| ()).and_then(|x| x.try_into_protocol_message().map_err(|_| ())) else {
-            return;
+            return false;
         };
         let msg_epoch = pm.epoch().as_u64();
-        let Ok(p) = c.mls.process_message(&self.provider, pm) else { return };
+        let retry = pm.content_type() == ContentType::Commit && msg_epoch == c.mls.epoch().as_u64();
+        let Ok(p) = c.mls.process_message(&self.provider, pm) else { return retry };
+        self.handle_processed(gh, msg_epoch, p, ev).await;
+        false
+    }
+
+    async fn handle_processed(&mut self, gh: &[u8], msg_epoch: u64, p: ProcessedMessage, ev: &mut Vec<Event>) {
+        let chat = hex(gh);
+        let Some(c) = self.chats.get_mut(gh) else { return };
         let from = identity::ident_of(p.credential().serialized_content());
         match p.into_content() {
             ProcessedMessageContent::ApplicationMessage(a) => {
@@ -2271,15 +2602,29 @@ impl<D: DsApi> Device<D> {
                     return;
                 }
                 if removed_me || !c.mls.is_active() {
+                    // Put out by someone without the level (a changed app):
+                    // the room's admin puts me back (see heal_todo), so keep
+                    // my messages and take the way back in without asking.
+                    let levels = c.room.levels();
+                    let by = user_of(&committer).to_string();
+                    let wrongly = by != self.user && levels.user(&by) < levels.kick && !left.contains(&self.user);
                     let _ = c.mls.delete(self.provider.storage());
                     self.chats.remove(gh);
-                    let _ = self.db.drop_msgs(gh);
+                    if wrongly {
+                        ev.push(Event::RuleBroken { chat: chat.clone(), by: committer.clone(), what: format!("removed {} without the level to remove", self.user) });
+                        self.expect.retain(|(c, _)| *c != chat);
+                        self.expect.push((chat.clone(), now()));
+                    } else {
+                        let _ = self.db.drop_msgs(gh);
+                    }
+                    let _ = self.save();
                     ev.push(Event::Removed { chat });
                     return;
                 }
                 let after = room::users_in(&c.mls);
                 let epoch = c.mls.epoch().as_u64();
-                self.membership_events(gh, &before, &after, &left, &committer, epoch, ev);
+                let broken = self.membership_events(gh, &before, &after, &left, &committer, epoch, ev);
+                self.plan_heal(gh, &committer, broken);
                 self.prune_roster(gh);
                 ev.push(Event::MembersChanged { chat });
             }

@@ -8,6 +8,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import '../core/app_state.dart';
 import '../core/backend.dart';
 import 'demo_backend.dart';
 
@@ -16,6 +17,89 @@ typedef WorldScript = ({String json, Uint8List media});
 
 /// Kinds the script can't send yet (counted, so the gaps stay visible).
 final skippedKinds = <String, int>{};
+
+/// Chats added to the preview after the first new-engine worlds were
+/// played: an older world gets them too (see [mlsWorldScript], 'catch_up').
+const lateRooms = {'!trip-topics', '!study-topics'};
+
+/// The preview's on-device settings that point at chats (folders, where
+/// the topic tabs sit), with each chat's id swapped for its name: the
+/// new-engine chats get ids of their own, so the app looks them up by
+/// name once they are there ([MlsDemoPrefs]).
+Map<String, Object> mlsDemoPrefs(FakeBackend b) {
+  String nameOf(String key) => b.names[key] ?? key;
+  List<String> names(Object? ids) => [for (final id in (ids as List? ?? const [])) nameOf('$id')];
+  List<Object> folders;
+  try {
+    folders = [
+      for (final f in jsonDecode(b.prefs['folders'] ?? '[]') as List)
+        {...(f as Map<String, dynamic>), 'include': names(f['include']), 'exclude': names(f['exclude'])},
+    ];
+  } catch (_) {
+    folders = const [];
+  }
+  return {
+    'folders': folders,
+    if (b.prefs['all_pos'] != null) 'all_pos': b.prefs['all_pos']!,
+    'topic_bar': [
+      for (final e in b.prefs.entries)
+        if (e.key.startsWith('topic_bar:') && e.value == '1') nameOf(e.key.substring(10)),
+    ],
+  };
+}
+
+/// Puts [mlsDemoPrefs] on this phone once its chats are there: folders
+/// (Eric 2026-12-03: "폴더 나누는 기능도") and topic tabs on top. Done once
+/// per account (the person's own changes stay); chats not there after a few
+/// minutes are left out.
+class MlsDemoPrefs {
+  MlsDemoPrefs(this.plan);
+  final Map<String, Object> plan;
+  static const doneKey = 'mls_demo_prefs';
+  final _firstTry = <String, DateTime>{};
+
+  /// True when done (now or before).
+  Future<bool> apply(AppState s, {DateTime? now}) async {
+    if (!s.backend.loggedIn || s.pref(doneKey, '') == '1') return true;
+    final t = now ?? DateTime.now();
+    final user = s.backend.userId ?? '';
+    final first = _firstTry.putIfAbsent(user, () => t);
+    final late = t.difference(first) > const Duration(minutes: 6);
+    // Group names first: a 1:1 chat named like a group never wins.
+    final byName = <String, String>{};
+    for (final c in s.chats) {
+      if (!c.isDirect) byName.putIfAbsent(c.name, () => c.roomId);
+    }
+    for (final c in s.chats) {
+      byName.putIfAbsent(c.name, () => c.roomId);
+    }
+    final wanted = <String>{
+      for (final f in plan['folders'] as List? ?? const []) ...[...(f as Map)['include'] as List, ...f['exclude'] as List].cast<String>(),
+      ...(plan['topic_bar'] as List? ?? const []).cast<String>(),
+    };
+    if (!late && !wanted.every(byName.containsKey)) return false;
+    List<String> ids(Object? names) => [
+      for (final n in (names as List? ?? const [])) ?byName[n],
+    ];
+    // My own folders stay; the preview's come after them.
+    final mine = <dynamic>[];
+    try {
+      mine.addAll(jsonDecode(s.pref('folders', '[]')) as List);
+    } catch (_) {}
+    final have = {for (final f in mine) (f as Map)['id']};
+    final add = [
+      for (final f in plan['folders'] as List? ?? const [])
+        if (!have.contains((f as Map)['id'])) {...f, 'include': ids(f['include']), 'exclude': ids(f['exclude'])},
+    ];
+    if (add.isNotEmpty) await s.setPref('folders', jsonEncode([...mine, ...add]));
+    if (plan['all_pos'] case final String pos when mine.isEmpty) await s.setPref('all_pos', pos);
+    for (final id in ids(plan['topic_bar'])) {
+      await s.setPref('topic_bar:$id', '1');
+    }
+    await s.setPref(doneKey, '1');
+    return true;
+  }
+}
 
 WorldScript mlsWorldScript(FakeBackend b, {List<int> photo = const []}) {
   skippedKinds.clear();
@@ -113,7 +197,11 @@ WorldScript mlsWorldScript(FakeBackend b, {List<int> photo = const []}) {
         ..clear()
         ..add(o);
     }
-    if (dm) person(others.first, title, chatName: true);
+    // A 1:1 chat's title is normally the person's name; a chat that was
+    // given a topic title ("비밀 프로젝트", "중고 거래") keeps the person's
+    // real name in the contact list instead.
+    final peerId = b.peers[key] ?? (msgs.where((m) => !m.mine).map((m) => m.sender).firstOrNull);
+    if (dm) person(others.first, b.directory[peerId] ?? title, chatName: true);
     for (final o in others) {
       person(o, null);
     }
@@ -129,12 +217,23 @@ WorldScript mlsWorldScript(FakeBackend b, {List<int> photo = const []}) {
       if ((b.abouts[key] ?? '').isNotEmpty) 'about': b.abouts[key],
       if (roomPhoto != null) 'photo': _obj(media(roomPhoto, _mimeOf(roomPhoto))),
     };
+    // 주제 (tip 527): the room keeps the list's fingerprint (set by its
+    // owner) and an admin's phone hands everyone the encrypted list. An
+    // admin other than me sends it (a phone never takes its own notes).
+    final topicsPack = b.prefs['topics:$key'];
+    final topicsCfg = b.roomConfigs[key]?['topics'];
+    if (topicsPack != null && topicsCfg != null && msgs.isNotEmpty) {
+      final first = msgs.map((m) => m.time).reduce((a, c) => a.isBefore(c) ? a : c).subtract(const Duration(minutes: 1));
+      final admin = members.where((m) => m.role == 'admin' && _user(m.userId) != 'me').map((m) => _user(m.userId)).firstOrNull;
+      add(first, {'room': key, 'from': owner ?? by, 'op': 'config', 'key': 'topics', 'value': topicsCfg});
+      if (admin != null) add(first, {'room': key, 'from': admin, 'op': 'signal', 'kind': 'room_topics', 'data': jsonDecode(topicsPack)});
+    }
     for (final m in msgs) {
       // In a channel only its owner writes (the person's own posts stay theirs).
       var from = m.mine ? 'me' : _user(m.sender);
       from = swap[from] ?? from;
       if (channel && from != 'me' && from != by) from = by;
-      final base = {'room': key, 'from': from, 'id': m.id};
+      final base = {'room': key, 'from': from, 'id': m.id, if (m.topic != null) 'topic': m.topic};
       final op = _step(b, m, base, media, photo);
       if (op == null) {
         skippedKinds[m.kind] = (skippedKinds[m.kind] ?? 0) + 1;
@@ -194,7 +293,10 @@ WorldScript mlsWorldScript(FakeBackend b, {List<int> photo = const []}) {
   // Stories and friend-feed posts (times are from the real now, kept so).
   final now = DateTime.now();
   for (final st in b.storyList) {
-    if (!rooms.containsKey(st.roomId)) {
+    // My own post has no chat; it rides on any chat I am in (the engine
+    // posts a 'from: me' story to all my friends, not to that chat).
+    final roomKey = st.mine && !rooms.containsKey(st.roomId) && rooms.isNotEmpty ? rooms.keys.first : st.roomId;
+    if (!rooms.containsKey(roomKey)) {
       skippedKinds['story'] = (skippedKinds['story'] ?? 0) + 1;
       continue;
     }
@@ -206,10 +308,10 @@ WorldScript mlsWorldScript(FakeBackend b, {List<int> photo = const []}) {
       continue;
     }
     final mime = text ? '' : (st.kind == 'video' ? 'video/mp4' : _mimeOf(bytes));
-    final plan = rooms[st.roomId] as Map;
+    final plan = rooms[roomKey] as Map;
     final from = st.mine ? 'me' : _user(st.sender);
     add(DateTime(2100), {
-      'room': st.roomId,
+      'room': roomKey,
       // A friend's story comes from the 1:1 chat's person; a group's own
       // story from whoever made the group.
       'from': st.mine ? 'me' : (plan['kind'] == 'dm' || (st.group && !st.member) ? plan['by'] : from),
@@ -278,10 +380,48 @@ WorldScript mlsWorldScript(FakeBackend b, {List<int> photo = const []}) {
       add(DateTime(2100), {'room': e.key, 'from': a.$2, 'op': 'community_add', 'chat': a.$1, 'hidden': a.$3, if (a.$4 != null) 'members': a.$4});
     }
   }
+  // Played chat by chat, the chat whose last message is oldest first, so
+  // each chat finishes before the next starts and the newest lands on top:
+  // the list no longer reshuffles while the world fills in (실전 시험
+  // 2026-12-02). Within a chat: time order, then pins and list settings.
+  // Community steps join chats together, so they stay at the very end.
+  bool isReal(DateTime t) => t.year > 2000 && t.year < 2100;
+  bool global(Map<String, Object?> op) => '${op['op']}'.startsWith('community_');
+  final lastOf = <Object?, DateTime>{};
+  for (final o in ops) {
+    if (!isReal(o.$1) || global(o.$3)) continue;
+    final r = o.$3['room'];
+    final had = lastOf[r];
+    if (had == null || o.$1.isAfter(had)) lastOf[r] = o.$1;
+  }
   ops.sort((a, c) {
+    final ga = global(a.$3), gc = global(c.$3);
+    if (ga != gc) return ga ? 1 : -1;
+    if (!ga) {
+      final ra = lastOf[a.$3['room']] ?? DateTime(2000), rc = lastOf[c.$3['room']] ?? DateTime(2000);
+      final r = ra.compareTo(rc);
+      if (r != 0) return r;
+      final ka = '${a.$3['room']}', kc = '${c.$3['room']}';
+      if (ka != kc) return ka.compareTo(kc);
+    }
     final t = a.$1.compareTo(c.$1);
     return t != 0 ? t : a.$2.compareTo(c.$2);
   });
+  // Steps a world that was already played (an account made before this
+  // script changed) still gets once, after the rest: everything in the
+  // chats added later, and the topic list of a group (Eric 2026-12-03: a
+  // 과학 동아리 made before 주제 came had no tabs). The engine keeps which
+  // ones were done (local_world.rs, Play.done), so nothing comes twice.
+  final seenIn = <Object?, int>{};
+  for (final o in ops) {
+    final op = o.$3, room = op['room'];
+    if (lateRooms.contains(room)) {
+      final i = seenIn[room] = (seenIn[room] ?? -1) + 1;
+      op['catch_up'] = '$room#$i';
+    } else if ((op['op'] == 'config' && op['key'] == 'topics') || (op['op'] == 'signal' && op['kind'] == 'room_topics')) {
+      op['catch_up'] = 'topics:$room:${op['op']}';
+    }
+  }
   // The preview's times, moved so its newest message is "now" when played:
   // each step says how long before that it was sent (seconds).
   final real = ops.map((o) => o.$1).where((t) => t.year > 2000 && t.year < 2100);
@@ -303,6 +443,10 @@ WorldScript mlsWorldScript(FakeBackend b, {List<int> photo = const []}) {
 Map<String, Object?>? _step(FakeBackend b, Msg m, Map<String, Object?> base, List<Object> Function(List<int>, String) media, List<int> photo) {
   switch (m.kind) {
     case 'text':
+      // 비눗방울 (a message still sealed in a bubble) has no text of its own
+      // here; sent as plain text it was an empty bubble with only a time
+      // (실전 시험 2026-12-02, 김민지).
+      if (m.bubble || (m.body ?? '').trim().isEmpty) return null;
       return {
         ...base,
         'op': 'text',

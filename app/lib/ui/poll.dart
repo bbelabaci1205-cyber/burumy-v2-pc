@@ -214,7 +214,7 @@ class _CreatePollPageState extends State<CreatePollPage> {
       backgroundColor: p.background,
       navigationBar: GlassTopBar.nav(
         middle: Text(l.newPoll),
-        leading: CupertinoButton(padding: EdgeInsets.zero, onPressed: () => Navigator.pop(context), child: Text(l.cancel)),
+        leading: const GlassBack(close: true),
         trailing: CupertinoButton(
           key: const Key('poll-create'),
           padding: EdgeInsets.zero,
@@ -1057,7 +1057,7 @@ class _AddPollOptionPageState extends State<AddPollOptionPage> {
       backgroundColor: p.background,
       navigationBar: GlassTopBar.nav(
         middle: Text(l.pollAddTitle),
-        leading: CupertinoButton(padding: EdgeInsets.zero, onPressed: () => Navigator.pop(context), child: Text(l.cancel)),
+        leading: const GlassBack(close: true),
         trailing: CupertinoButton(
           key: const Key('poll-add-done'),
           padding: EdgeInsets.zero,

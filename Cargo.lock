@@ -480,6 +480,7 @@ dependencies = [
  "anyhow",
  "burumy_engine",
  "flutter_rust_bridge",
+ "log",
  "tracing-subscriber",
 ]
 

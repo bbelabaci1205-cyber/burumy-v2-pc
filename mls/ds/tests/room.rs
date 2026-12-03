@@ -165,16 +165,60 @@ async fn join_and_leave_lines() {
 
     // Bob (level 0) may not remove Carol; his phone cheating gets a warning.
     assert!(b.remove(&chat, "carol").await.is_err());
+    for (ch, _) in c.invites() {
+        c.accept_invite(&ch).await.unwrap();
+    }
     b.remove_unchecked(&chat, "carol").await.unwrap();
-    let ev = sync_all(&mut [&mut a, &mut b]).await;
+    let ev = sync_all(&mut [&mut a, &mut b, &mut c]).await;
     assert!(ev[0].iter().any(|e| matches!(e, Event::RuleBroken { by, .. } if by == "bob/phone")));
-    assert!(c.sync().await.unwrap().iter().any(|e| matches!(e, Event::Removed { .. })));
+    assert!(ev[2].iter().any(|e| matches!(e, Event::Removed { .. })));
+    // 실전 시험 2026-12-02 P1: Alice (the admin) undoes it: Carol is back
+    // (no invitation to accept), Bob is out.
+    let ev = sync_all(&mut [&mut a, &mut b, &mut c]).await;
+    let _ = ev;
+    let m = a.members(&chat).unwrap();
+    assert!(m.iter().any(|x| x.starts_with("carol/")), "{m:?}");
+    assert!(!m.iter().any(|x| x.starts_with("bob/")), "{m:?}");
+    assert!(c.members(&chat).is_ok());
+    assert!(c.invites().is_empty());
+    assert!(b.members(&chat).is_err());
     // Leaving by choice is no warning.
-    b.leave(&chat).await.unwrap();
+    c.leave(&chat).await.unwrap();
     let ev = sync_all(&mut [&mut a]).await;
     assert!(!ev[0].iter().any(|e| matches!(e, Event::RuleBroken { .. })));
-    let st = a.state(&chat, "m.room.member", "bob").unwrap().unwrap();
+    let st = a.state(&chat, "m.room.member", "carol").unwrap().unwrap();
     assert_eq!(st.to_event().content["membership"], "leave");
+}
+
+#[tokio::test]
+async fn many_added_at_once() {
+    // 실전 시험 2026-12-02: welcome letters passed the server's size limit
+    // at ~62 people. 90 at once now goes in parts, big welcomes via the
+    // file store.
+    let ds = Local(Arc::new(Ds::new()));
+    ds.0.test_world();
+    let mut a = Device::create("alice", "phone", ds.clone(), mem()).await.unwrap();
+    let mut others = vec![];
+    for i in 0..90 {
+        others.push(Device::create(&format!("u{i:02}"), "phone", ds.clone(), mem()).await.unwrap());
+    }
+    let chat = a.create_chat().await.unwrap();
+    let names: Vec<String> = (0..90).map(|i| format!("u{i:02}")).collect();
+    let who: Vec<&str> = names.iter().map(|s| s.as_str()).collect();
+    a.add(&chat, &who).await.unwrap();
+    let mut joined = 0;
+    for d in others.iter_mut() {
+        d.sync().await.unwrap();
+        for (ch, _) in d.invites() {
+            d.accept_invite(&ch).await.unwrap();
+        }
+        if d.members(&chat).is_ok() {
+            joined += 1;
+        }
+    }
+    assert_eq!(joined, 90);
+    a.sync().await.unwrap();
+    assert_eq!(a.members(&chat).unwrap().len(), 91);
 }
 
 #[tokio::test]

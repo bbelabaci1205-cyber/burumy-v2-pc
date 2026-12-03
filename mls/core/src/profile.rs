@@ -33,6 +33,21 @@ impl<D: DsApi> Device<D> {
         Ok(k)
     }
 
+    /// My profile key if I have one (for the password log-in copy).
+    pub(crate) fn profile_key_now(&self) -> Option<Vec<u8>> {
+        self.my_data(MY_PROFILE_KEY).filter(|k| k.len() == 32)
+    }
+
+    /// A phone logged in by password with no other phone around: take the
+    /// profile key from the copy, so my name and photo stay readable (and
+    /// friends keep the key they already have).
+    pub(crate) async fn restore_profile_key(&mut self, k: &[u8]) -> Result<()> {
+        if k.len() != 32 || self.profile_key_now().is_some() {
+            return Ok(());
+        }
+        self.set_my_data(MY_PROFILE_KEY, k).await
+    }
+
     /// Put my profile key in a chat (when I join it, or when the key is new).
     pub(crate) async fn share_profile_key(&mut self, gh: &[u8]) -> Result<()> {
         let Some(k) = self.my_data(MY_PROFILE_KEY).filter(|k| k.len() == 32) else { return Ok(()) };

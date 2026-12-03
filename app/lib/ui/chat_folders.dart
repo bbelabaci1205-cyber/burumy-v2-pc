@@ -554,8 +554,11 @@ class FolderTabs extends StatelessWidget {
 
 /// Keeps [FolderTabs] stuck under the bar while the list scrolls under it.
 class FolderTabsHeader extends SliverPersistentHeaderDelegate {
-  FolderTabsHeader(this.tabs, {this.solid = false});
+  FolderTabsHeader(this.tabs, {this.solid = false, this.edge});
   final Widget tabs;
+
+  /// The piece of the top scroll edge fade under the tabs (chat list).
+  final Widget? edge;
 
   /// 대화 테이블 open (no glass top bar above): once pinned it gets the
   /// list's own background, so rows don't show around it under the table.
@@ -571,7 +574,8 @@ class FolderTabsHeader extends SliverPersistentHeaderDelegate {
   @override
   Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
     final bar = Padding(padding: EdgeInsets.fromLTRB(Tokens.space[3], Tokens.folderTabsAbove, Tokens.space[3], Tokens.folderTabsBelow), child: tabs);
-    return solid && (overlapsContent || shrinkOffset > 0) ? ColoredBox(color: paletteOf(context).list, child: bar) : bar;
+    if (solid && (overlapsContent || shrinkOffset > 0)) return ColoredBox(color: paletteOf(context).list, child: bar);
+    return edge == null ? bar : Stack(clipBehavior: Clip.none, children: [Positioned.fill(child: edge!), bar]);
   }
 
   @override

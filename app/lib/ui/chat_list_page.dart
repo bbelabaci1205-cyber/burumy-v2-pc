@@ -43,6 +43,7 @@ import 'common.dart';
 import 'trust_ui.dart';
 import 'downloads_ui.dart' show DownloadsButton;
 import 'glass.dart';
+import 'scroll_edge.dart';
 import 'home.dart';
 import 'new_chat_page.dart';
 import 'qr_watch.dart' show EdgeSwipe;
@@ -883,6 +884,7 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
       backgroundColor: p.list,
       navigationBar: tableTop != null ? null : GlassTopBar(
         lift: Tokens.listBarLift,
+        ownEdge: true,
         title: barText,
         middle: barTitle(context, barText, showStories),
         leading: editing
@@ -928,7 +930,7 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
             ),
           KeyedSubtree(
             key: listKey,
-            // The list starts under the bar, so the search can pin there;
+            // The list runs up under the bar (pinned room first), so the search can pin there;
             // the folding rows are drawn above the page while they move.
             // A table being swiped away: the list rises into its place.
             child: ValueListenableBuilder<double>(
@@ -937,7 +939,9 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
               // top inset already includes the bar.)
               builder: (_, gone, child) {
                 final normal = MediaQuery.paddingOf(context).top + GlassTopBar.height;
-                final top = tableTop == null ? normal : tableTop + (normal - tableTop) * gone;
+                // No table: the list runs up under the bar (its first
+                // sliver keeps the bar's room), so rows fade there.
+                final top = tableTop == null ? 0.0 : tableTop + (normal - tableTop) * gone;
                 return Padding(padding: EdgeInsets.only(top: top), child: child);
               },
               child: NotificationListener<ScrollNotification>(
@@ -947,6 +951,14 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
                   // Pull down works even when the list is short (brings 보관함 out).
                   physics: TierStopPhysics(stops: () => (stopUp, stopDown), parent: const AlwaysScrollableScrollPhysics()),
                   slivers: [
+                    // iOS 27 scroll edge (Eric 2026-12-03): the bar's room is a
+                    // see-through pinned strip, so rows scrolled past it are
+                    // still drawn under the bar and fade into the page there.
+                    if (tableTop == null)
+                      SliverPersistentHeader(
+                        pinned: true,
+                        delegate: _BarRoom(MediaQuery.paddingOf(context).top, tabs ? FolderTabsHeader.extent : 0, p.list, Glass.level != 'solid'),
+                      ),
                     // Telegram: with 스토리/비눗방울 folded the search sits right under
                     // the bar (Eric 2026-11-26 "검색이 밑으로 쳐져 있음").
                     SliverToBoxAdapter(child: SizedBox(height: tiersOpen ? Tokens.space[1] : 0)),
@@ -1052,12 +1064,18 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
                         child: Padding(
                           key: tierKeys[3],
                           padding: EdgeInsets.fromLTRB(Tokens.space[3], tiersOpen ? Tokens.space[1] : 0, Tokens.space[3], tabs ? 0 : Tokens.listSearchBelow),
-                          child: SearchCapsule(
-                            key: const Key('list-search'),
-                            glass: true,
-                            hint: l.searchChats,
-                            onChanged: (v) => setState(() => query = v),
-                            onOpen: Features.search ? () => openSearch(context) : null,
+                          // iOS 27: the search fades out as it slides under the
+                          // bar, so its words never sit under the title.
+                          child: ListenableBuilder(
+                            listenable: Listenable.merge([listY, tierTick]),
+                            builder: (_, c) => Opacity(opacity: (1 - tucked(3, listY.value) * 1.6).clamp(0.0, 1.0).toDouble(), child: c),
+                            child: SearchCapsule(
+                              key: const Key('list-search'),
+                              glass: true,
+                              hint: l.searchChats,
+                              onChanged: (v) => setState(() => query = v),
+                              onOpen: Features.search ? () => openSearch(context) : null,
+                            ),
                           ),
                         ),
                       ),
@@ -1066,6 +1084,13 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
                         pinned: true,
                         delegate: FolderTabsHeader(
                           solid: tableTop != null,
+                          edge: tableTop != null ? null : ScrollEdgeFade(
+                            color: p.list,
+                            top: MediaQuery.paddingOf(context).top,
+                            total: _BarRoom.fadeEnd(MediaQuery.paddingOf(context).top, FolderTabsHeader.extent),
+                            from: MediaQuery.paddingOf(context).top + GlassTopBar.height,
+                            blur: Glass.level != 'solid',
+                          ),
                           FolderTabs(
                             key: const Key('folder-tabs'),
                             selected: filter,
@@ -1382,7 +1407,7 @@ class ArchiveRow extends StatelessWidget {
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
                       colors: [
-                        Color.lerp(requests ? Palette.tileBlue : p.tileGreen, const Color(0xFFFFFFFF), Tokens.avatarTopLight)!,
+                        Avatar.topOf(requests ? Palette.tileBlue : p.tileGreen),
                         requests ? Palette.tileBlue : p.tileGreen,
                       ],
                     ),
@@ -1571,18 +1596,23 @@ class ChatRowTile extends StatelessWidget {
 
   /// Eric 2026-11-26: the words never touch the count. A fixed slot wide
   /// enough for "999+" keeps an 8 pt gap whatever the number.
-  Widget badgeSlot(ChatPreview chat) => Container(
+  Widget badgeSlot(BuildContext context, ChatPreview chat) => Container(
     key: const Key('row-badge-slot'),
     width: Tokens.badgeSlot,
     margin: EdgeInsets.only(left: Tokens.space[1]),
     alignment: Alignment.topRight,
     child: chat.unread > 0
         ? UnreadBadge(count: chat.unread, muted: chat.muted)
-        // The red 📌 emoji (Eric 2026-11-26, from the plan B mock-up).
-        : Text(
-            '📌',
-            key: const Key('pinned'),
-            style: TextStyle(fontSize: Tokens.rowEmoji, height: 1.2, fontFamilyFallback: Tokens.emojiFallback),
+        // Grey pin like iOS Messages / Telegram (Eric 2026-12-03; was a
+        // red 📌 emoji, which reads as an AI-made mark and looks
+        // different on every phone).
+        : Padding(
+            padding: const EdgeInsets.only(top: 1),
+            // Tilted like Telegram's pinned mark (the approved mock-up).
+            child: Transform.rotate(
+              angle: 0.785398,
+              child: Icon(CupertinoIcons.pin_fill, key: const Key('pinned'), size: Tokens.rowPin, color: paletteOf(context).tertiaryLabel),
+            ),
           ),
   );
 
@@ -1598,7 +1628,10 @@ class ChatRowTile extends StatelessWidget {
     // 날짜로 지우기 (tip 308): a wiped last message isn't previewed.
     if (last != null && LoginSafety.hiddenByDate(s, chat.roomId, last)) last = null;
     final name = nameOf(s, chat);
-    return ValueListenableBuilder<String?>(valueListenable: Wide.selected, builder: (context, _, _) => row(context, p, s, name, last));
+    return ListenableBuilder(
+      listenable: SenderNames.i,
+      builder: (context, _) => ValueListenableBuilder<String?>(valueListenable: Wide.selected, builder: (context, _, _) => row(context, p, s, name, last)),
+    );
   }
 
   /// The grey line under the name, like Telegram: who is typing (accent),
@@ -1611,7 +1644,7 @@ class ChatRowTile extends StatelessWidget {
     final hidden = AnonAdmins.current(anon);
     final typers = s.backend.typingUsers(chat.roomId).where((u) => !hidden.contains(u)).toList();
     if (typers.isNotEmpty) {
-      final who = chat.isDirect ? '' : '${typers.map(short).join(', ')} ';
+      final who = chat.isDirect ? '' : '${typers.map((u) => SenderNames.i.of(s, chat.roomId, u) ?? short(u)).join(', ')} ';
       return TextSpan(
         text: '$who${l.typing}',
         style: TextStyle(color: p.accent),
@@ -1655,7 +1688,7 @@ class ChatRowTile extends StatelessWidget {
       return TextSpan(
         children: [
           TextSpan(
-            text: '${last.mine ? l.you : short(last.sender)}: ',
+            text: '${last.mine ? l.you : SenderNames.i.of(s, chat.roomId, last.sender) ?? short(last.sender)}: ',
             style: TextStyle(color: p.label),
           ),
           TextSpan(text: body),
@@ -1831,14 +1864,14 @@ class ChatRowTile extends StatelessWidget {
                                   children: [
                                     if ((mk?.reactions ?? 0) > 0) MarkDot(key: const Key('row-mark-reaction'), heart: true, muted: chat.muted),
                                     if ((mk?.mentions ?? 0) > 0) const MarkDot(key: Key('row-mark-mention'), heart: false),
-                                    if (chat.unread > 0 || chat.pinned) badgeSlot(chat),
+                                    if (chat.unread > 0 || chat.pinned) badgeSlot(context, chat),
                                   ],
                                 ),
                               );
                             },
                           )
                         else if (chat.unread > 0 || chat.pinned)
-                          badgeSlot(chat),
+                          badgeSlot(context, chat),
                       ],
                     ),
                   ],
@@ -2267,6 +2300,37 @@ class TierStopPhysics extends ScrollPhysics {
 }
 
 /// Keeps only [rect] of a widget (the travelling story faces).
+/// The top bar's room at the head of the chat list: pinned and see-through,
+/// so the rows scroll on under the bar (iOS 27 scroll edge). It draws the
+/// fade there; with folder tabs pinned under it, they draw the rest of the
+/// fade under themselves (a fade drawn by the bar would cover them).
+class _BarRoom extends SliverPersistentHeaderDelegate {
+  _BarRoom(this.top, this.below, this.color, this.blur);
+  final double top, below;
+  final Color color;
+  final bool blur;
+
+  /// Where the fade ends: [below] = pinned controls under the bar.
+  static double fadeEnd(double top, double below) => top + GlassTopBar.height + below + Tokens.edgeFadeBelow;
+
+  @override
+  double get minExtent => top + GlassTopBar.height;
+  @override
+  double get maxExtent => minExtent;
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) => ScrollEdgeFade(
+    color: color,
+    top: top,
+    total: fadeEnd(top, below),
+    to: below > 0 ? minExtent : null,
+    blur: blur,
+  );
+
+  @override
+  bool shouldRebuild(_BarRoom old) => old.top != top || old.below != below || old.color != color || old.blur != blur;
+}
+
 class _Inside extends CustomClipper<Rect> {
   const _Inside(this.rect);
   final Rect rect;
@@ -2287,4 +2351,40 @@ class _Outside extends CustomClipper<Path> {
     ..addRect(rect);
   @override
   bool shouldReclip(_Outside old) => old.rect != rect;
+}
+
+/// Names of the people writing in my groups, for the chat list line
+/// "민지: …" (실전 시험 2026-12-02: the list showed "minji.kim: …"). Each
+/// group's member list is read once, in the background; the rows redraw
+/// when it arrives. My own name for a person (alias) wins.
+class SenderNames extends ChangeNotifier {
+  SenderNames._();
+  static final i = SenderNames._();
+  final _names = <String, String>{};
+  final _asked = <String>{};
+
+  String? of(AppState s, String roomId, String userId) {
+    final alias = aliasOf(s, userId);
+    if (alias.isNotEmpty) return alias;
+    final n = _names['$roomId|$userId'];
+    if (n != null) return n;
+    if (_asked.add('$roomId|$userId')) {
+      s.backend
+          .members(roomId)
+          .then((list) {
+            var changed = false;
+            for (final m in list) {
+              final name = m.name.trim();
+              if (name.isEmpty || name == m.userId || name == displayId(m.userId)) continue;
+              if (_names['$roomId|${m.userId}'] != name) {
+                _names['$roomId|${m.userId}'] = name;
+                changed = true;
+              }
+            }
+            if (changed) notifyListeners();
+          })
+          .catchError((_) {});
+    }
+    return null;
+  }
 }

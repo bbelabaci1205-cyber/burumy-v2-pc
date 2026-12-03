@@ -291,6 +291,9 @@ abstract class BurumyDevice implements RustOpaqueInterface {
 
   Future<String> login({required String username, required String password, required String deviceName});
 
+  /// Is this my log-in password? None: this device can't tell.
+  Future<bool?> loginPasswordIs({required String password});
+
   /// QR로 PC 연결: sign in with a one-time token (returns my user id).
   Future<String> loginToken({required String token, required String deviceName});
 
@@ -329,6 +332,10 @@ abstract class BurumyDevice implements RustOpaqueInterface {
   Future<Uint8List?> myPhoto();
 
   Future<String> myRole({required String roomId});
+
+  /// Sign-up: may this ID be taken? "" = free, else why not
+  /// (reserved_owner / reserved_sale / reserved / lookalike / mark).
+  Future<String> nameCheck({required String id});
 
   /// "user\tcolour" per person who picked a name colour.
   Future<List<String>> nameColors({required String roomId});
@@ -604,6 +611,10 @@ abstract class BurumyDevice implements RustOpaqueInterface {
 
   Future<void> setLinkPreviewsEnabled({required bool on_});
 
+  /// Log-in by password (new engine): keep (Some) or drop (None) the
+  /// sealed copy for kind 0 log-in / 1 hide / 2 delete password.
+  Future<void> setLoginPassword({required int kind, String? password});
+
   /// Biggest kept file and how long kept copies stay (None = no limit).
   Future<void> setMediaKeep({BigInt? maxFile, BigInt? keepSecs});
 
@@ -702,6 +713,9 @@ abstract class BurumyDevice implements RustOpaqueInterface {
 
   /// Friends (user ids) who deleted a 1:1 chat for both; told once.
   Future<List<String>> takeEraseNotices();
+
+  /// New phones of mine that came in by password since the last call.
+  List<String> takeNewPhones();
 
   /// Hidden signals that arrived since the last call.
   List<SignalRow> takeSignals();
@@ -1008,6 +1022,13 @@ class ChatMessage {
   /// 보내는 이름 (tips 472 + 310): who it was sent as (JSON), if not me.
   final String? postAs;
 
+  /// Tiny blurred JPEG of the photo, shown while it downloads.
+  final Uint8List? blur;
+
+  /// Photo size in pixels from the sender (keeps the box shape).
+  final int? mediaW;
+  final int? mediaH;
+
   const ChatMessage({
     required this.eventId,
     required this.sender,
@@ -1045,6 +1066,9 @@ class ChatMessage {
     this.mediaFrom,
     required this.mediaChanged,
     this.postAs,
+    this.blur,
+    this.mediaW,
+    this.mediaH,
   });
 
   @override
@@ -1084,7 +1108,10 @@ class ChatMessage {
       captionAbove.hashCode ^
       mediaFrom.hashCode ^
       mediaChanged.hashCode ^
-      postAs.hashCode;
+      postAs.hashCode ^
+      blur.hashCode ^
+      mediaW.hashCode ^
+      mediaH.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1126,7 +1153,10 @@ class ChatMessage {
           captionAbove == other.captionAbove &&
           mediaFrom == other.mediaFrom &&
           mediaChanged == other.mediaChanged &&
-          postAs == other.postAs;
+          postAs == other.postAs &&
+          blur == other.blur &&
+          mediaW == other.mediaW &&
+          mediaH == other.mediaH;
 }
 
 /// One row of the chat list.

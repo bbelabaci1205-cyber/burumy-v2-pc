@@ -55,7 +55,16 @@ FakeBackend demoSample(bool ko, List<int> photo) {
           mine: true,
           kind: 'text',
         ),
-        Msg(id: 'vo', sender: '@mina:test', body: 'p.png', time: now.subtract(const Duration(minutes: 2)), mine: false, kind: 'image', viewOnce: true, expiresAt: now.add(const Duration(hours: 21))),
+        Msg(
+          id: 'vo',
+          sender: '@mina:test',
+          body: 'p.png',
+          time: now.subtract(const Duration(minutes: 2)),
+          mine: false,
+          kind: 'image',
+          viewOnce: true,
+          expiresAt: now.add(const Duration(hours: 21)),
+        ),
         Msg(
           id: 'vc',
           sender: '@me:test',
@@ -94,7 +103,8 @@ FakeBackend demoSample(bool ko, List<int> photo) {
       ],
       Msg(
         id: 'c$i',
-        sender: '@x:test',
+        // Each chat's own person (the family group: 엄마 asks).
+        sender: const ['@mina:test', '@x:test', '@leo:test', '@mum:test'][i],
         body: texts[i],
         time: now.subtract(Duration(hours: i * 9)),
         mine: false,
@@ -199,6 +209,9 @@ FakeBackend demoSample(bool ko, List<int> photo) {
   b.unreadCounts['!r2'] = 1;
   b.names['!old'] = ko ? '중고 거래' : 'Marketplace';
   b.notContacts.addAll(['!r3', '!old']);
+  // 가족 is a group chat (not a person in the contact list).
+  b.groups.add('!r3');
+  b.directory['@seller:test'] = ko ? '이준혁' : 'Junhyuk Lee';
   b.rooms['!old'] = [
     Msg(
       id: 'o1',
@@ -441,8 +454,56 @@ FakeBackend demoSample(bool ko, List<int> photo) {
       caption: ko ? '전시 마지막 날, 사람이 정말 많았어요' : 'Last day of the show, so many people',
       feed: true,
     ),
+    // More friend posts so the feed scrolls like a real one (Eric 12-02
+    // "피드가 끊기는데?": 3 posts looked cut off).
+    Story(
+      id: 'fd3',
+      roomId: '!r0',
+      eventId: 'fd3',
+      sender: '@mina:test',
+      mine: false,
+      time: storyNow.subtract(const Duration(days: 2)),
+      kind: 'text',
+      caption: ko ? '새로 생긴 동네 빵집 발견! 소금빵이 진짜 맛있어요 🥐' : 'Found a new bakery nearby. The salt bread is amazing 🥐',
+      feed: true,
+    ),
+    Story(
+      id: 'fd4',
+      roomId: '!r2',
+      eventId: 'fd4',
+      sender: '@leo:test',
+      mine: false,
+      time: storyNow.subtract(const Duration(days: 3)),
+      kind: 'image',
+      caption: ko ? '지난번 등산 사진 이제 올려요 ⛰️' : 'Finally posting the hiking photos ⛰️',
+      feed: true,
+    ),
+    Story(
+      id: 'fd5',
+      roomId: '!r0',
+      eventId: 'fd5',
+      sender: '@mina:test',
+      mine: false,
+      time: storyNow.subtract(const Duration(days: 5)),
+      kind: 'text',
+      caption: ko ? '요즘 읽는 책 추천받아요. 소설이면 다 좋아요 📚' : 'Book tips, anyone? Any novel is fine 📚',
+      feed: true,
+    ),
+    Story(
+      id: 'fd6',
+      roomId: '!r2',
+      eventId: 'fd6',
+      sender: '@leo:test',
+      mine: false,
+      time: storyNow.subtract(const Duration(days: 7)),
+      kind: 'image',
+      caption: ko ? '주말 아침 러닝 5km 완주 🏃' : '5km morning run done 🏃',
+      feed: true,
+    ),
   ]);
   b.files['fd2'] = photo;
+  b.files['fd4'] = photo;
+  b.files['fd6'] = photo;
   b.files['st1'] = photo;
   b.files['st2'] = photo;
   b.files['st3'] = photo;

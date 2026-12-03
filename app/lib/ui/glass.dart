@@ -179,7 +179,13 @@ class GlassBack extends StatelessWidget {
   @override
   Widget build(BuildContext context) => GlassCircle(
     key: const Key('back'),
-    onTap: () => Navigator.of(context).maybePop(),
+    onTap: () async {
+      final nav = Navigator.of(context);
+      // A tool page inside the attach card is the first page of its own
+      // little navigator, so maybePop would do nothing (Eric 2026-12-02:
+      // 위치 · 일정 ✕ didn't close). A ✕ always closes: pop that page too.
+      if (!await nav.maybePop() && close && nav != Navigator.of(context, rootNavigator: true)) nav.pop();
+    },
     onLongPress: onLongPress,
     child: close ? GlassCircle.icon(context, CupertinoIcons.xmark) : GlassCircle.icon(context, CupertinoIcons.chevron_back, size: Tokens.backChevron),
   );
@@ -238,8 +244,9 @@ class GlassPill extends StatelessWidget {
 
 /// Top bar (iOS 27): round glass buttons on both sides and a semibold
 /// title in the middle. Clear while the page is at the top; once content
-/// scrolls under it, it turns into frosted glass with a hairline (iOS 27's
-/// default "hard" scroll edge, measured from iPhone screenshots).
+/// scrolls under it, the content fades into the page colour (iOS 27 "soft"
+/// scroll edge, Telegram iOS; Eric 2026-12-03). [fade] false (chats with a
+/// wallpaper) keeps the older frosted sheet with a hairline.
 class GlassTopBar extends StatefulWidget implements ObstructingPreferredSizeWidget {
   const GlassTopBar({
     super.key,
@@ -253,6 +260,8 @@ class GlassTopBar extends StatefulWidget implements ObstructingPreferredSizeWidg
     this.full,
     this.middleInset = 96,
     this.lift = iosLift,
+    this.fade = true,
+    this.ownEdge = false,
   });
 
   /// Fills the whole bar instead of the left / middle / right layout (for
@@ -269,8 +278,10 @@ class GlassTopBar extends StatefulWidget implements ObstructingPreferredSizeWidg
     Border? border,
     double middleInset = 96,
     double lift = iosLift,
+    bool fade = true,
   }) => GlassTopBar(
     key: key,
+    fade: fade,
     middleInset: middleInset,
     lift: lift,
     middle: middle == null
@@ -298,6 +309,13 @@ class GlassTopBar extends StatefulWidget implements ObstructingPreferredSizeWidg
 
   /// Page colour behind the bar.
   final Color? tint;
+
+  /// Soft scroll edge (fade into the page colour) instead of the sheet.
+  final bool fade;
+
+  /// The page draws the scroll edge itself, under its own pinned controls
+  /// (the chat list's folder tabs), so the bar draws none.
+  final bool ownEdge;
   final String? title;
 
   /// Anything other than a plain title (for example a segmented control).
@@ -391,9 +409,16 @@ class _GlassTopBarState extends State<GlassTopBar> {
       ),
     );
     final flag = under;
-    // Web (Eric 2026-11-26): browsers draw the blur hazy, so the bar is a
-    // plain solid sheet there; the phone and PC apps keep the clear glass.
+    // Web (Eric 2026-11-26): browsers draw the blur hazy, so the web never
+    // blurs; the phone and PC apps keep the glass.
     final solid = kIsWeb || Glass.level == 'solid';
+    // iOS 27 scroll edge effect (Eric 2026-12-03, Telegram iOS): pages with
+    // a plain colour get no sheet and no hairline; what scrolls under the
+    // bar fades into the page colour. Chats (wallpaper) and see-through
+    // pages keep the frosted sheet: a flat fade would hide the picture.
+    final page = ScrollEdge.pageColor(context);
+    final fadeTo = w.fade ? page : null;
+    final total = top + GlassTopBar.height + Tokens.edgeFadeBelow;
     Widget frost(bool on) => IgnorePointer(
       child: AnimatedOpacity(
         opacity: on ? 1 : 0,
@@ -422,14 +447,46 @@ class _GlassTopBarState extends State<GlassTopBar> {
     return SizedBox(
       height: top + GlassTopBar.height,
       child: Stack(
-        fit: StackFit.expand,
+        clipBehavior: Clip.none,
         children: [
-          if (flag != null) ValueListenableBuilder<bool>(valueListenable: flag, builder: (_, on, _) => frost(on)),
-          bar,
+          if (flag != null && !w.ownEdge)
+            fadeTo != null
+                ? Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: total,
+                    child: ScrollEdgeFade(color: fadeTo, top: top, total: total, blur: !solid),
+                  )
+                : Positioned.fill(child: ValueListenableBuilder<bool>(valueListenable: flag, builder: (_, on, _) => frost(on))),
+          Positioned.fill(child: bar),
         ],
       ),
     );
   }
+}
+
+/// iOS 27 scroll edge at the bottom: the content under the floating tab
+/// bar fades into the page colour (Telegram iOS; Eric 2026-12-03).
+class TabBarFade extends StatelessWidget {
+  const TabBarFade({super.key, required this.color});
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: SizedBox(
+      height: FloatingTabBar.room(context) + Tokens.edgeFadeTab,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [for (final a in Tokens.edgeFadeTabAlpha) color.withValues(alpha: a)],
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class GlassTab {

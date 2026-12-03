@@ -117,6 +117,21 @@ class Tokens {
   static const listBarLift = 3.0;
   static const listSearchBelow = 13.0;
 
+  /// iOS 27 scroll edge effect (Telegram iOS chat list, Eric 2026-12-03):
+  /// no bar sheet and no hairline; what scrolls under the top bar fades
+  /// into the page colour (and blurs a little in the phone apps). The fade
+  /// runs from the screen top to [edgeFadeBelow] pt under the bar (or
+  /// under the controls pinned below it); [edgeFade] = how much page
+  /// colour covers the content at the top, at the status bar's bottom, at
+  /// [edgeFadeAt] of the way down from there, and at the end.
+  /// Bottom: the same fade behind the floating tab bar, [edgeFadeTab] pt
+  /// above it. Blur: [edgeBlur] sigma under the status bar, half of it
+  /// across the bar (two steps, both under the fade so no seam shows).
+  static const edgeFadeBelow = 16.0, edgeFadeTab = 24.0, edgeBlur = 6.0;
+  static const edgeFade = [0.96, 0.92, 0.78, 0.5, 0.0];
+  static const edgeFadeAt = [0.45, 0.8];
+  static const edgeFadeTabAlpha = [0.0, 0.55, 0.8];
+
   /// Side menu: icons, words and counts sit 20pt in from the card edge so the
   /// rows don't look empty in the middle (Eric 2026-11-26).
   static const menuInset = 20.0;
@@ -148,8 +163,12 @@ class Tokens {
   /// larger than the 15 pt flame, since the drop is round and see-through.
   static const rowBubble = 18.0;
 
-  /// 📌 / 🔥 in a chat row (Eric 2026-11-26: emoji, not line icons).
+  /// 🔥 in a chat row (Eric 2026-11-26: emoji, not line icons).
   static const rowEmoji = 14.0;
+
+  /// Pinned-chat mark: a quiet grey pin.fill like iOS Messages / Telegram
+  /// (Eric 2026-12-03 swapped the red 📌 for it).
+  static const rowPin = 15.0;
 
   /// 움직이는 사진 LIVE capsule (iOS Photos / Telegram 563 measured at
   /// 393 pt): 22 tall, 6 from the photo's corner, 14 mark, 11 pt
@@ -254,9 +273,15 @@ class Tokens {
 
   /// White glyph in a 28pt settings tile, and the back chevron in the round
   /// back button (iOS 27, measured 2026-11-25: both bigger than before).
-  /// How much lighter the top of a letter avatar is. iOS 27 tiles: ~3%
-  /// (measured 2026-11-26); 18% before looked pastel (Eric).
-  static const avatarTopLight = 0.04;
+  /// Letter avatars, top a little lighter like Telegram iOS (Eric
+  /// 2026-12-03). No white mixed in (pastel, Eric 11-26). First try
+  /// (HSL +8 % light, 12 deg) made the teal neon all over (Eric 09:13
+  /// "청푸른색이 너무 밝아, 전체적으로"): HSL light is not what the eye
+  /// sees on full colours. Now in OKLCH (even to the eye): the top is
+  /// [avatarTopLift] lighter and [avatarTopHue] degrees toward yellow,
+  /// chroma kept (lowered only if the screen can't show it); bottom = ours.
+  /// Teal #00C3D0 -> top #29D1D5, red #FF383C -> #FF6146.
+  static const avatarTopHue = 6.0, avatarTopLift = 0.04;
 
   static const tileGlyph = 20.0, backChevron = 27.0;
   static const loadingMark = 168.0;
@@ -361,6 +386,54 @@ class Tokens {
   static const chatRow = 76.0, chatAvatar = 60.0;
 }
 
+/// 가입 · 로그인 · 앱 잠금 (Eric 2026-12-02 picked mockup 1 "유리 카드"):
+/// our colour behind iPhone glass, like Telegram's passcode screen. One
+/// look for all four screens.
+class AuthGlass {
+  const AuthGlass._();
+
+  /// Glass: white at 18 %, 1pt edge at 42 %, 24pt blur (saturate 1.5 on iOS).
+  static const fill = 0.18, edge = 0.42, line = 0.30, blur = 24.0;
+  static const cardRadius = 26.0, row = 54.0, labelWidth = 104.0;
+
+  /// White capsule button and the round back button.
+  static const button = 56.0, back = 44.0, logo = 52.0, lockIcon = 44.0;
+
+  /// Strength bar: 4 parts, 4pt tall, 4pt apart.
+  static const strengthParts = 4, strengthBar = 4.0;
+
+  /// The button rides 12pt above the keyboard.
+  static const aboveKeyboard = 12.0;
+
+  /// Soft shadow under white text so it reads on the light spots.
+  static const textShadow = [Shadow(color: Color(0x33004020), blurRadius: 8, offset: Offset(0, 1))];
+
+  /// The background: two light spots on a three-stop sweep of the accent.
+  /// Built from the accent so the blue theme is blue (never green).
+  static Gradient sweep(Color accent) {
+    Color mix(Color c, double t) => Color.lerp(accent, c, t)!;
+    const white = Color(0xFFFFFFFF), black = Color(0xFF000000);
+    return LinearGradient(
+      begin: const Alignment(-0.45, -1),
+      end: const Alignment(0.45, 1),
+      colors: [mix(white, 0.22), mix(black, 0.04), mix(white, 0.14)],
+      stops: const [0, 0.55, 1],
+    );
+  }
+
+  static List<Gradient> spots(Color accent) {
+    const white = Color(0xFFFFFFFF);
+    final a = Color.lerp(accent, white, 0.62)!, b = Color.lerp(accent, white, 0.48)!;
+    return [
+      RadialGradient(center: Alignment.topLeft, radius: 1.1, colors: [a, a.withValues(alpha: 0)], stops: const [0, 0.62]),
+      RadialGradient(center: Alignment.bottomRight, radius: 0.9, colors: [b, b.withValues(alpha: 0)], stops: const [0, 0.62]),
+    ];
+  }
+
+  /// Text on the white button: the accent, a little deeper.
+  static Color onWhite(Color accent) => Color.lerp(accent, const Color(0xFF000000), 0.22)!;
+}
+
 /// Neutral backgrounds + one brand accent (rulebook ch. 4).
 class Palette {
   const Palette._(this.family, this.brightness);
@@ -388,6 +461,9 @@ class Palette {
   Color get list => dark ? const Color(0xFF000000) : const Color(0xFFFFFFFF);
   Color get label => dark ? const Color(0xFFFFFFFF) : const Color(0xFF000000);
   Color get secondaryLabel => dark ? const Color(0x99EBEBF5) : const Color(0x993C3C43);
+
+  /// iOS tertiaryLabel (quiet marks such as the pinned-chat pin).
+  Color get tertiaryLabel => dark ? const Color(0x4CEBEBF5) : const Color(0x4C3C3C43);
 
   /// Row chevron (iOS 27 Settings, lighter than systemGrey2).
   /// Search capsule fill (iOS tertiary fill).

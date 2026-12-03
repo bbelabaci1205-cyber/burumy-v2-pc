@@ -75,7 +75,11 @@ class _NewChatPageState extends State<NewChatPage> {
       if (mounted) openCreated(context, room, title);
     } catch (e) {
       if (mounted) setState(() => busy = false);
-      if (mounted && !await explainDmBlocked(context, e) && mounted) setState(() => failed = L.of(context).somethingWrong);
+      if (mounted && !await explainDmBlocked(context, e) && mounted) {
+        // 실전 시험 2026-12-02: a typo'd ID said "try again later".
+        final none = e.toString().contains('user not found');
+        setState(() => failed = none ? L.of(context).dmNoSuchUser : L.of(context).somethingWrong);
+      }
     }
   }
 
@@ -178,7 +182,10 @@ class _NewChatPageState extends State<NewChatPage> {
   }
 }
 
-/// Step 1 of a new group: tick the people to add (none is fine).
+/// Step 1 of a new group: tick the people to add (none is fine). A search
+/// field on top finds a contact by name or ID (or anyone by exact ID), and
+/// the people picked so far sit above it as capsules (Telegram iOS); a tap
+/// on a capsule takes that person out again (실전 시험 2026-12-02).
 class MembersPage extends StatefulWidget {
   const MembersPage({super.key, required this.contacts, this.picked = const {}});
   final List<Person> contacts;
@@ -192,15 +199,75 @@ class MembersPage extends StatefulWidget {
 class _MembersPageState extends State<MembersPage> {
   late final picked = {...widget.picked};
 
+  /// Who each picked ID is, in the order they were picked (for the capsules).
+  late final who = <String, Person>{
+    for (final id in widget.picked)
+      id: widget.contacts.firstWhere(
+        (c) => c.userId == id,
+        orElse: () => Person(userId: id, name: displayId(id)),
+      ),
+  };
+  final query = TextEditingController();
+  List<Person> others = const [];
+  int asked = 0;
+
+  void toggle(Person c) => setState(() {
+    if (picked.remove(c.userId)) {
+      who.remove(c.userId);
+    } else {
+      picked.add(c.userId);
+      who[c.userId] = c;
+    }
+  });
+
+  bool matches(Person c, String q) => c.name.toLowerCase().contains(q) || displayId(c.userId).toLowerCase().contains(q);
+
+  /// Not a contact yet: the server finds people by their exact ID.
+  Future<void> search(String v) async {
+    setState(() {});
+    final q = v.trim().replaceFirst(RegExp('^@'), '');
+    final n = ++asked;
+    if (q.length < 2) return setState(() => others = const []);
+    try {
+      final r = await AppScope.of(context).backend.searchPeople(q);
+      if (!mounted || n != asked) return;
+      setState(
+        () => others = [
+          for (final p in r)
+            if (!widget.contacts.any((c) => c.userId == p.userId)) p,
+        ],
+      );
+    } catch (_) {
+      if (mounted && n == asked) setState(() => others = const []);
+    }
+  }
+
+  Widget row(Palette p, Person c) => IosTile(
+    key: Key('pick-${c.userId}'),
+    leading: Avatar(name: c.name, size: 30, userId: c.userId),
+    title: Text(c.name),
+    subtitle: Text(displayId(c.userId), style: Tokens.caption.style),
+    trailing: Icon(
+      picked.contains(c.userId) ? CupertinoIcons.checkmark_circle_fill : CupertinoIcons.circle,
+      color: picked.contains(c.userId) ? p.accent : p.secondaryLabel,
+    ),
+    onTap: () => toggle(c),
+  );
+
   @override
   Widget build(BuildContext context) {
     final l = L.of(context);
     final p = paletteOf(context);
+    final q = query.text.trim().replaceFirst(RegExp('^@'), '').toLowerCase();
+    final shown = [
+      for (final c in widget.contacts)
+        if (q.isEmpty || matches(c, q)) c,
+    ];
     return CupertinoPageScaffold(
       backgroundColor: p.background,
       navigationBar: GlassTopBar.nav(
         leading: const GlassBack(),
-        middle: Text(l.addMembers),
+        middle: Text(picked.isEmpty ? l.addMembers : '${l.addMembers} ${picked.length}'),
         backgroundColor: p.background,
         border: null,
         trailing: CupertinoButton(
@@ -213,30 +280,74 @@ class _MembersPageState extends State<MembersPage> {
         ),
       ),
       child: SafeArea(
-        child: widget.contacts.isEmpty
-            ? Center(
-                child: Text(l.contactsEmpty, style: Tokens.preview.style.copyWith(color: p.secondaryLabel)),
-              )
-            : ListView(
-                children: [
-                  IosSection(
-                    children: [
-                      for (final c in widget.contacts)
-                        IosTile(
-                          key: Key('pick-${c.userId}'),
-                          leading: Avatar(name: c.name, size: 30),
-                          title: Text(c.name),
-                          subtitle: Text(displayId(c.userId), style: Tokens.caption.style),
-                          trailing: Icon(
-                            picked.contains(c.userId) ? CupertinoIcons.checkmark_circle_fill : CupertinoIcons.circle,
-                            color: picked.contains(c.userId) ? p.accent : p.secondaryLabel,
+        child: ListView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          children: [
+            if (who.isNotEmpty)
+              Padding(
+                key: const Key('members-picked'),
+                padding: EdgeInsets.fromLTRB(IosSection.sideMargin, Tokens.space[2], IosSection.sideMargin, 0),
+                child: Wrap(
+                  spacing: Tokens.space[1],
+                  runSpacing: Tokens.space[1],
+                  children: [
+                    for (final c in who.values)
+                      GestureDetector(
+                        key: Key('picked-${c.userId}'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => toggle(c),
+                        child: Container(
+                          height: 32,
+                          padding: EdgeInsets.only(left: 2, right: Tokens.space[2]),
+                          decoration: BoxDecoration(color: p.accent.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(Tokens.capsule)),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Avatar(name: c.name, size: 28, userId: c.userId),
+                              SizedBox(width: Tokens.space[1] - 2),
+                              Text(c.name, style: Tokens.preview.style.copyWith(color: p.accent)),
+                              SizedBox(width: Tokens.space[0]),
+                              Icon(CupertinoIcons.xmark, size: 13, color: p.accent),
+                            ],
                           ),
-                          onTap: () => setState(() => picked.contains(c.userId) ? picked.remove(c.userId) : picked.add(c.userId)),
                         ),
-                    ],
-                  ),
-                ],
+                      ),
+                  ],
+                ),
               ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(IosSection.sideMargin, Tokens.space[2], IosSection.sideMargin, 0),
+              child: CupertinoSearchTextField(
+                key: const Key('members-search'),
+                controller: query,
+                borderRadius: const BorderRadius.all(Radius.circular(18)),
+                placeholder: l.searchNameOrId,
+                autocorrect: false,
+                onChanged: search,
+              ),
+            ),
+            if (widget.contacts.isEmpty && q.isEmpty)
+              Padding(
+                padding: EdgeInsets.all(Tokens.space[5]),
+                child: Text(
+                  l.contactsEmpty,
+                  textAlign: TextAlign.center,
+                  style: Tokens.preview.style.copyWith(color: p.secondaryLabel),
+                ),
+              ),
+            if (shown.isNotEmpty) IosSection(header: sectionHeader(context, l.contactsSection), children: [for (final c in shown) row(p, c)]),
+            if (q.isNotEmpty && others.isNotEmpty) IosSection(header: sectionHeader(context, l.searchResults), children: [for (final c in others) row(p, c)]),
+            if (q.isNotEmpty && shown.isEmpty && others.isEmpty)
+              Padding(
+                padding: EdgeInsets.all(Tokens.space[5]),
+                child: Text(
+                  l.noOneFound,
+                  textAlign: TextAlign.center,
+                  style: Tokens.preview.style.copyWith(color: p.secondaryLabel),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

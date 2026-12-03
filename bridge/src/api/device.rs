@@ -64,6 +64,11 @@ pub struct ChatMessage {
     pub media_changed: bool,
     /// 보내는 이름 (tips 472 + 310): who it was sent as (JSON), if not me.
     pub post_as: Option<String>,
+    /// Tiny blurred JPEG of the photo, shown while it downloads.
+    pub blur: Option<Vec<u8>>,
+    /// Photo size in pixels from the sender (keeps the box shape).
+    pub media_w: Option<u32>,
+    pub media_h: Option<u32>,
 }
 
 /// 임시 글 이어쓰기: a draft from another of my devices (empty = cleared).
@@ -531,6 +536,9 @@ fn msg(m: burumy_engine::Message) -> ChatMessage {
         media_from: m.media_from,
         media_changed: m.media_changed,
         post_as: m.post_as,
+        blur: m.blur,
+        media_w: m.media_w,
+        media_h: m.media_h,
         thread_root: m.thread_root,
         topic: m.topic,
         edited: m.edited,
@@ -727,6 +735,12 @@ impl BurumyDevice {
         cfg!(feature = "mls-active")
     }
 
+    /// Sign-up: may this ID be taken? "" = free, else why not
+    /// (reserved_owner / reserved_sale / reserved / lookalike / mark).
+    pub async fn name_check(&self, id: String) -> Result<String> {
+        self.engine.name_check(&id).await
+    }
+
     /// New PC (MLS): the QR to show (a new one each call).
     pub async fn link_request(&self) -> Result<String> {
         self.engine.link_request().await
@@ -744,6 +758,23 @@ impl BurumyDevice {
 
     pub async fn sync_once(&self) -> Result<()> {
         self.engine.sync_once().await
+    }
+
+    /// Log-in by password (new engine): keep (Some) or drop (None) the
+    /// sealed copy for kind 0 log-in / 1 hide / 2 delete password.
+    pub async fn set_login_password(&self, kind: u8, password: Option<String>) -> Result<()> {
+        self.engine.set_login_password(kind, password.as_deref()).await
+    }
+
+    /// Is this my log-in password? None: this device can't tell.
+    pub async fn login_password_is(&self, password: String) -> Option<bool> {
+        self.engine.login_password_is(&password).await
+    }
+
+    /// New phones of mine that came in by password since the last call.
+    #[frb(sync)]
+    pub fn take_new_phones(&self) -> Vec<String> {
+        self.engine.take_new_phones()
     }
 
     pub async fn enable_recovery(&self) -> Result<String> {
@@ -2560,7 +2591,12 @@ impl BurumyDevice {
 
 #[frb(init)]
 pub fn init_app() {
-    flutter_rust_bridge::setup_default_user_utils();
+    // Only warnings and errors reach the console. The default (Trace) made
+    // the crypto library print every key-schedule step: thousands of lines
+    // per message, slow on phones and in the browser, and not something a
+    // shipped app should print.
+    flutter_rust_bridge::setup_log_to_console(log::LevelFilter::Warn);
+    flutter_rust_bridge::setup_backtrace();
     if std::env::var("BURUMY_DEBUG_LOG").is_ok() {
         let _ = tracing_subscriber::fmt()
             .with_env_filter(tracing_subscriber::EnvFilter::new("matrix_sdk=debug,info"))

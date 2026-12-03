@@ -64,4 +64,13 @@ Future<void> main() async {
   registerExtraLicenses();
   runApp(AccountsHost(accounts: accounts));
   unawaited(checkDesktopUpdate());
+  // Example files that take long to make (drawn photos, GIFs, tunes) are
+  // made right after the first screen shows, so the preview opens faster.
+  unawaited(() async {
+    await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
+    await b.runLater();
+    for (final e in Map.of(b.prefs).entries) {
+      if (state.settings[e.key] == null) await state.setPref(e.key, e.value);
+    }
+  }());
 }

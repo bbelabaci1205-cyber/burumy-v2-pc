@@ -44,16 +44,29 @@ void main() {
         final state = AppState(FakeBackend(), family: f, locale: Locale(lang));
         await t.pumpWidget(BurumyApp(state: state));
         await t.pumpAndSettle();
-        expect(find.text(ko ? '아이디로 시작해요' : 'Start with an ID'), findsOneWidget);
+        expect(find.text(ko ? '부루미 시작하기' : 'Start with Burumy'), findsOneWidget);
 
-        // Weak password is refused with the rule text.
+        // Step 1: ID (checked while typing) and the name shown in chats.
         await t.enterText(find.byKey(const Key('auth-id')), 'eric.kim');
+        await t.enterText(find.byKey(const Key('auth-name')), ko ? '에릭' : 'Eric');
+        await t.tap(find.byKey(const Key('auth-next')));
+        await t.pumpAndSettle();
+
+        // Step 2: the rule is on screen before anything is typed; a weak
+        // password keeps the button off.
+        expect(find.textContaining(ko ? '8자 이상' : '8 or more'), findsWidgets);
         await t.enterText(find.byKey(const Key('auth-pw')), 'short');
+        await t.enterText(find.byKey(const Key('auth-pw2')), 'short');
+        await t.pump();
+        expect(find.byKey(const Key('auth-strength-0')), findsOneWidget);
         await t.tap(find.byKey(const Key('auth-submit')));
         await t.pump();
-        expect(find.textContaining(ko ? '8자 이상' : '8 or more'), findsOneWidget);
+        expect(state.backend.loggedIn, isFalse);
 
         await t.enterText(find.byKey(const Key('auth-pw')), 'Secret123');
+        await t.enterText(find.byKey(const Key('auth-pw2')), 'Secret123');
+        await t.pump();
+        expect(find.byKey(const Key('auth-pw-match')), findsOneWidget);
         await t.tap(find.byKey(const Key('auth-submit')));
         await t.pumpAndSettle();
         expect(find.text(ko ? '아직 대화가 없어요' : 'No chats yet'), findsOneWidget);
@@ -1364,6 +1377,26 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.byKey(Key('attach-tab-$id')));
       await t.pumpAndSettle();
+    }
+
+    // ✕ on a tool tab closes the whole sheet (Eric 2026-12-02: 위치 · 일정).
+    Future<void> settle() async {
+      for (var i = 0; i < 20; i++) {
+        await t.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    for (final id in ['meetup', 'location', 'poll']) {
+      await t.tap(find.byKey(const Key('attach')));
+      await settle();
+      await showTab(t, 'attach-tab-$id');
+      await settle();
+      await t.tap(find.byKey(Key('attach-tab-$id')));
+      await settle();
+      expect(find.byKey(const Key('attach-tabbar')), findsOneWidget);
+      await t.tap(find.byKey(const Key('back')).last);
+      await settle();
+      expect(find.byKey(const Key('attach-tabbar')), findsNothing, reason: id);
     }
 
     await tool('meetup');
