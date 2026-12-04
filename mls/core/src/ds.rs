@@ -55,6 +55,10 @@ pub trait DsApi {
     async fn addr_web_search(&self, _r: AddrWebSearch) -> Result<AddrWebSearchOk, DsErr> {
         Err(DsErr { code: 404, epoch: None })
     }
+    /// "아이디로 못 찾게" on or off (servers without it say 404).
+    async fn dir_hide(&self, _r: DirHide) -> Result<(), DsErr> {
+        Err(DsErr { code: 404, epoch: None })
+    }
     /// Servers without it (test doubles) say 404: the app checks locally.
     async fn name_check(&self, _r: NameCheck) -> Result<NameCheckOk, DsErr> {
         Err(DsErr { code: 404, epoch: None })
@@ -79,6 +83,13 @@ pub trait DsApi {
     async fn call_tickets(&self, _r: CallTickets) -> Result<CallTicketsOk, DsErr> {
         Err(DsErr { code: 404, epoch: None })
     }
+    async fn feed_passes(&self, _r: FeedPasses) -> Result<FeedPassesOk, DsErr> {
+        Err(DsErr { code: 404, epoch: None })
+    }
+    /// 404 = a server with no invite rule (claims need no pass).
+    async fn invite_passes(&self, _r: InvitePasses) -> Result<FeedPassesOk, DsErr> {
+        Err(DsErr { code: 404, epoch: None })
+    }
     async fn queue_delete(&self, _r: QueueDelete) -> Result<(), DsErr> {
         Err(DsErr { code: 404, epoch: None })
     }
@@ -91,15 +102,38 @@ pub trait DsApi {
 pub struct HttpDs {
     base: String,
     http: reqwest::Client,
+    /// Step 11: (relay url, the server's OHTTP key config). Every call is
+    /// sealed to the server and sent through the relay, so the relay sees
+    /// my network address but nothing inside, and the server sees what I
+    /// ask but not from which address (RFC 9458).
+    relay: Option<(String, Vec<u8>)>,
 }
 
 #[cfg(feature = "http")]
 impl HttpDs {
     /// `base` like "https://ds.example" (no trailing slash).
     pub fn new(base: &str) -> Self {
-        Self { base: base.trim_end_matches('/').into(), http: reqwest::Client::new() }
+        Self { base: base.trim_end_matches('/').into(), http: reqwest::Client::new(), relay: None }
+    }
+    /// The same server, reached through an Oblivious HTTP relay. `keys` is
+    /// the server's key config (application/ohttp-keys, from the app's
+    /// build settings: a key fetched from the server itself could be made
+    /// different for each phone and so mark it).
+    pub fn with_relay(base: &str, relay: &str, keys: &[u8]) -> Result<Self, DsErr> {
+        // Check the key config once here, not on every call.
+        ohttp::ClientRequest::from_encoded_config_list(keys).map_err(|_| DsErr { code: 400, epoch: None })?;
+        Ok(Self { relay: Some((relay.into(), keys.to_vec())), ..Self::new(base) })
     }
     async fn call<Q: serde::Serialize, A: serde::de::DeserializeOwned>(&self, path: &str, q: &Q) -> Result<A, DsErr> {
+        if let Some((relay, keys)) = &self.relay {
+            let body = serde_json::to_vec(q).map_err(|_| DsErr { code: 400, epoch: None })?;
+            let (code, content) = self.through_relay(relay, keys, path, &body).await?;
+            if !(200..300).contains(&code) {
+                let v: serde_json::Value = serde_json::from_slice(&content).unwrap_or_default();
+                return Err(DsErr { code, epoch: v.get("epoch").and_then(|e| e.as_u64()) });
+            }
+            return serde_json::from_slice(&content).map_err(|_| DsErr { code: 0, epoch: None });
+        }
         let r = self
             .http
             .post(format!("{}{path}", self.base))
@@ -113,6 +147,30 @@ impl HttpDs {
             return Err(DsErr { code, epoch: v.get("epoch").and_then(|e| e.as_u64()) });
         }
         r.json().await.map_err(|_| DsErr { code: 0, epoch: None })
+    }
+
+    /// One POST through the relay: (status, body). Any failure on the way
+    /// counts as a network problem (code 0: try again later).
+    async fn through_relay(&self, relay: &str, keys: &[u8], path: &str, body: &[u8]) -> Result<(u16, Vec<u8>), DsErr> {
+        let net = |_| DsErr { code: 0, epoch: None };
+        let authority = self.base.split("://").nth(1).unwrap_or(&self.base).split('/').next().unwrap_or_default();
+        let mut m = bhttp::Message::request(b"POST".to_vec(), b"https".to_vec(), authority.as_bytes().to_vec(), path.as_bytes().to_vec());
+        m.put_header("content-type", "application/json");
+        m.write_content(body);
+        let mut plain = vec![];
+        m.write_bhttp(bhttp::Mode::KnownLength, &mut plain).map_err(|_| DsErr { code: 400, epoch: None })?;
+        let req = ohttp::ClientRequest::from_encoded_config_list(keys).map_err(|_| DsErr { code: 400, epoch: None })?;
+        let (sealed, answer) = req.encapsulate(&plain).map_err(|_| DsErr { code: 400, epoch: None })?;
+        let r = self.http.post(relay).header("content-type", "message/ohttp-req").body(sealed).send().await.map_err(net)?;
+        if !r.status().is_success() {
+            return Err(DsErr { code: 0, epoch: None });
+        }
+        let back = r.bytes().await.map_err(net)?;
+        let opened = answer.decapsulate(&back).map_err(|_| DsErr { code: 0, epoch: None })?;
+        let mut c = std::io::Cursor::new(&opened[..]);
+        let m = bhttp::Message::read_bhttp::<_, std::io::Cursor<&[u8]>>(&mut c).map_err(|_| DsErr { code: 0, epoch: None })?;
+        let code = m.control().status().map(|s| s.code()).unwrap_or(0);
+        Ok((code, m.content().to_vec()))
     }
 }
 
@@ -230,6 +288,9 @@ impl DsApi for HttpDs {
     async fn name_check(&self, r: NameCheck) -> Result<NameCheckOk, DsErr> {
         self.call("/v0/name/check", &r).await
     }
+    async fn dir_hide(&self, r: DirHide) -> Result<(), DsErr> {
+        self.call::<_, Empty>("/v0/dir/hide", &r).await.map(|_| ())
+    }
     async fn login_put(&self, r: LoginPut) -> Result<(), DsErr> {
         self.call::<_, Empty>("/v0/login/put", &r).await.map(|_| ())
     }
@@ -247,6 +308,12 @@ impl DsApi for HttpDs {
     }
     async fn call_tickets(&self, r: CallTickets) -> Result<CallTicketsOk, DsErr> {
         self.call("/v0/call/tickets", &r).await
+    }
+    async fn feed_passes(&self, r: FeedPasses) -> Result<FeedPassesOk, DsErr> {
+        self.call("/v0/feed/passes", &r).await
+    }
+    async fn invite_passes(&self, r: InvitePasses) -> Result<FeedPassesOk, DsErr> {
+        self.call("/v0/dir/invites", &r).await
     }
     async fn queue_delete(&self, r: QueueDelete) -> Result<(), DsErr> {
         self.call::<_, Empty>("/v0/queue/delete", &r).await.map(|_| ())

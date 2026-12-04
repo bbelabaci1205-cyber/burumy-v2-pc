@@ -37,6 +37,7 @@ class _InAppNoticesState extends State<InAppNotices> {
   AppState? s;
   final seen = <String, String>{};
   bool primed = false;
+  int reactionSeen = 0;
   (ChatPreview, Msg)? showing;
   Timer? hide;
 
@@ -108,6 +109,21 @@ class _InAppNoticesState extends State<InAppNotices> {
       fresh = (c, m);
     }
     primed = true;
+    // 반응 알림: someone reacted to my message (not in the chat that is
+    // open, nor a quiet or hidden one).
+    if (fresh == null && st.reactionSeq != reactionSeen) {
+      reactionSeen = st.reactionSeq;
+      final r = st.reactionNotice;
+      final c = r == null ? null : st.chats.where((c) => c.roomId == r.$1.roomId).firstOrNull;
+      if (r != null && c != null && c.roomId != st.openRoom && !ChatWindows.isOpen(c.roomId) && !st.locked && mounted) {
+        final n = Notice(roomId: c.roomId, chat: c.name, sender: r.$1.userId, kind: 'text', body: r.$1.key, time: r.$1.time);
+        if (noticeAllowed(n, st.settings, c, DateTime.now(), me: st.backend.userId ?? '')) {
+          final l = L.of(context);
+          final body = c.isDirect ? l.reactedToYours(r.$1.key) : '${r.$2}: ${l.reactedToYours(r.$1.key)}';
+          fresh = (c, Msg(id: 'react:${r.$1.eventId}', sender: r.$1.userId, body: body, time: r.$1.time, mine: false, kind: 'text'));
+        }
+      }
+    }
     if (fresh == null) return;
     if (st.on('in_app_sound', fallback: true) && !st.on('quiet:${fresh.$1.roomId}'))
       unawaited(Sounds.play(st, MySounds.forChat(st, fresh.$1.roomId, soundKey(fresh.$1))));

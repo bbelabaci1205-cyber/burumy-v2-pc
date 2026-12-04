@@ -12181,6 +12181,12 @@ abstract class L {
   /// **'켜면 이 그룹의 일반 멤버끼리는 1:1 대화를 새로 시작할 수 없어요. 관리자와는 대화할 수 있어요. 낯선 사람이 그룹에서 개인 연락하는 걸 막아 줘요.'**
   String get noMemberDmInfo;
 
+  /// No description provided for @invitesUsedUp.
+  ///
+  /// In ko, this message translates to:
+  /// **'오늘 초대할 수 있는 200명을 다 채웠어요. 내일 다시 초대해 주세요. 내 초대 링크로 들어오는 사람은 계속 들어올 수 있어요.'**
+  String get invitesUsedUp;
+
   /// No description provided for @memberDmBlocked.
   ///
   /// In ko, this message translates to:
@@ -22248,6 +22254,132 @@ abstract class L {
   /// In ko, this message translates to:
   /// **'목록에서 뺐어요 · 설정 > 개인정보 및 보안 > 이 PC 지키기에서 다시 켤 수 있어요'**
   String get pcSafetyRowHidden;
+
+  /// No description provided for @reactionNotices.
+  ///
+  /// In ko, this message translates to:
+  /// **'내 메시지 반응 알림'**
+  String get reactionNotices;
+
+  /// No description provided for @reactedToYours.
+  ///
+  /// In ko, this message translates to:
+  /// **'내 메시지에 {emoji} 반응했어요'**
+  String reactedToYours(String emoji);
+
+  /// No description provided for @roomPhotoMine.
+  ///
+  /// In ko, this message translates to:
+  /// **'이 그룹에서 내 사진'**
+  String get roomPhotoMine;
+
+  /// No description provided for @roomPhotoMineInfo.
+  ///
+  /// In ko, this message translates to:
+  /// **'이 그룹 사람들에게만 이 사진이 보여요. 다른 대화에서는 원래 사진이 그대로예요.'**
+  String get roomPhotoMineInfo;
+
+  /// No description provided for @roomPhotoPick.
+  ///
+  /// In ko, this message translates to:
+  /// **'사진 고르기'**
+  String get roomPhotoPick;
+
+  /// No description provided for @roomPhotoRemove.
+  ///
+  /// In ko, this message translates to:
+  /// **'원래 사진으로'**
+  String get roomPhotoRemove;
+
+  /// No description provided for @roomPhotoFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'사진을 바꾸지 못했어요. 잠시 뒤에 다시 해 주세요.'**
+  String get roomPhotoFailed;
+
+  /// No description provided for @chatBackupAbout.
+  ///
+  /// In ko, this message translates to:
+  /// **'대화를 암호화해서 부루미 서버에 보관해요. 대화 복구 키나 로그인 비밀번호로만 열리고, 부루미도 내용을 볼 수 없어요. iCloud·구글 드라이브에는 올리지 않아요.'**
+  String get chatBackupAbout;
+
+  /// No description provided for @chatBackupSwitch.
+  ///
+  /// In ko, this message translates to:
+  /// **'서버에 대화 백업'**
+  String get chatBackupSwitch;
+
+  /// No description provided for @chatBackupOffFooter.
+  ///
+  /// In ko, this message translates to:
+  /// **'꺼져 있어요. 휴대폰을 모두 잃어버리면 예전 대화는 돌아오지 않아요.'**
+  String get chatBackupOffFooter;
+
+  /// No description provided for @chatBackupOnFooter.
+  ///
+  /// In ko, this message translates to:
+  /// **'휴대폰을 모두 잃어버려도 새 휴대폰에서 대화 복구 키나 비밀번호로 예전 대화를 받을 수 있어요. 사라지는 메시지와 한 번만 보기 사진은 백업하지 않아요.'**
+  String get chatBackupOnFooter;
+
+  /// No description provided for @chatBackupNeedsKey.
+  ///
+  /// In ko, this message translates to:
+  /// **'먼저 대화 복구 키를 만들거나 로그인 비밀번호를 정해 주세요.'**
+  String get chatBackupNeedsKey;
+
+  /// No description provided for @chatBackupFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'백업하지 못했어요. 잠시 후 다시 해 주세요.'**
+  String get chatBackupFailed;
+
+  /// No description provided for @chatBackupLast.
+  ///
+  /// In ko, this message translates to:
+  /// **'마지막 백업'**
+  String get chatBackupLast;
+
+  /// No description provided for @chatBackupNever.
+  ///
+  /// In ko, this message translates to:
+  /// **'아직 안 했어요'**
+  String get chatBackupNever;
+
+  /// No description provided for @chatBackupOtherPhone.
+  ///
+  /// In ko, this message translates to:
+  /// **'다른 휴대폰에서 해요'**
+  String get chatBackupOtherPhone;
+
+  /// No description provided for @chatBackupNow.
+  ///
+  /// In ko, this message translates to:
+  /// **'지금 백업하기'**
+  String get chatBackupNow;
+
+  /// No description provided for @appLockIntro.
+  ///
+  /// In ko, this message translates to:
+  /// **'부루미를 열 때 비밀번호를 물어요. 자리를 비운 사이 누가 PC나 휴대폰을 만져도 대화를 볼 수 없어요.'**
+  String get appLockIntro;
+
+  /// No description provided for @appLockIntroOn.
+  ///
+  /// In ko, this message translates to:
+  /// **'앱 잠금이 켜져 있어요. 아래에서 비밀번호를 바꾸고, 숨김·삭제 비밀번호와 자동 잠금 시간을 정할 수 있어요.'**
+  String get appLockIntroOn;
+
+  /// No description provided for @passwordTips.
+  ///
+  /// In ko, this message translates to:
+  /// **'로그인 비밀번호와는 다르게 정해 주세요. 잊어버리면 되찾을 수 없으니 종이에 적어 안전한 곳에 두세요.'**
+  String get passwordTips;
+
+  /// No description provided for @appLockSteps.
+  ///
+  /// In ko, this message translates to:
+  /// **'이렇게 쓰면 돼요\n1. 비밀번호를 정해요 (로그인 비밀번호와 다르게)\n2. 자동 잠금 시간을 골라요 (바로·1분·5분·1시간)\n3. 원하면 숨김·삭제 비밀번호도 정해요'**
+  String get appLockSteps;
 }
 
 class _LDelegate extends LocalizationsDelegate<L> {

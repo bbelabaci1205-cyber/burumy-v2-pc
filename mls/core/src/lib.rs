@@ -36,8 +36,11 @@ mod push;
 mod myphones;
 pub mod login;
 mod profile;
+mod find;
 pub mod channel;
 mod call;
+pub mod invites;
+pub mod histbackup;
 pub mod privacy;
 pub mod pcguard;
 mod local;
@@ -268,6 +271,9 @@ enum Sealed {
         drop: Vec<String>,
         #[serde(with = "b64")]
         sig: Vec<u8>,
+        /// Lets friends put the new phone in without using an invite.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ask: Option<Ask>,
     },
     /// To one phone only (to-device), signed with the sender's chat key.
     Direct {
@@ -325,6 +331,9 @@ enum Sealed {
         /// Asking to follow a channel: where its keys go once let in.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         inbox: Option<QueueRef>,
+        /// So letting me in uses none of the admin's invites.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ask: Option<Ask>,
     },
     /// Existing phone -> new phone: old messages of one chat, signed with
     /// the identity key.
@@ -362,6 +371,9 @@ struct Backup {
     #[serde(with = "b64")]
     uik_pub: Vec<u8>,
     chats: Vec<(String, Vec<(String, QueueRef)>)>,
+    /// History backup key (histbackup.rs; empty = off).
+    #[serde(default, with = "b64")]
+    hist: Vec<u8>,
 }
 
 fn history_text(gh: &[u8], msgs: &[u8]) -> Vec<u8> {
@@ -508,6 +520,14 @@ pub struct Device<D: DsApi> {
     /// Call-ticket key I pinned and my unused tickets (call.rs).
     call_pin: Vec<u8>,
     call_stock: Vec<(Vec<u8>, Vec<u8>)>,
+    /// Channel day-pass key I pinned and my passes (call.rs).
+    pass_pin: Vec<u8>,
+    passes: Vec<ChanPass>,
+    /// Invite-pass key I pinned and my unspent invite passes (invites.rs).
+    inv_pin: Vec<u8>,
+    inv_passes: Vec<ChanPass>,
+    /// Our-server history backup (histbackup.rs).
+    hist: histbackup::HistState,
     /// Password log-in copies to keep on the server (login.rs) and what
     /// was last put up.
     login_keys: Vec<login::LoginKey>,
@@ -738,6 +758,16 @@ struct Saved {
     #[serde(default)]
     call_stock: Vec<(Vec<u8>, Vec<u8>)>,
     #[serde(default)]
+    pass_pin: Vec<u8>,
+    #[serde(default)]
+    passes: Vec<ChanPass>,
+    #[serde(default)]
+    inv_pin: Vec<u8>,
+    #[serde(default)]
+    inv_passes: Vec<ChanPass>,
+    #[serde(default)]
+    hist: histbackup::HistState,
+    #[serde(default)]
     login_keys: Vec<login::LoginKey>,
     #[serde(default)]
     login_put: Vec<u8>,
@@ -895,6 +925,11 @@ impl<D: DsApi> Device<D> {
                 backed_up_at: 0,
                 call_pin: vec![],
                 call_stock: vec![],
+                pass_pin: vec![],
+                passes: vec![],
+                inv_pin: vec![],
+                inv_passes: vec![],
+                hist: Default::default(),
                 login_keys: vec![],
                 login_put: vec![],
                 subs: vec![],
@@ -972,6 +1007,11 @@ impl<D: DsApi> Device<D> {
             backed_up_at: sv.backed_up_at,
             call_pin: sv.call_pin,
             call_stock: sv.call_stock,
+            pass_pin: sv.pass_pin,
+            passes: sv.passes,
+            inv_pin: sv.inv_pin,
+            inv_passes: sv.inv_passes,
+            hist: sv.hist,
             login_keys: sv.login_keys,
             login_put: sv.login_put,
             subs: sv.subs,
@@ -1030,6 +1070,11 @@ impl<D: DsApi> Device<D> {
             backed_up_at: self.backed_up_at,
             call_pin: self.call_pin.clone(),
             call_stock: self.call_stock.clone(),
+            pass_pin: self.pass_pin.clone(),
+            passes: self.passes.clone(),
+            inv_pin: self.inv_pin.clone(),
+            inv_passes: self.inv_passes.clone(),
+            hist: self.hist.clone(),
             login_keys: self.login_keys.clone(),
             login_put: self.login_put.clone(),
             subs: self.subs.clone(),
@@ -1076,7 +1121,7 @@ impl<D: DsApi> Device<D> {
     /// tell now (network); then nothing is pinned and the next sight asks
     /// again.
     async fn book_agrees(&self, user: &str, uik: &[u8]) -> Option<bool> {
-        match self.ds.uik_get(UikGet { user: user.to_string() }).await {
+        match self.ds.uik_get(UikGet { user: user.to_string(), find: None }).await {
             Ok(k) => Some(k.uik == uik),
             Err(e) if e.code == 404 => Some(false),
             Err(_) => None,
@@ -1497,7 +1542,7 @@ impl<D: DsApi> Device<D> {
         let mut kps = vec![];
         let mut intros = vec![];
         for u in users {
-            let ok = self.ds.claim(Claim { user: u.to_string() }).await?;
+            let ok = self.claim_to_add(u).await?;
             for d in ok.devices {
                 let ident = format!("{u}/{}", d.device);
                 if present.contains(&ident) {
@@ -1984,11 +2029,16 @@ impl<D: DsApi> Device<D> {
             ev.append(&mut std::mem::take(&mut self.held));
         }
         self.backup_if_needed().await?;
+        // Our-server history backup, a little each sync (best effort).
+        let _ = self.hist_if_needed(&mut ev).await;
         // My mailbox changes by itself now and then (best effort; a chat
         // that couldn't be told is tried again next sync).
         let _ = self.rotate_if_due().await;
         // Anonymous call tickets for later calls (best effort).
         let _ = self.refill_call_tickets_if_low().await;
+        // Today's anonymous channel pass (every account asks, follower or
+        // not, so asking says nothing).
+        let _ = self.refill_pass_if_needed().await;
         ev.append(&mut std::mem::take(&mut self.held));
         // Best effort: the server may be an old one without log-in.
         let _ = self.login_if_needed().await;
@@ -2000,8 +2050,14 @@ impl<D: DsApi> Device<D> {
         ev.append(&mut self.read_channels().await?);
         self.take_group_joins().await?;
         ev.append(&mut std::mem::take(&mut self.held));
-        // Chats I joined since: give them my profile key.
+        // Chats I joined since: give them my profile key. Not to chats
+        // still waiting for my yes (500명 검수 CW1): that would show a
+        // stranger my name/photo before I said yes, and every sync of mine
+        // would tell them "online now" (silent ping).
         for id in self.all_chats() {
+            if self.invites.iter().any(|(c, _, _)| *c == id) {
+                continue;
+            }
             let Some(gh) = unhex(&id) else { continue };
             self.share_profile_key(&gh).await?;
             ev.append(&mut std::mem::take(&mut self.held));
@@ -2080,7 +2136,9 @@ impl<D: DsApi> Device<D> {
         self.invites.retain(|(c, _, _)| *c != chat);
         self.save()?;
         let hello = AppMsg::Hello { queue: self.private.r.clone() };
-        self.send_app(&gh, &hello).await
+        self.send_app(&gh, &hello).await?;
+        // Now they may see my name and photo.
+        self.share_profile_key(&gh).await
     }
 
     // ---- recovery code (대화 복구 키) ----
@@ -2117,7 +2175,7 @@ impl<D: DsApi> Device<D> {
             .map(|(gh, c)| (hex(gh), c.roster.iter().map(|(a, b)| (a.clone(), b.clone())).collect()))
             .collect();
         chats.sort_by(|a, b| a.0.cmp(&b.0));
-        let b = Backup { user: self.user.clone(), uik_sk: self.uik.0.clone(), uik_pub: self.uik.1.clone(), chats };
+        let b = Backup { user: self.user.clone(), uik_sk: self.uik.0.clone(), uik_pub: self.uik.1.clone(), chats, hist: self.hist_key() };
         let plain = serde_json::to_vec(&b).map_err(mls)?;
         let h = self.sha(&plain)?;
         if h == self.backed_up && now() < self.backed_up_at.saturating_add(BACKUP_REFRESH_SECS) {
@@ -2178,11 +2236,12 @@ impl<D: DsApi> Device<D> {
         me.recovery = Some(rk);
         me.save()?;
         me.expect = b.chats.iter().map(|(gid, _)| (gid.clone(), now())).collect();
+        me.hist_came_back(&b.hist, &b.chats.iter().map(|(g, _)| g.clone()).collect::<Vec<_>>(), true);
         me.save()?;
         for (gid, roster) in &b.chats {
             let Some(gh) = unhex(gid) else { continue };
             let sig = c.sign(SignatureScheme::ED25519, &rejoin_text(&gh, &b.user, device, &old), &b.uik_sk).map_err(mls)?;
-            let s = Sealed::Rejoin { gh: gh.clone(), user: b.user.clone(), device: device.to_string(), drop: old.clone(), sig };
+            let s = Sealed::Rejoin { gh: gh.clone(), user: b.user.clone(), device: device.to_string(), drop: old.clone(), sig, ask: me.my_ask().ok() };
             for (ident, q) in roster {
                 if user_of(ident) != b.user {
                     let _ = me.post(q, &s).await;
@@ -2191,6 +2250,10 @@ impl<D: DsApi> Device<D> {
         }
         // The old "my phones" chat went with the lost phones: start a new one.
         me.make_my_chat().await?;
+        // This phone keeps the history backup going (the old one is gone).
+        if !b.hist.is_empty() {
+            let _ = me.set_history_backup(true).await;
+        }
         Ok(me)
     }
 
@@ -2543,7 +2606,7 @@ impl<D: DsApi> Device<D> {
                 let _ = self.save();
                 ev.push(Event::HistoryArrived { chat: hex(&gh), count: list.len() });
             }
-            Sealed::Rejoin { gh, user, device, drop, sig } => {
+            Sealed::Rejoin { gh, user, device, drop, sig, ask } => {
                 let Some(c) = self.chats.get(&gh) else { return };
                 let is_member = c.mls.members().any(|m| user_of(&identity::ident_of(m.credential.serialized_content())) == user);
                 let Ok(Some(pin)) = self.get_pin(&user) else { return };
@@ -2553,6 +2616,9 @@ impl<D: DsApi> Device<D> {
                     .verify_signature(SignatureScheme::ED25519, &rejoin_text(&gh, &user, &device, &drop), &pin.uik, &sig)
                     .is_ok();
                 if ok && is_member && user != self.user {
+                    if let Some(a) = &ask {
+                        let _ = self.remember_ask(&user, a);
+                    }
                     self.rejoin_todo.push((gh, user, drop));
                     let _ = self.save();
                 }

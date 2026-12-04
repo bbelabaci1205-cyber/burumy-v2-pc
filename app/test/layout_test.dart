@@ -234,12 +234,6 @@ void main() {
         }
         await t.tap(f);
         await t.pumpAndSettle();
-        if (row == 'backup-row') {
-          // an action sheet, not a page
-          await t.tapAt(const Offset(w / 2, 100));
-          await t.pumpAndSettle();
-          continue;
-        }
         await look('settings > $row');
         await back();
       }

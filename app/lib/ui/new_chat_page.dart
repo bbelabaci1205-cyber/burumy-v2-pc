@@ -394,8 +394,9 @@ class _NameChatPageState extends State<NameChatPage> {
       final room = await s.makeChat(() => s.backend.createGroup(n, widget.members, channel: widget.channel));
       await s.refresh();
       if (mounted) openCreated(context, room, n);
-    } catch (_) {
+    } catch (e) {
       if (mounted) setState(() => busy = false);
+      if (mounted) await explainInviteLimit(context, e);
     }
   }
 

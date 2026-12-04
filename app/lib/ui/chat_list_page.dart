@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 
@@ -247,6 +248,14 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
     (double, double) tier(GlobalKey k) {
       final box = k.currentContext?.findRenderObject();
       if (box is! RenderBox || !box.attached || !box.hasSize) return (0.0, 0.0);
+      // Where it sits in the list itself, not on screen: a scroll notice can
+      // come before the screen positions follow the new offset, and mixing
+      // the new offset with the old position left the search tier "tucked"
+      // while it was in full view (an empty gap over the folder tabs, Eric
+      // 12-03/04 on the PC). The pinned room under the bar is already
+      // left out of the reveal offset, so it is measured from the bar.
+      final vp = RenderAbstractViewport.maybeOf(box);
+      if (vp != null) return (vp.getOffsetToReveal(box, 0).offset, box.size.height);
       return (scroll.offset + box.localToGlobal(Offset.zero).dy - bar, box.size.height);
     }
 

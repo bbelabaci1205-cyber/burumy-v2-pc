@@ -14,7 +14,7 @@ import 'room_links.dart';
 /// (my-QR code), "expired" (a 5분 QR whose time is up), "pc" (PC sign-in),
 /// "web" (another site) or "text".
 class QrTarget {
-  const QrTarget(this.kind, this.raw, {this.room, this.message, this.chat, this.userId = ''});
+  const QrTarget(this.kind, this.raw, {this.room, this.message, this.chat, this.userId = '', this.find = ''});
   final String kind;
   final String raw;
   final LinkTarget? room;
@@ -22,13 +22,16 @@ class QrTarget {
   final ChatLink? chat;
   final String userId;
 
+  /// 아이디로 못 찾게 (new engine): the person's find code in their QR.
+  final String find;
+
   /// Ours: opens inside the app, never in a browser.
   bool get inApp => const {'room', 'message', 'chat', 'person', 'pc'}.contains(kind);
 
   /// Web links: the site's name (shown before anything opens).
   String get host => Uri.tryParse(raw.trim())?.host ?? '';
 
-  static final _person = RegExp(r'^burumy://u/([^?\s]+)(?:\?until=(\d+))?$');
+  static final _person = RegExp(r'^burumy://u/([^?\s]+)(?:\?until=(\d+))?(?:[?&]f=([a-zA-Z0-9]{1,64}))?$');
 
   static QrTarget of(String text, DateTime now) {
     final t = text.trim();
@@ -39,7 +42,7 @@ class QrTarget {
       final until = int.tryParse(m.group(2) ?? '');
       final id = Uri.decodeComponent(m.group(1)!);
       if (until != null && now.millisecondsSinceEpoch ~/ 1000 >= until) return QrTarget('expired', t, userId: id);
-      return QrTarget('person', t, userId: id);
+      return QrTarget('person', t, userId: id, find: m.group(3) ?? '');
     }
     if (t.startsWith('burumy://pc-login?')) return QrTarget('pc', t);
     final u = Uri.tryParse(t);

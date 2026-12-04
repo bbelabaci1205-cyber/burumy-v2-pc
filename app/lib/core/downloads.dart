@@ -32,12 +32,14 @@ const keepSteps = [1, 7, 30, 0];
 /// Defaults (Telegram-like): photos everywhere; videos on Wi-Fi up to 50 MB
 /// and on mobile data in 1:1 and groups up to 10 MB; files only 1:1 on
 /// Wi-Fi up to 5 MB.
+/// 데이터 아끼기 (Eric 2026-12-03): on Wi-Fi photos, videos and files come
+/// on their own; on mobile data only photos (a video waits for a tap).
 const _autoDefault = {
   'wifi_photo': 'dm,group,channel',
   'wifi_video': 'dm,group,channel',
-  'wifi_file': 'dm',
+  'wifi_file': 'dm,group,channel',
   'cell_photo': 'dm,group,channel',
-  'cell_video': 'dm,group',
+  'cell_video': '',
   'cell_file': '',
 };
 const _maxDefault = {'wifi_video': 50, 'wifi_file': 5, 'cell_video': 10, 'cell_file': 1};

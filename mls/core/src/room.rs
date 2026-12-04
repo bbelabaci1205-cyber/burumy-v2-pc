@@ -25,6 +25,9 @@ pub const MEMBER: &str = "m.room.member";
 /// Why I left (my own key only), e.g. "I only take invitations from my
 /// contacts": the chat's admins can then send me the link instead.
 pub const LEAVE_REASON: &str = "burumy.leave_reason";
+/// My look in this chat only (name, name colour, tag), my own state: the
+/// join/leave lines stay the change's own, so this rides beside them.
+pub const LOOK: &str = "burumy.look";
 pub const RECEIPT: &str = "m.receipt";
 pub const TYPING: &str = "m.typing";
 /// How many "deleted before it arrived" ids a chat remembers.
@@ -258,7 +261,7 @@ impl<D: DsApi> Device<D> {
         }
         // Everyone may share their own profile key and why they leave
         // (their own state only).
-        let own_kind = m.kind == crate::profile::PROFILE_KEY || m.kind == LEAVE_REASON;
+        let own_kind = m.kind == crate::profile::PROFILE_KEY || m.kind == LEAVE_REASON || m.kind == LOOK;
         let own_profile_key = own_kind && m.state_key.as_deref() == Some(who.as_str());
         if own_kind && !own_profile_key {
             return Err("someone else's own state");
@@ -517,12 +520,39 @@ impl<D: DsApi> Device<D> {
     pub async fn mark_read(&mut self, id: &str, msg_id: &str) -> Result<()> {
         let (gh, _) = self.chat(id)?;
         let me = self.user.clone();
+        // Silent ping guard (500명 검수 CW6): a read mark goes only for a
+        // message the screen shows (not a reaction / edit / delete of a
+        // message that may not even exist), and only when it moved. Else
+        // each invisible poke while my chat is open would send a mark back.
+        let Some(msg_id) = self.shown_at_or_before(id, msg_id)? else { return Ok(()) };
+        let msg_id = msg_id.as_str();
+        if self.chats.get(&gh).and_then(|c| c.room.read.get(&me)).is_some_and(|(m, _)| m == msg_id) {
+            return Ok(());
+        }
         if let Some(c) = self.chats.get_mut(&gh) {
             c.room.read.insert(me, (msg_id.to_string(), now()));
         }
         self.save()?;
         let body = serde_json::to_vec(&Receipt { id: msg_id.to_string() }).map_err(mls)?;
         self.send_ephemeral(id, RECEIPT, body).await
+    }
+
+    /// The newest message at or before `msg_id` that shows as a bubble.
+    fn shown_at_or_before(&self, id: &str, msg_id: &str) -> Result<Option<String>> {
+        let Some(m) = self.message(id, msg_id)? else { return Ok(None) };
+        let shown = |m: &StoredMsg| {
+            if m.state_key.is_some() || m.redacted || m.kind == "m.reaction" || m.kind == REDACTION || m.kind == MEMBER {
+                return false;
+            }
+            let rel = serde_json::from_slice::<serde_json::Value>(&m.body)
+                .ok()
+                .and_then(|v| v.get("m.relates_to").and_then(|r| r.get("rel_type")).and_then(|t| t.as_str()).map(String::from));
+            !matches!(rel.as_deref(), Some("m.replace") | Some("m.annotation"))
+        };
+        if shown(&m) {
+            return Ok(Some(m.id));
+        }
+        Ok(self.history(id, m.n, 200)?.into_iter().rev().find(|x| shown(x)).map(|x| x.id))
     }
 
     /// user -> (last read message id, when I learned it).

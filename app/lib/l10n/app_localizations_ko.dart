@@ -6521,6 +6521,10 @@ class LKo extends L {
       '켜면 이 그룹의 일반 멤버끼리는 1:1 대화를 새로 시작할 수 없어요. 관리자와는 대화할 수 있어요. 낯선 사람이 그룹에서 개인 연락하는 걸 막아 줘요.';
 
   @override
+  String get invitesUsedUp =>
+      '오늘 초대할 수 있는 200명을 다 채웠어요. 내일 다시 초대해 주세요. 내 초대 링크로 들어오는 사람은 계속 들어올 수 있어요.';
+
+  @override
   String get memberDmBlocked => '같이 있는 그룹에서 멤버끼리 1:1 대화를 막아 두어서 대화를 시작할 수 없어요.';
 
   @override
@@ -12221,4 +12225,76 @@ class LKo extends L {
   @override
   String get pcSafetyRowHidden =>
       '목록에서 뺐어요 · 설정 > 개인정보 및 보안 > 이 PC 지키기에서 다시 켤 수 있어요';
+
+  @override
+  String get reactionNotices => '내 메시지 반응 알림';
+
+  @override
+  String reactedToYours(String emoji) {
+    return '내 메시지에 $emoji 반응했어요';
+  }
+
+  @override
+  String get roomPhotoMine => '이 그룹에서 내 사진';
+
+  @override
+  String get roomPhotoMineInfo =>
+      '이 그룹 사람들에게만 이 사진이 보여요. 다른 대화에서는 원래 사진이 그대로예요.';
+
+  @override
+  String get roomPhotoPick => '사진 고르기';
+
+  @override
+  String get roomPhotoRemove => '원래 사진으로';
+
+  @override
+  String get roomPhotoFailed => '사진을 바꾸지 못했어요. 잠시 뒤에 다시 해 주세요.';
+
+  @override
+  String get chatBackupAbout =>
+      '대화를 암호화해서 부루미 서버에 보관해요. 대화 복구 키나 로그인 비밀번호로만 열리고, 부루미도 내용을 볼 수 없어요. iCloud·구글 드라이브에는 올리지 않아요.';
+
+  @override
+  String get chatBackupSwitch => '서버에 대화 백업';
+
+  @override
+  String get chatBackupOffFooter => '꺼져 있어요. 휴대폰을 모두 잃어버리면 예전 대화는 돌아오지 않아요.';
+
+  @override
+  String get chatBackupOnFooter =>
+      '휴대폰을 모두 잃어버려도 새 휴대폰에서 대화 복구 키나 비밀번호로 예전 대화를 받을 수 있어요. 사라지는 메시지와 한 번만 보기 사진은 백업하지 않아요.';
+
+  @override
+  String get chatBackupNeedsKey => '먼저 대화 복구 키를 만들거나 로그인 비밀번호를 정해 주세요.';
+
+  @override
+  String get chatBackupFailed => '백업하지 못했어요. 잠시 후 다시 해 주세요.';
+
+  @override
+  String get chatBackupLast => '마지막 백업';
+
+  @override
+  String get chatBackupNever => '아직 안 했어요';
+
+  @override
+  String get chatBackupOtherPhone => '다른 휴대폰에서 해요';
+
+  @override
+  String get chatBackupNow => '지금 백업하기';
+
+  @override
+  String get appLockIntro =>
+      '부루미를 열 때 비밀번호를 물어요. 자리를 비운 사이 누가 PC나 휴대폰을 만져도 대화를 볼 수 없어요.';
+
+  @override
+  String get appLockIntroOn =>
+      '앱 잠금이 켜져 있어요. 아래에서 비밀번호를 바꾸고, 숨김·삭제 비밀번호와 자동 잠금 시간을 정할 수 있어요.';
+
+  @override
+  String get passwordTips =>
+      '로그인 비밀번호와는 다르게 정해 주세요. 잊어버리면 되찾을 수 없으니 종이에 적어 안전한 곳에 두세요.';
+
+  @override
+  String get appLockSteps =>
+      '이렇게 쓰면 돼요\n1. 비밀번호를 정해요 (로그인 비밀번호와 다르게)\n2. 자동 잠금 시간을 골라요 (바로·1분·5분·1시간)\n3. 원하면 숨김·삭제 비밀번호도 정해요';
 }

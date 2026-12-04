@@ -65,7 +65,7 @@ async fn broken_envelope_from_a_stranger() {
     let ds = Local(server.clone());
     let mut a = Device::create("alice", "phone", ds.clone(), mem()).await.unwrap();
     let mut b = Device::create("bob", "phone", ds.clone(), mem()).await.unwrap();
-    let intro = server.claim(Claim { user: "bob".into() }).unwrap().devices[0].intro.clone();
+    let intro = server.claim(Claim { user: "bob".into(), find: None, pass: None, ask: None }).unwrap().devices[0].intro.clone();
     // TLS form of an HPKE ciphertext: 9-byte KEM part, 30-byte body.
     let mut blob = vec![9u8];
     blob.extend_from_slice(&[1; 9]);
@@ -92,11 +92,11 @@ async fn card_with_a_wrong_size_key() {
     // Use up Mallory's real cards; the last one stays, so publish again
     // with only the bad one after draining.
     for _ in 0..20 {
-        let _ = server.claim(burumy_mls_proto::Claim { user: "mallory".into() });
+        let _ = server.claim(burumy_mls_proto::Claim { user: "mallory".into(), find: None, pass: None, ask: None });
     }
     m.publish_bad_cards(9).await.unwrap();
     // The last real card goes first (oldest first); then only the bad one.
-    let _ = server.claim(burumy_mls_proto::Claim { user: "mallory".into() });
+    let _ = server.claim(burumy_mls_proto::Claim { user: "mallory".into(), find: None, pass: None, ask: None });
     let chat = a.create_chat().await.unwrap();
     let r = a.add(&chat, &["mallory"]).await;
     assert!(r.is_err(), "bad card must be refused");

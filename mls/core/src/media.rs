@@ -162,17 +162,48 @@ impl<D: DsApi> Device<D> {
 
     /// Download and open a file (checks every piece and the whole-file hash).
     pub async fn download(&self, r: &MediaRef) -> Result<Vec<u8>> {
+        let sealed = self.download_sealed(r).await?;
+        self.open_sealed(r, &sealed)
+    }
+
+    /// The file's pieces exactly as the server keeps them (still locked
+    /// with the file's key, which only the chat message holds). A phone
+    /// keeps this copy to show the file again without the server: deleting
+    /// the message, or the chat, leaves the copy unreadable.
+    pub async fn download_sealed(&self, r: &MediaRef) -> Result<Vec<u8>> {
         if r.size > MEDIA_MAX_CHUNKS as u64 * MEDIA_CHUNK as u64 || r.key.len() != 32 {
             return Err(Error::Other("bad media ref"));
         }
         let n = r.chunks();
-        let mut out = Vec::with_capacity(r.size as usize);
+        let mut out = Vec::with_capacity(n as usize * (MEDIA_CHUNK + 16));
         for i in 0..n {
             let ct = self.ds.blob_get(BlobGet { id: r.id.clone(), index: i }).await?.data;
+            if ct.len() != MEDIA_CHUNK + 16 {
+                return Err(Error::Other("file piece was changed"));
+            }
+            out.extend_from_slice(&ct);
+        }
+        Ok(out)
+    }
+
+    /// Opens a copy made by [`Device::download_sealed`] (every piece and
+    /// the whole-file hash checked again).
+    pub fn open_sealed(&self, r: &MediaRef, sealed: &[u8]) -> Result<Vec<u8>> {
+        if r.size > MEDIA_MAX_CHUNKS as u64 * MEDIA_CHUNK as u64 || r.key.len() != 32 {
+            return Err(Error::Other("bad media ref"));
+        }
+        let n = r.chunks();
+        let piece = MEDIA_CHUNK + 16;
+        if sealed.len() != n as usize * piece {
+            return Err(Error::Other("file copy is damaged"));
+        }
+        let mut out = Vec::with_capacity(r.size as usize);
+        for (i, ct) in sealed.chunks(piece).enumerate() {
+            let i = i as u32;
             let pt = self
                 .provider
                 .crypto()
-                .aead_decrypt(AeadType::ChaCha20Poly1305, &r.key, &ct, &nonce(i), &aad(&r.id, i, n))
+                .aead_decrypt(AeadType::ChaCha20Poly1305, &r.key, ct, &nonce(i), &aad(&r.id, i, n))
                 .map_err(|_| Error::Other("file piece was changed"))?;
             out.extend_from_slice(&pt);
         }

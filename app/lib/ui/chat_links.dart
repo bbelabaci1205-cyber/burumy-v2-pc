@@ -41,7 +41,7 @@ List<MyChatLink> myChatLinks(AppState s) => MyChatLink.listFrom(s.pref(chatLinks
 Future<void> saveChatLinks(AppState s, List<MyChatLink> l) => s.setPref(chatLinksPref, MyChatLink.listTo(l));
 
 /// The link as the other person gets it.
-String chatLinkUrl(AppState s, MyChatLink k) => k.link(s.backend.userId ?? '', key: s.pref(IdKey.pref, '')).url;
+String chatLinkUrl(AppState s, MyChatLink k) => k.link(s.backend.userId ?? '', key: s.pref(IdKey.pref, ''), find: s.findCode).url;
 
 class ChatLinksPage extends StatefulWidget {
   const ChatLinksPage({super.key});
@@ -257,6 +257,10 @@ class _ChatLinkEditPageState extends State<ChatLinkEditPage> {
 /// once ("메시지 보내기"); my own link opens 저장한 메시지.
 Future<void> openChatLink(BuildContext context, ChatLink link) async {
   final s = AppScope.read(context);
+  // 아이디로 못 찾게: the code in the link lets this phone reach them.
+  if (link.find.isNotEmpty && link.userId != s.backend.userId) {
+    await s.backend.rememberFindCode(link.userId, link.find).catchError((_) {});
+  }
   void putDraft(String roomId) {
     // A draft the person was already writing there is kept.
     if (link.text.isNotEmpty && s.pref('draft:$roomId', '').isEmpty) unawaited(s.setPref('draft:$roomId', link.text));

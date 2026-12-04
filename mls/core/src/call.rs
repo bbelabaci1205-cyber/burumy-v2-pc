@@ -96,3 +96,60 @@ impl<D: DsApi> Device<D> {
         self.save()
     }
 }
+
+impl<D: DsApi> Device<D> {
+    /// Today's (or yesterday's) channel day pass, if I have one.
+    #[cfg(feature = "test-hooks")]
+    #[doc(hidden)]
+    pub fn forget_passes_for_test(&mut self) {
+        self.passes.clear();
+    }
+
+    pub fn channel_pass(&self) -> Option<ChanPass> {
+        self.pass_now()
+    }
+
+    pub(crate) fn pass_now(&self) -> Option<ChanPass> {
+        let today = now() / 86400;
+        self.passes.iter().rev().find(|p| p.day == today).or_else(|| self.passes.iter().rev().find(|p| p.day + 1 == today)).cloned()
+    }
+
+    /// Ask for today's pass once a day (best effort, at sync).
+    pub async fn refill_pass_if_needed(&mut self) -> Result<()> {
+        use voprf::{EvaluationElement, Group, Proof, Ristretto255, VoprfClient};
+        let today = now() / 86400;
+        self.passes.retain(|p| p.day + 1 >= today);
+        if self.passes.iter().any(|p| p.day == today) {
+            return Ok(());
+        }
+        let mut rng = rand_core_06::OsRng;
+        let t = self.provider.rand().random_vec(32).map_err(mls)?;
+        let input = chan_pass_input(today, &t);
+        let b = VoprfClient::<Ristretto255>::blind(&input, &mut rng).map_err(|_| Error::Other("blind"))?;
+        let blinded = vec![b.message.serialize().to_vec()];
+        let ts = now();
+        let sig = self
+            .provider
+            .crypto()
+            .sign(SignatureScheme::ED25519, &feed_passes_sig_text(&self.user, today, &blinded, ts), &self.uik.0)
+            .map_err(mls)?;
+        let got = self.ds.feed_passes(FeedPasses { user: self.user.clone(), day: today, blinded, ts, sig }).await?;
+        // A server that gave me a key of my own could tell my passes apart.
+        if self.pass_pin.is_empty() {
+            self.pass_pin = got.public.clone();
+        } else if self.pass_pin != got.public {
+            return Err(Error::Other("pass key changed"));
+        }
+        let pk = Ristretto255::deserialize_elem(&self.pass_pin).map_err(|_| Error::Other("pass key"))?;
+        let ev = got.evaluated.first().ok_or(Error::Other("pass answer"))?;
+        let msg = EvaluationElement::<Ristretto255>::deserialize(ev).map_err(|_| Error::Other("pass answer"))?;
+        let proof = Proof::<Ristretto255>::deserialize(&got.proof).map_err(|_| Error::Other("pass proof"))?;
+        let out = VoprfClient::batch_finalize(&[input], &[b.state], &[msg], &proof, pk)
+            .map_err(|_| Error::Other("pass proof"))?
+            .next()
+            .ok_or(Error::Other("pass proof"))?
+            .map_err(|_| Error::Other("pass proof"))?;
+        self.passes.push(ChanPass { day: today, ticket: t, output: out.to_vec() });
+        self.save()
+    }
+}

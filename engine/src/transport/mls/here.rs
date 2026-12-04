@@ -26,7 +26,7 @@ pub async fn server_for(addr: &str) -> anyhow::Result<Server> {
     if addr == LOCAL {
         return Ok(Server::Here(local::ds().await?));
     }
-    Ok(Server::Http(HttpDs::new(addr)))
+    Ok(Server::Http(super::ds_for(addr)?))
 }
 
 #[cfg(feature = "mls-local")]
@@ -101,6 +101,8 @@ both! {
     feed_post(FeedPost) -> ();
     feed_read(FeedRead) -> FetchOk;
     feed_view(FeedView) -> ();
+    feed_passes(FeedPasses) -> FeedPassesOk;
+    invite_passes(InvitePasses) -> FeedPassesOk;
     feed_react(FeedReact) -> ();
     feed_stats(FeedStats) -> FeedStatsOk;
     uik_get(UikGet) -> UikGetOk;
@@ -114,6 +116,7 @@ both! {
     addr_web_get(AddrWebGet) -> AddrWebGetOk;
     addr_web_search(AddrWebSearch) -> AddrWebSearchOk;
     name_check(NameCheck) -> NameCheckOk;
+    dir_hide(DirHide) -> ();
     login_put(LoginPut) -> ();
     login_get(LoginGet) -> LoginGetOk;
     login_oprf(LoginOprf) -> LoginOprfOk;

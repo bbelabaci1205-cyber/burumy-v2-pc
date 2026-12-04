@@ -6811,6 +6811,10 @@ class LEn extends L {
       'When on, regular members of this group can\'t start new 1:1 chats with each other. They can still message admins. Stops strangers from contacting people privately through the group.';
 
   @override
+  String get invitesUsedUp =>
+      'You\'ve invited 200 people today, the daily limit. Try again tomorrow. People can still join through your invite links.';
+
+  @override
   String get memberDmBlocked =>
       'A group you\'re both in doesn\'t allow 1:1 chats between members, so this chat can\'t be started.';
 
@@ -12688,4 +12692,79 @@ class LEn extends L {
   @override
   String get pcSafetyRowHidden =>
       'Removed from the list · turn it back on in Settings > Privacy and Security > Protect this PC';
+
+  @override
+  String get reactionNotices => 'Reactions to my messages';
+
+  @override
+  String reactedToYours(String emoji) {
+    return 'reacted $emoji to your message';
+  }
+
+  @override
+  String get roomPhotoMine => 'My photo in this group';
+
+  @override
+  String get roomPhotoMineInfo =>
+      'Only people in this group see this photo. Your other chats keep your usual photo.';
+
+  @override
+  String get roomPhotoPick => 'Choose photo';
+
+  @override
+  String get roomPhotoRemove => 'Use my usual photo';
+
+  @override
+  String get roomPhotoFailed =>
+      'Couldn\'t change the photo. Please try again in a moment.';
+
+  @override
+  String get chatBackupAbout =>
+      'Your chats are encrypted and kept on Burumy\'s server. Only your recovery key or log-in password opens them; Burumy can\'t read them. Nothing goes to iCloud or Google Drive.';
+
+  @override
+  String get chatBackupSwitch => 'Back up chats to the server';
+
+  @override
+  String get chatBackupOffFooter =>
+      'Off. If you lose all your phones, old messages won\'t come back.';
+
+  @override
+  String get chatBackupOnFooter =>
+      'If you lose all your phones, a new phone gets your old messages with your recovery key or password. Disappearing messages and view-once photos are never backed up.';
+
+  @override
+  String get chatBackupNeedsKey =>
+      'Make a recovery key or set a log-in password first.';
+
+  @override
+  String get chatBackupFailed => 'Couldn\'t back up. Try again in a moment.';
+
+  @override
+  String get chatBackupLast => 'Last backup';
+
+  @override
+  String get chatBackupNever => 'Not yet';
+
+  @override
+  String get chatBackupOtherPhone => 'Done on another phone';
+
+  @override
+  String get chatBackupNow => 'Back up now';
+
+  @override
+  String get appLockIntro =>
+      'Burumy asks for a password when it opens, so nobody can read your chats if they use your PC or phone while you\'re away.';
+
+  @override
+  String get appLockIntroOn =>
+      'App lock is on. Change the password below, and set hide/delete passwords and when the app locks itself.';
+
+  @override
+  String get passwordTips =>
+      'Make it different from your sign-in password. It can\'t be recovered if forgotten, so write it down somewhere safe.';
+
+  @override
+  String get appLockSteps =>
+      'How it works\n1. Set a password (different from your sign-in password)\n2. Pick when it locks (right away, 1 min, 5 min, 1 hour)\n3. If you like, add hide and delete passwords';
 }

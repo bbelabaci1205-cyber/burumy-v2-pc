@@ -331,7 +331,7 @@ impl<D: DsApi> Device<D> {
         let link = self.channel_link(admin_chat)?;
         let ts = now();
         let sig = self.provider.crypto().sign(SignatureScheme::ED25519, &invite_text(&self.user, user, &link, name, ts), &self.uik.0).map_err(mls)?;
-        let ok = self.ds.claim(Claim { user: user.to_string() }).await?;
+        let ok = self.claim_to_add(user).await?;
         if ok.devices.is_empty() {
             return Err(Error::Other("no such person"));
         }
@@ -350,7 +350,7 @@ impl<D: DsApi> Device<D> {
         if to != self.user || self.subs.iter().any(|s| hex(&s.feed) == ch) || name.len() > 256 {
             return;
         }
-        let Ok(k) = self.ds.uik_get(UikGet { user: from.clone() }).await else { return };
+        let Ok(k) = self.ds.uik_get(UikGet { user: from.clone(), find: None }).await else { return };
         if self.provider.crypto().verify_signature(SignatureScheme::ED25519, &invite_text(&from, &to, &link, &name, ts), &k.uik, &sig).is_err() {
             return;
         }
@@ -575,7 +575,7 @@ impl<D: DsApi> Device<D> {
                 if secret != s.secret || self.follower(gh, &user).is_some_and(|r| r.inbox.is_none()) {
                     continue;
                 }
-                let uik = match self.ds.uik_get(UikGet { user: user.clone() }).await {
+                let uik = match self.ds.uik_get(UikGet { user: user.clone(), find: None }).await {
                     Ok(k) => k.uik,
                     Err(e) if is_transient(&e) => return Err(e.into()),
                     Err(_) => continue,
@@ -860,7 +860,7 @@ fn parse_link(link: &str) -> Result<LinkData> {
     /// Count one view of a post (call when the post is shown, once).
     pub async fn channel_view(&self, channel: &str, seq: u64) -> Result<()> {
         let s = self.sub(channel)?;
-        self.ds.feed_view(FeedView { id: s.feed, seq }).await?;
+        self.ds.feed_view(FeedView { id: s.feed, seq, pass: self.pass_now() }).await?;
         Ok(())
     }
 
@@ -898,7 +898,7 @@ fn parse_link(link: &str) -> Result<LinkData> {
                 blob
             }
         };
-        self.ds.feed_react(FeedReact { id: s.feed, seq, handle, blob }).await?;
+        self.ds.feed_react(FeedReact { id: s.feed, seq, handle, blob, pass: self.pass_now() }).await?;
         Ok(())
     }
 
@@ -981,7 +981,7 @@ fn parse_link(link: &str) -> Result<LinkData> {
         let mut blob = nonce;
         blob.extend_from_slice(&ct);
         let handle = self.comment_handle(&s.feed, seq, ts, text)?;
-        Ok(self.ds.feed_comment(FeedComment { id: s.feed, seq, handle, blob }).await?.n)
+        Ok(self.ds.feed_comment(FeedComment { id: s.feed, seq, handle, blob, pass: self.pass_now() }).await?.n)
     }
 
     fn open_comment(&self, s: &Sub, seq: u64, blob: &[u8]) -> Option<CommentBody> {
@@ -994,14 +994,29 @@ fn parse_link(link: &str) -> Result<LinkData> {
     /// Forged ones (signature doesn't match the writer's key) are left out.
     pub async fn channel_comments(&self, channel: &str, seq: u64, after: u64) -> Result<Vec<Comment>> {
         let s = self.sub(channel)?;
-        let got = self.ds.feed_comments(FeedComments { id: s.feed.clone(), seq, after }).await?;
+        // Junk that doesn't open (someone pumping the comments) must not
+        // hide the real ones behind it (500명 검수 CH3): read on past a
+        // page of junk, up to 50 pages.
+        let mut items = vec![];
+        let mut from = after;
+        for _ in 0..50 {
+            let got = self.ds.feed_comments(FeedComments { id: s.feed.clone(), seq, after: from }).await?.items;
+            let full = got.len() >= 200;
+            let Some(last) = got.last().map(|i| i.seq) else { break };
+            from = last;
+            let any = got.iter().any(|it| self.open_comment(&s, seq, &it.blob).is_some());
+            items.extend(got);
+            if any || !full {
+                break;
+            }
+        }
         let mut keys: HashMap<String, Option<Vec<u8>>> = HashMap::new();
         keys.insert(self.user.clone(), Some(self.uik.1.clone()));
         let mut out = vec![];
-        for it in got.items {
+        for it in items {
             let Some(b) = self.open_comment(&s, seq, &it.blob) else { continue };
             if !keys.contains_key(&b.from) {
-                let k = self.ds.uik_get(UikGet { user: b.from.clone() }).await.ok().map(|x| x.uik);
+                let k = self.ds.uik_get(UikGet { user: b.from.clone(), find: None }).await.ok().map(|x| x.uik);
                 keys.insert(b.from.clone(), k);
             }
             let check = match &keys[&b.from] {

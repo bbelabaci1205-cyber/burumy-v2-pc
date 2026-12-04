@@ -164,7 +164,7 @@ async fn comments() {
     // A damaged one is left out too.
     let mut bad = vec![1u8; 300];
     bad[0] = 9;
-    server.feed_comment(FeedComment { id: hex::decode(&ch).unwrap(), seq, handle: vec![7; 32], blob: bad }).unwrap();
+    server.feed_comment(FeedComment { id: hex::decode(&ch).unwrap(), seq, handle: vec![7; 32], blob: bad, pass: c.channel_pass() }).unwrap();
     assert_eq!(d.channel_comments(&ch, seq, 0).await.unwrap().len(), 1);
 }
 
@@ -283,9 +283,9 @@ async fn one_address_cant_inflate_views() {
     let seq = c.sync().await.unwrap().iter().find_map(|x| if let Event::ChannelPost { seq, .. } = x { Some(*seq) } else { None }).unwrap();
     let id: Vec<u8> = (0..ch.len()).step_by(2).map(|i| u8::from_str_radix(&ch[i..i + 2], 16).unwrap()).collect();
     for _ in 0..1000 {
-        server.feed_view_from(burumy_mls_proto::FeedView { id: id.clone(), seq }, Some("203.0.113.9")).unwrap();
+        server.feed_view_from(burumy_mls_proto::FeedView { id: id.clone(), seq, pass: None }, Some("203.0.113.9")).unwrap();
     }
-    server.feed_view_from(burumy_mls_proto::FeedView { id: id.clone(), seq }, Some("198.51.100.7")).unwrap();
+    server.feed_view_from(burumy_mls_proto::FeedView { id: id.clone(), seq, pass: None }, Some("198.51.100.7")).unwrap();
     let st = &a.channel_stats(&ch, &[seq]).await.unwrap()[0];
     assert_eq!(st.views, burumy_ds::VIEWS_PER_ADDRESS as u64 + 1);
 }

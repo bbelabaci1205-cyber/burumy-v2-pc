@@ -43,6 +43,7 @@ pub(crate) use web_store::{load as web_store_load, save as web_store_save};
 
 pub(crate) type Dev = Device<here::Server>;
 mod addr;
+mod keep;
 mod chan;
 pub mod here;
 mod seen;
@@ -68,6 +69,8 @@ struct Inner {
     link: Mutex<Option<burumy_mls::LinkRequest>>,
     /// Last time this phone noted itself as used (seen.rs).
     seen_at: std::sync::Mutex<u64>,
+    /// 저장 공간 rules for the files kept on this phone (keep.rs).
+    keep: std::sync::Mutex<keep::KeepRules>,
     /// Browser: database changes already saved to IndexedDB.
     #[cfg(target_arch = "wasm32")]
     saved: std::sync::Mutex<u64>,
@@ -101,6 +104,24 @@ fn random_name() -> String {
 
 fn content_of(body: &[u8]) -> Value {
     serde_json::from_slice(body).unwrap_or_else(|_| json!({ "b64": base64::engine::general_purpose::STANDARD.encode(body) }))
+}
+
+fn unhex(h: &str) -> Vec<u8> {
+    (0..h.len() / 2).filter_map(|i| u8::from_str_radix(h.get(2 * i..2 * i + 2)?, 16).ok()).collect()
+}
+
+/// How this phone reaches our server. Step 11: with the build settings
+/// BURUMY_RELAY_URL and BURUMY_OHTTP_KEYS (hex, from `burumy-ds
+/// ohttp-keygen`), every call goes sealed through the relay, so our server
+/// never sees the phone's network address. A broken setting stops the app
+/// from connecting rather than quietly going direct.
+fn ds_for(server: &str) -> Result<burumy_mls::HttpDs> {
+    match (option_env!("BURUMY_RELAY_URL"), option_env!("BURUMY_OHTTP_KEYS")) {
+        (Some(relay), Some(keys)) if !relay.is_empty() => {
+            burumy_mls::HttpDs::with_relay(server, relay, &unhex(keys)).map_err(|_| anyhow!("BURUMY_OHTTP_KEYS is not a key config"))
+        }
+        _ => Ok(burumy_mls::HttpDs::new(server)),
+    }
 }
 
 /// Per-run settings of a freshly opened phone. Time blur (step 11) stays on
@@ -148,6 +169,61 @@ impl MlsTransport {
     }
     fn name(u: &UserId) -> String {
         u.localpart().to_string()
+    }
+
+    /// Fields of a member line that my own look (burumy.look) carries.
+    const LOOK_FIELDS: [&'static str; 4] = ["displayname", "app.burumy.color", "app.burumy.tag", "app.burumy.photo"];
+    /// Puts that person's look for this chat into their member line.
+    fn with_look(&self, d: &Dev, hex: &str, v: &mut Value) {
+        if v["content"]["membership"] != "join" {
+            return;
+        }
+        let Some(user) = v["state_key"].as_str().and_then(|k| UserId::parse(k).ok()).map(|u| Self::name(&u)) else { return };
+        let Some(look) = d.state(hex, burumy_mls::room::LOOK, &user).ok().flatten().filter(|m| !m.redacted) else { return };
+        let look = content_of(&look.body);
+        for f in Self::LOOK_FIELDS {
+            // Words, or the photo's place and key (an object).
+            match look.get(f).filter(|x| x.as_str().is_some_and(|t| !t.is_empty()) || x.is_object()) {
+                Some(x) => v["content"][f] = x.clone(),
+                None => {
+                    if let Some(o) = v["content"].as_object_mut() {
+                        o.remove(f);
+                    }
+                }
+            }
+        }
+    }
+
+    /// 차단 (block): people I blocked, by full user id. On Matrix our
+    /// server stops their messages (ignored users); here my phones do.
+    fn blocked_in(d: &Dev) -> BTreeSet<String> {
+        d.my_data(BLOCKED)
+            .and_then(|b| serde_json::from_slice::<Vec<String>>(&b).ok())
+            .map(|v| v.into_iter().collect())
+            .unwrap_or_default()
+    }
+    /// A message from someone I blocked (state, such as their join or
+    /// leave line, still shows, as on Matrix).
+    fn from_blocked(&self, blocked: &BTreeSet<String>, m: &StoredMsg) -> bool {
+        m.state_key.is_none() && !blocked.is_empty() && blocked.contains(self.uid(burumy_mls::user_of(&m.from)).as_str())
+    }
+
+    /// 반응 없음 (tip 450): since when the admins switched reactions off in
+    /// this chat (None = allowed). On Matrix our server refused new
+    /// ones; here every phone drops the reactions sent after that.
+    /// The switch's place in this phone's history (later = after it).
+    fn reactions_off_since(d: &Dev, hex: &str) -> Option<i64> {
+        let m = d.state(hex, crate::ROOM_CONFIG, "").ok().flatten().filter(|m| !m.redacted)?;
+        if content_of(&m.body)["reactions"] != "none" {
+            return None;
+        }
+        Some(d.message(hex, &m.id).ok().flatten().map_or(0, |x| x.n))
+    }
+
+    /// Not shown: from someone I blocked, or a reaction after reactions
+    /// were switched off.
+    fn dropped(&self, blocked: &BTreeSet<String>, off: Option<i64>, m: &StoredMsg) -> bool {
+        self.from_blocked(blocked, m) || (m.kind == "m.reaction" && off.is_some_and(|n| m.n > n))
     }
 
     /// A stored message as the engine's Event.
@@ -389,6 +465,7 @@ impl Transport for MlsTransport {
             typing: std::sync::Mutex::new(BTreeMap::new()),
             link: Mutex::new(None),
             seen_at: std::sync::Mutex::new(0),
+            keep: std::sync::Mutex::new(keep::KeepRules::default()),
             #[cfg(target_arch = "wasm32")]
             saved: std::sync::Mutex::new(0),
         }));
@@ -606,6 +683,9 @@ impl Transport for MlsTransport {
                         continue;
                     }
                     if let Some(m) = d.message(&chat, &id).ok().flatten() {
+                        if self.dropped(&Self::blocked_in(d), Self::reactions_off_since(d, &chat), &m) {
+                            continue;
+                        }
                         b.rooms.entry(room).or_default().push(self.event(&chat, &m));
                     }
                 }
@@ -725,6 +805,27 @@ impl Transport for MlsTransport {
         }
         let hex = self.hex(room)?;
         let mut knocked = if which.contains(&Membership::Knocked) { self.knocked(&hex).await? } else { vec![] };
+        // 차단한 사람 (Matrix: banned members): kept as BANNED state here.
+        if which.contains(&Membership::Banned) {
+            let banned = self
+                .with(async |d| {
+                    Ok(d.state_all(&hex)?
+                        .into_iter()
+                        .filter(|m| m.kind == BANNED && !m.redacted && content_of(&m.body)["banned"] == true)
+                        .filter_map(|m| m.state_key.map(|k| (k, m.ts)))
+                        .collect::<Vec<_>>())
+                })
+                .await?;
+            knocked.extend(banned.into_iter().map(|(u, ts)| MemberInfo {
+                user: self.uid(&u),
+                display_name: None,
+                avatar_url: None,
+                membership: Membership::Banned,
+                level: 0,
+                since: ts * 1000,
+                reason: None,
+            }));
+        }
         if !which.contains(&Membership::Joined) {
             return Ok(knocked);
         }
@@ -744,7 +845,11 @@ impl Transport for MlsTransport {
                         .or_else(|| d.state(&hex, kinds::CREATE, "").ok().flatten().filter(|_| d.creator(&hex).is_ok_and(|c| c == u)))
                         .map(|m| m.ts * 1000)
                         .unwrap_or(0);
-                    let name = p.as_ref().and_then(|v| v["name"].as_str().map(str::to_string));
+                    // My name in this chat only (burumy.look) wins over my profile name.
+                    let look = d.state(&hex, burumy_mls::room::LOOK, &u).ok().flatten().filter(|m| !m.redacted);
+                    let name = look
+                        .and_then(|m| content_of(&m.body)["displayname"].as_str().filter(|x| !x.is_empty()).map(str::to_string))
+                        .or_else(|| p.as_ref().and_then(|v| v["name"].as_str().map(str::to_string)));
                     let photo = p.as_ref().and_then(|v| v["avatar_url"].as_str().map(str::to_string));
                     named.insert(u, (name, photo, since));
                 }
@@ -790,8 +895,25 @@ impl Transport for MlsTransport {
         }
         let hex = self.hex(room)?;
         let key = if kind == kinds::MEMBER { UserId::parse(key).map(|u| Self::name(&u)).unwrap_or(key.to_string()) } else { key.to_string() };
-        let m = self.with(async |d| Ok(d.state(&hex, kind, &key)?)).await?;
-        let mut v = m.map(|m| self.state_json(&hex, &m));
+        let mut v = self
+            .with(async |d| {
+                let mut v = d.state(&hex, kind, &key)?.map(|m| self.state_json(&hex, &m));
+                // The chat's maker has no join line: still a member.
+                if kind == kinds::MEMBER
+                    && v.is_none()
+                    && d.creator(&hex).is_ok_and(|c| c == key)
+                    && d.members(&hex).is_ok_and(|ms| ms.iter().any(|m| burumy_mls::user_of(m) == key))
+                {
+                    v = Some(json!({ "type": kinds::MEMBER, "state_key": self.uid(&key).to_string(), "sender": self.uid(&key).to_string(), "content": { "membership": "join" } }));
+                }
+                if kind == kinds::MEMBER
+                    && let Some(v) = &mut v
+                {
+                    self.with_look(d, &hex, v);
+                }
+                Ok(v)
+            })
+            .await?;
         if let Some(v) = &mut v {
             self.add_link_uses(&hex, kind, &key, v).await;
             // Levels read the way they are written back (user IDs, not the
@@ -809,8 +931,27 @@ impl Transport for MlsTransport {
             return Ok(self.chan_state(&feed, kind, "").await?.into_iter().collect());
         }
         let hex = self.hex(room)?;
-        let all = self.with(async |d| Ok(d.state_all(&hex)?)).await?;
-        let mut out: Vec<Value> = all.iter().filter(|m| m.kind == kind).map(|m| self.state_json(&hex, m)).collect();
+        let (all, mut out) = self
+            .with(async |d| {
+                let all = d.state_all(&hex)?;
+                let mut out: Vec<Value> = all.iter().filter(|m| m.kind == kind).map(|m| self.state_json(&hex, m)).collect();
+                if kind == kinds::MEMBER {
+                    // The chat's maker has no join line: still a member.
+                    if let Ok(c) = d.creator(&hex) {
+                        let cu = self.uid(&c).to_string();
+                        if !out.iter().any(|v| v["state_key"] == cu.as_str())
+                            && d.members(&hex).is_ok_and(|ms| ms.iter().any(|m| burumy_mls::user_of(m) == c))
+                        {
+                            out.push(json!({ "type": kinds::MEMBER, "state_key": cu, "sender": cu, "content": { "membership": "join" } }));
+                        }
+                    }
+                    for v in &mut out {
+                        self.with_look(d, &hex, v);
+                    }
+                }
+                Ok((all, out))
+            })
+            .await?;
         // A leave line gets the leaver's own reason (and is shown as theirs).
         if kind == kinds::MEMBER {
             for m in all.iter().filter(|m| m.kind == burumy_mls::room::LEAVE_REASON && !m.redacted) {
@@ -843,8 +984,8 @@ impl Transport for MlsTransport {
             return self.chan_events(&feed, 1000).await;
         }
         let hex = self.hex(room)?;
-        let h = self.with(async |d| Ok(d.history(&hex, 0, 1000)?)).await?;
-        Ok(h.iter().map(|m| self.event(&hex, m)).collect())
+        let (h, blocked, off) = self.with(async |d| Ok((d.history(&hex, 0, 1000)?, Self::blocked_in(d), Self::reactions_off_since(d, &hex)))).await?;
+        Ok(h.iter().filter(|m| !self.dropped(&blocked, off, m)).map(|m| self.event(&hex, m)).collect())
     }
     async fn event(&self, room: &RoomId, id: &EventId) -> Result<Event> {
         if let Some(feed) = self.feed_of(room) {
@@ -860,8 +1001,8 @@ impl Transport for MlsTransport {
             return Ok(self.chan_events(&feed, limit).await?.into_iter().rev().collect());
         }
         let hex = self.hex(room)?;
-        let h = self.with(async |d| Ok(d.history(&hex, 0, limit)?)).await?;
-        Ok(h.iter().rev().map(|m| self.event(&hex, m)).collect())
+        let (h, blocked, off) = self.with(async |d| Ok((d.history(&hex, 0, limit)?, Self::blocked_in(d), Self::reactions_off_since(d, &hex)))).await?;
+        Ok(h.iter().rev().filter(|m| !self.dropped(&blocked, off, m)).map(|m| self.event(&hex, m)).collect())
     }
     async fn load_older(&self, _room: &RoomId, _limit: u16) -> Result<bool> {
         // Everything kept is local already; nothing older on any server.
@@ -936,12 +1077,37 @@ impl Transport for MlsTransport {
             return self.chan_send(&feed, kind, content).await;
         }
         let hex = self.hex(room)?;
+        if kind == "m.reaction" && self.with(async |d| Ok(Self::reactions_off_since(d, &hex))).await?.is_some() {
+            anyhow::bail!("reactions are off in this chat");
+        }
         let b = serde_json::to_vec(&content)?;
         let id = self.with(async |d| Ok(d.send(&hex, kind, &b).await?)).await?;
         Ok(EventId::from_trusted(&format!("${id}")))
     }
     async fn send_state(&self, room: &RoomId, kind: &str, key: &str, content: Value) -> Result<EventId> {
         let hex = self.hex(room)?;
+        // My name, colour and tag in this chat (Matrix: my member event).
+        // Join and leave lines come only from the change itself here, so
+        // the look goes as my own state beside them.
+        if kind == kinds::MEMBER {
+            let me = self.user_id().ok_or_else(|| anyhow!("not logged in"))?;
+            anyhow::ensure!(key == me.as_str(), "only my own member line");
+            let mut look = serde_json::Map::new();
+            for f in Self::LOOK_FIELDS {
+                if let Some(x) = content.get(f).filter(|x| x.is_string() || x.is_object()) {
+                    look.insert(f.into(), x.clone());
+                }
+            }
+            // The plain name is not a look of its own (it is my profile).
+            let profile = self.my_display_name().await.ok().flatten();
+            if look.get("displayname").and_then(|x| x.as_str()) == profile.as_deref() {
+                look.remove("displayname");
+            }
+            let b = serde_json::to_vec(&Value::Object(look))?;
+            let name = Self::name(&me);
+            let id = self.with(async |d| Ok(d.send_state(&hex, burumy_mls::room::LOOK, &name, &b).await?)).await?;
+            return Ok(EventId::from_trusted(&format!("${id}")));
+        }
         let (kind, b) = if kind == kinds::LEVELS {
             let l: Levels = serde_json::from_value(content)?;
             (kind, serde_json::to_vec(&Self::levels_in(&l))?)
@@ -1139,7 +1305,10 @@ impl Transport for MlsTransport {
         .await
     }
     async fn ban(&self, room: &RoomId, user: &UserId, reason: Option<&str>) -> Result<()> {
-        self.kick(room, user, reason).await?;
+        // Someone who already left can be banned too (as on Matrix).
+        if self.member(room, user).await?.is_some() {
+            self.kick(room, user, reason).await?;
+        }
         let hex = self.hex(room)?;
         let u = Self::name(user);
         self.with(async |d| Ok(d.send_state(&hex, BANNED, &u, br#"{"banned":true}"#).await.map(|_| ())?)).await
@@ -1234,6 +1403,7 @@ impl Transport for MlsTransport {
             let _ = d.unpublish_me().await;
         }
         *self.0.snap.write().unwrap() = Snap::default();
+        self.keep_drop_all();
         #[cfg(target_arch = "wasm32")]
         {
             web_store::remove(&self.0.path.to_string_lossy()).await?;
@@ -1257,6 +1427,15 @@ impl Transport for MlsTransport {
             .iter()
             .filter_map(|u| u.as_str().map(str::to_string))
             .collect()
+    }
+    async fn set_id_hidden(&self, on: bool) -> Result<()> {
+        self.with(async |d| Ok(d.set_id_hidden(on).await?)).await
+    }
+    async fn my_find_code(&self) -> String {
+        self.with(async |d| Ok(d.my_find_code().unwrap_or_default())).await.unwrap_or_default()
+    }
+    async fn remember_find(&self, user: &UserId, code: &str) -> Result<()> {
+        self.with(async |d| Ok(d.remember_find(user.localpart(), code)?)).await
     }
     async fn block(&self, user: &UserId, on: bool) -> Result<()> {
         let mut b = self.blocked().await;
@@ -1287,9 +1466,7 @@ impl Transport for MlsTransport {
         // Build setting BURUMY_WAKE_PUB (hex, from `burumy-wake-opener
         // keygen`): the push token is then sealed to the wake opener and our
         // delivery server only stores ciphertext.
-        let key: Vec<u8> = option_env!("BURUMY_WAKE_PUB")
-            .map(|h| (0..h.len() / 2).filter_map(|i| u8::from_str_radix(h.get(2 * i..2 * i + 2)?, 16).ok()).collect())
-            .unwrap_or_default();
+        let key: Vec<u8> = option_env!("BURUMY_WAKE_PUB").map(unhex).unwrap_or_default();
         self.with(async |d| {
             d.set_wake_key(&key).await?;
             Ok(d.set_wake(&wake).await?)
@@ -1307,9 +1484,7 @@ impl Transport for MlsTransport {
     }
     async fn report(&self, room: &RoomId, id: &EventId, text: &str) -> Result<()> {
         // Build setting BURUMY_REPORT_PUB (hex, from `burumy-reports keygen`).
-        let key: Vec<u8> = option_env!("BURUMY_REPORT_PUB")
-            .map(|h| (0..h.len() / 2).filter_map(|i| u8::from_str_radix(h.get(2 * i..2 * i + 2)?, 16).ok()).collect())
-            .unwrap_or_default();
+        let key: Vec<u8> = option_env!("BURUMY_REPORT_PUB").map(unhex).unwrap_or_default();
         let hex = self.hex(room)?;
         let mid = id.as_str().trim_start_matches('$').to_string();
         self.with(async |d| Ok(d.report(&hex, &mid, text, &key).await?)).await
@@ -1454,19 +1629,28 @@ impl Transport for MlsTransport {
         let r = self.with(async |d| Ok(d.upload(&data).await?)).await?;
         media_link(&r)
     }
-    async fn download(&self, file: &MediaRef, _cache: bool) -> Result<Vec<u8>> {
+    async fn download(&self, file: &MediaRef, cache: bool) -> Result<Vec<u8>> {
         let r: MMedia = match file {
             MediaRef::Encrypted(v) => serde_json::from_value(v["mls"].clone()).map_err(|_| anyhow!("not an MLS file"))?,
             // A public listing's photo came inside the search answer.
             MediaRef::Plain(u) if u.starts_with("data:") => return addr::photo_from_link(u).ok_or_else(|| anyhow!("bad photo link")),
             MediaRef::Plain(u) => media_from_link(u).ok_or_else(|| anyhow!("not an MLS file link"))?,
         };
-        self.with(async |d| Ok(d.download(&r).await?)).await
+        self.keep_or_fetch(&r, cache).await
     }
-    async fn forget_download(&self, _file: &MediaRef) -> Result<()> {
+    async fn forget_download(&self, file: &MediaRef) -> Result<()> {
+        let r: Option<MMedia> = match file {
+            MediaRef::Encrypted(v) => serde_json::from_value(v["mls"].clone()).ok(),
+            MediaRef::Plain(u) => media_from_link(u),
+        };
+        if let Some(r) = r {
+            self.keep_forget(&r);
+        }
         Ok(())
     }
-    async fn set_media_keep(&self, _max_file: Option<u64>, _keep_secs: Option<u64>) -> Result<()> {
+    async fn set_media_keep(&self, max_file: Option<u64>, keep_secs: Option<u64>) -> Result<()> {
+        *self.0.keep.lock().unwrap() = keep::KeepRules { max_file, keep_secs };
+        self.keep_clean();
         Ok(())
     }
 
@@ -1482,6 +1666,11 @@ impl Transport for MlsTransport {
     }
     async fn clear_local_room(&self, room: &RoomId) -> Result<()> {
         let hex = self.hex(room)?;
+        // The chat's files kept on this phone go with it.
+        let h = self.with(async |d| Ok(d.history(&hex, 0, u32::MAX)?)).await.unwrap_or_default();
+        for r in Self::media_in(h.iter().map(|m| content_of(&m.body))) {
+            self.keep_forget(&r);
+        }
         self.with(async |d| Ok(d.clear_history(&hex)?)).await
     }
     async fn key_backup_id(&self) -> Option<String> {
@@ -1546,6 +1735,19 @@ impl Transport for MlsTransport {
     }
     async fn enable_recovery(&self) -> Result<String> {
         self.with(async |d| Ok(d.enable_recovery().await?)).await
+    }
+    async fn history_backup(&self) -> Result<Option<crate::HistoryBackup>> {
+        self.with(async |d| {
+            let h = d.history_backup();
+            Ok(Some(crate::HistoryBackup { on: h.on, here: h.here, last_at: h.at, chats: h.chats as u32, pieces: h.pieces as u32 }))
+        })
+        .await
+    }
+    async fn set_history_backup(&self, on: bool) -> Result<()> {
+        self.with(async |d| Ok(d.set_history_backup(on).await?)).await
+    }
+    async fn history_backup_now(&self) -> Result<usize> {
+        self.with(async |d| Ok(d.history_backup_now().await?)).await
     }
     async fn recover(&self, key: &str) -> Result<()> {
         let mut g = self.0.dev.lock().await;

@@ -36,6 +36,7 @@ const _noticeKeys = [
   'in_app_sound',
   'in_app_preview',
   'in_app_vibrate',
+  'notify_reactions',
   'lock_name',
   'focus_on',
   'focus_from',
@@ -118,6 +119,7 @@ class NotificationsPage extends StatelessWidget {
           PrefSwitch('in_app_sound', key: const Key('in-app-sound'), title: l.inAppSound, fallback: true),
           PrefSwitch('in_app_vibrate', key: const Key('in-app-vibrate'), title: l.inAppVibrate, fallback: true),
           PrefSwitch('in_app_preview', key: const Key('in-app-preview'), title: l.inAppPreview, fallback: true),
+          PrefSwitch('notify_reactions', key: const Key('notify-reactions'), title: l.reactionNotices, fallback: true),
         ]),
         // Telegram tip 185: what the red number on 대화 (and the app icon) counts.
         group(context, header: l.iconBadgeHeader, footer: l.iconBadgeInfo, [

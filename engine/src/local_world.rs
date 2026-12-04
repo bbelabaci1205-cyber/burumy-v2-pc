@@ -318,7 +318,7 @@ async fn phone(people: &mut People, user: &str) -> Result<Engine> {
     // the server doesn't know them. Start that phone again.
     if e.is_logged_in() {
         let ds = crate::transport::mls::here::ds().await?;
-        if ds.uik_get(burumy_mls_proto::UikGet { user: user.to_string() }).is_err() {
+        if ds.uik_get(burumy_mls_proto::UikGet { user: user.to_string(), find: None }).is_err() {
             let _ = e.logout().await;
         }
     }
@@ -443,6 +443,31 @@ fn media_of(op: &Value) -> Result<Media> {
     Ok(Media { at, len, mime: m[2].as_str().unwrap_or_default().to_string() })
 }
 
+/// The preview's files inside a card ({"$upload": [at, len, mime]}), in order.
+fn card_files(v: &Value, out: &mut Vec<Value>) {
+    match v {
+        Value::Object(o) => match o.get("$upload") {
+            Some(m) => out.push(m.clone()),
+            None => o.values().for_each(|x| card_files(x, out)),
+        },
+        Value::Array(a) => a.iter().for_each(|x| card_files(x, out)),
+        _ => {}
+    }
+}
+
+fn put_card_files(v: &mut Value, sent: &mut impl Iterator<Item = Value>) {
+    match v {
+        Value::Object(o) if o.contains_key("$upload") => {
+            if let Some(f) = sent.next() {
+                *v = f;
+            }
+        }
+        Value::Object(o) => o.values_mut().for_each(|x| put_card_files(x, sent)),
+        Value::Array(a) => a.iter_mut().for_each(|x| put_card_files(x, sent)),
+        _ => {}
+    }
+}
+
 /// One script step. Returns how much of the turn it used.
 async fn step(me: &Engine, people: &mut People, play: &mut Play, op: &Value) -> Result<usize> {
     let key = s(op, "room");
@@ -504,6 +529,10 @@ async fn step(me: &Engine, people: &mut People, play: &mut Play, op: &Value) -> 
             Some(e.send_voice(&r, mime(&m), bytes(&m)?, op["ms"].as_u64().unwrap_or(1000), &wave).await?)
         }
         "sticker" => Some(e.send_sticker(&r, s(op, "sticker")).await?),
+        "bubble" => {
+            let m = media_of(op)?;
+            Some(e.send_bubble(&r, s(op, "kind"), mime(&m), bytes(&m)?).await?)
+        }
         "poll" => {
             let answers: Vec<String> = op["answers"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default();
             let quiz = op["quiz"].as_u64().map(|x| x as u32);
@@ -537,7 +566,7 @@ async fn step(me: &Engine, people: &mut People, play: &mut Play, op: &Value) -> 
         }
         "edit" => {
             let to = target("to").ok_or_else(|| anyhow!("edit: no message"))?;
-            e.edit(&r, &to, s(op, "body")).await?;
+            e.edit_in(&r, &to, s(op, "body"), false).await?;
             None
         }
         "pin" => {
@@ -590,6 +619,17 @@ async fn step(me: &Engine, people: &mut People, play: &mut Play, op: &Value) -> 
         "card" => {
             // A card pointing at a message (고정 알림) names it by its script id.
             let mut data: Value = serde_json::from_str(s(op, "data"))?;
+            // Files inside the card (a sticker set, a photo suggestion, an
+            // import's parts) come as the preview's bytes: sent up locked
+            // now, the card carries their place and key like the app's.
+            let mut files = vec![];
+            card_files(&data, &mut files);
+            let mut sent = vec![];
+            for m in files {
+                let m = media_of(&json!({ "media": m }))?;
+                sent.push(serde_json::from_str::<Value>(&e.upload_encrypted(bytes(&m)?).await?)?);
+            }
+            put_card_files(&mut data, &mut sent.into_iter());
             if let Some(id) = data["id"].as_str().and_then(|i| play.ids.get(&format!("{key}/{i}"))) {
                 data["id"] = json!(id);
             }

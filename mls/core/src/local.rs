@@ -10,8 +10,9 @@ impl<D: DsApi> Device<D> {
     /// Is there someone with this exact id? (Counts as a phone-book
     /// lookup; there is no list of people to browse, by design.)
     pub async fn user_exists(&self, user: &str) -> Result<bool> {
-        match self.ds.uik_get(UikGet { user: user.to_string() }).await {
-            Ok(_) => Ok(true),
+        // A person who hid their ID shows only to someone with their code.
+        match self.ds.uik_get(UikGet { user: user.to_string(), find: self.find_for(user) }).await {
+            Ok(k) => Ok(k.open),
             Err(e) if e.code == 404 => Ok(false),
             Err(e) => Err(e.into()),
         }

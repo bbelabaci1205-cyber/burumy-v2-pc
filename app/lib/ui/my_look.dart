@@ -5,6 +5,8 @@
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../core/app_state.dart';
 import '../design/tokens.dart';
@@ -14,6 +16,53 @@ import 'glass.dart';
 import 'ios.dart';
 import 'name_colors.dart';
 import 'settings_kit.dart';
+import 'wide.dart';
+import 'chat_row_actions.dart' show showInfoBanner;
+
+/// Tests hand in a photo instead of the gallery.
+@visibleForTesting
+Future<Uint8List?> Function()? debugRoomPhoto;
+
+/// Group info > 이 그룹에서 내 사진 (v1, new engine): a photo only this
+/// group sees (locked like a message), or back to my usual photo.
+Future<void> pickRoomPhoto(BuildContext context, String roomId) async {
+  final l = L.of(context);
+  final s = AppScope.read(context);
+  final has = s.memberPhoto(roomId, s.backend.userId ?? '') != null;
+  final pick = await showCupertinoModalPopup<String>(
+    context: context,
+    useRootNavigator: !Wide.on,
+    builder: (c) => IosActionSheet(
+      title: Text(l.roomPhotoMine),
+      message: Text(l.roomPhotoMineInfo),
+      actions: [
+        CupertinoActionSheetAction(key: const Key('room-photo-pick'), onPressed: () => Navigator.pop(c, 'pick'), child: Text(l.roomPhotoPick)),
+        if (has)
+          CupertinoActionSheetAction(
+            key: const Key('room-photo-remove'),
+            isDestructiveAction: true,
+            onPressed: () => Navigator.pop(c, 'remove'),
+            child: Text(l.roomPhotoRemove),
+          ),
+      ],
+      cancelButton: CupertinoActionSheetAction(onPressed: () => Navigator.pop(c), child: Text(l.cancel)),
+    ),
+  );
+  try {
+    if (pick == 'remove') await s.setMyRoomPhoto(roomId, null);
+    if (pick != 'pick') return;
+    final Uint8List? bytes;
+    if (debugRoomPhoto != null) {
+      bytes = await debugRoomPhoto!();
+    } else {
+      final x = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 800, maxHeight: 800, imageQuality: 85);
+      bytes = x == null ? null : await x.readAsBytes();
+    }
+    if (bytes != null && bytes.isNotEmpty) await s.setMyRoomPhoto(roomId, bytes);
+  } catch (_) {
+    if (context.mounted) showInfoBanner(context, l.roomPhotoMine, l.roomPhotoFailed);
+  }
+}
 
 /// Settings > 모양 > 이름 색: 8 colours (or automatic), used in every group.
 class NameColorPage extends StatefulWidget {

@@ -30,7 +30,12 @@ class Avatar extends StatelessWidget {
     this.roomId,
     this.owner,
     this.photo,
+    this.inRoom,
   });
+
+  /// A person in this group: their photo for this group, if they set one
+  /// (방마다 다른 프로필 사진).
+  final String? inRoom;
 
   /// A photo handed in directly (a public link's room before joining).
   final Uint8List? photo;
@@ -156,7 +161,12 @@ class Avatar extends StatelessWidget {
     // A photo I chose for them first, else the one they share with me.
     // A group/channel: the photo its admins set (그룹·채널 사진).
     final rid = roomId;
-    final mine = photo ?? (userId != null ? myPhotoFor(s, userId) ?? s.cardPhoto(userId!) : (squircle && rid != null ? s.roomPhoto(rid) : null));
+    final inR = inRoom;
+    final mine =
+        photo ??
+        (userId != null
+            ? myPhotoFor(s, userId) ?? (inR != null ? s.memberPhoto(inR, userId!) : null) ?? s.cardPhoto(userId!)
+            : (squircle && rid != null ? s.roomPhoto(rid) : null));
     if (mine != null) {
       return ClipPath(
         clipper: ShapeBorderClipper(shape: _shape(context)),

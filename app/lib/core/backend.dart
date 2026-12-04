@@ -1064,6 +1064,18 @@ class Reaction {
   final String? mine;
 }
 
+/// 반응 알림: someone reacted to my message.
+class ReactionNews {
+  const ReactionNews({required this.roomId, required this.userId, required this.key, required this.eventId, required this.time});
+  final String roomId;
+  final String userId;
+  final String key;
+
+  /// My message they reacted to.
+  final String eventId;
+  final DateTime time;
+}
+
 class Member {
   const Member({required this.userId, required this.name, required this.role, this.since});
   final String userId;
@@ -1175,6 +1187,12 @@ abstract class Backend {
   Future<String> createDirectChat(String userId, {String idKey = ''});
   Future<String> makeRecoveryKey();
   Future<bool> hasRecovery();
+
+  /// 대화 백업 (우리 서버, 암호화): [on, this phone does it, last backup
+  /// (s), chats, pieces]; empty when the server has none (old engine).
+  Future<List<int>> historyBackup();
+  Future<void> setHistoryBackup(bool on);
+  Future<int> historyBackupNow();
   Future<void> recover(String key);
 
   Future<List<Person>> contacts();
@@ -1822,6 +1840,14 @@ abstract class Backend {
   /// "아이디 검색 막기": strangers can't find me by ID or name (server rule).
   Future<void> setIdSearchHidden(bool on);
 
+  /// 아이디로 못 찾게 (new engine): my find code for my QR code and 대화
+  /// 링크 ('' = none needed), and one that came with someone's code/link.
+  Future<String> myFindCode() async => '';
+  Future<void> rememberFindCode(String userId, String code) async {}
+
+  /// 반응 알림: reactions to my messages since the last call.
+  Future<List<ReactionNews>> takeReactionNews() async => const [];
+
   /// My privacy settings kept in my account (all my devices and our server
   /// read them): device_idle_days, no_call_devices, no_id_search.
   Future<Map<String, dynamic>> accountPrivacy();
@@ -1871,6 +1897,11 @@ abstract class Backend {
 
   /// The room's photo, or null when it has none.
   Future<Uint8List?> roomPhoto(String roomId);
+
+  /// 방마다 다른 프로필 사진 (v1, new engine): my photo in this group only
+  /// (null = my usual one), and someone's (null: they use their usual one).
+  Future<void> setMyRoomPhoto(String roomId, List<int>? photo);
+  Future<Uint8List?> roomMemberPhoto(String roomId, String userId);
 
   /// Admin's phone: re-sends the photo so people who joined later can open
   /// it. True when it sent one.

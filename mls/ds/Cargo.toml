@@ -9,7 +9,7 @@ publish.workspace = true
 # The network server (HTTP, push wake-ups). Off = only the `Ds` store and
 # rules, e.g. inside the browser for the web preview's demo (no network).
 default = ["server"]
-server = ["dep:tokio", "dep:axum"]
+server = ["dep:tokio", "dep:axum", "dep:ohttp", "dep:bhttp", "dep:tower", "dep:reqwest"]
 
 # Burumy delivery server (v0): mailboxes, phone book, change counter.
 # It stores and forwards opaque bytes only; it has no MLS code at all.
@@ -27,6 +27,11 @@ rusqlite = { version = "0.40.2", features = ["bundled", "serialize"] }
 # Clock that also works in the browser (same as std elsewhere; MIT/Apache).
 web-time = "1.1"
 voprf.workspace = true
+# Step 11: Oblivious HTTP gateway (server side) and the small relay.
+ohttp = { workspace = true, optional = true }
+bhttp = { workspace = true, optional = true }
+tower = { version = "0.5", default-features = false, features = ["util"], optional = true }
+reqwest = { workspace = true, optional = true }
 # Random for the call ticket proofs (voprf's rand_core line).
 rand_core_06 = { package = "rand_core", version = "0.6" }
 
@@ -39,6 +44,11 @@ required-features = ["server"]
 openmls_traits.workspace = true
 burumy_mls = { path = "../core", features = ["test-hooks"] }
 tokio = { workspace = true, features = ["full"] }
+
+[[bin]]
+name = "burumy-relay"
+path = "src/bin/relay.rs"
+required-features = ["server"]
 
 [[bin]]
 name = "burumy-wake-opener"

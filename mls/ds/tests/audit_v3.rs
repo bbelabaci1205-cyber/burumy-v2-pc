@@ -52,7 +52,7 @@ async fn a2_member_cant_plant_fake_identity() {
     // The attacker makes a fake "dave" on a server of its own.
     let other = Local(Arc::new(Ds::new()));
     let _fake = Device::create("dave", "evil", other.clone(), mem()).await.unwrap();
-    let card = other.0.claim(Claim { user: "dave".into() }).unwrap().devices.remove(0);
+    let card = other.0.claim(Claim { user: "dave".into(), find: None, pass: None, ask: None }).unwrap().devices.remove(0);
     let chat = a.create_chat().await.unwrap();
     a.add(&chat, &["carol"]).await.unwrap();
     sync_all(&mut [&mut a, &mut c]).await;
@@ -78,7 +78,7 @@ async fn s1_lookups_cant_lock_a_person_out() {
     let _v = Device::create("victim", "phone", l.clone(), mem()).await.unwrap();
     // A stranger: 30 lookups (no account needed).
     for _ in 0..30 {
-        let _ = ds.uik_get(UikGet { user: "victim".into() });
+        let _ = ds.uik_get(UikGet { user: "victim".into(), find: None });
     }
     // A friend now wants to start a chat with the victim.
     let mut f = Device::create("friend", "phone", l.clone(), mem()).await.unwrap();

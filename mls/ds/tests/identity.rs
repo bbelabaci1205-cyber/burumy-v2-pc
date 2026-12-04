@@ -170,7 +170,7 @@ async fn lying_server_cannot_swap_a_known_person() {
     // hands Bob that card instead.
     let other = Local(Arc::new(Ds::new()));
     let _m = Device::create("alice", "tablet", other.clone(), mem()).await.unwrap();
-    let fake = other.claim(Claim { user: "alice".into() }).await.unwrap();
+    let fake = other.claim(Claim { user: "alice".into(), find: None, pass: None, ask: None }).await.unwrap();
     *lying.fake_claim.lock().unwrap() = Some(fake);
     let chat2 = b.create_chat().await.unwrap();
     let r = b.add(&chat2, &["alice"]).await;
@@ -186,7 +186,7 @@ async fn card_with_a_broken_certificate_is_refused() {
     let _a = Device::create("alice", "phone", real.clone(), mem()).await.unwrap();
     // The lying server says Carol's card is Alice's.
     let _c = Device::create("carol", "phone", real.clone(), mem()).await.unwrap();
-    let mut fake = real.claim(Claim { user: "carol".into() }).await.unwrap();
+    let mut fake = real.claim(Claim { user: "carol".into(), find: None, pass: None, ask: None }).await.unwrap();
     fake.devices[0].device = "phone".into();
     *lying.fake_claim.lock().unwrap() = Some(fake);
     let chat = b.create_chat().await.unwrap();

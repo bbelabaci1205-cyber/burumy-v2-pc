@@ -20,6 +20,7 @@ import 'app_lock_page.dart';
 import 'chat_row_actions.dart' show showInfoBanner;
 import 'common.dart' show paletteOf;
 import 'ios_route.dart';
+import 'panel.dart';
 import 'settings_kit.dart';
 import 'wide.dart';
 
@@ -43,7 +44,8 @@ class PcSafety {
 
   static bool listed(AppState s) => here && s.on(rowPref, fallback: true);
 
-  static Future<void> open(BuildContext context) => paneNav(context).push(IosPageRoute<void>(builder: (_) => const PcSafetyPage()));
+  static Future<void> open(BuildContext context) =>
+      Panel.fits(context) ? Panel.open(context, const PcSafetyPage()) : paneNav(context).push(IosPageRoute<void>(builder: (_) => const PcSafetyPage()));
 
   /// First start on this PC: open the page once.
   static Future<void> maybeShow(BuildContext context) async {
@@ -52,7 +54,7 @@ class PcSafety {
     if (s.on(shownPref)) return;
     await s.setOn(shownPref, true);
     if (!context.mounted) return;
-    await Navigator.of(context).push(IosPageRoute(builder: (_) => const PcSafetyPage()));
+    await open(context);
   }
 
   /// Windows' own settings pages.
@@ -96,7 +98,7 @@ class PcSafetyPage extends StatelessWidget {
             icon: CupertinoIcons.lock_shield_fill,
             title: l.appLock,
             subtitle: l.pcSafetyLockWhy,
-            onTap: () => Navigator.of(context).push(IosPageRoute(builder: (_) => const AppLockPage())),
+            onTap: () => Panel.open(context, const AppLockPage()),
           ),
           NavRow(
             key: const Key('pc-safety-notify'),

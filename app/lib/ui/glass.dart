@@ -8,6 +8,7 @@ import 'package:flutter/cupertino.dart';
 
 import '../design/tokens.dart';
 import 'common.dart';
+import 'panel.dart' show PanelScope;
 import 'scroll_edge.dart';
 
 /// Frosted fill used by the round buttons and the tab bar.
@@ -184,7 +185,13 @@ class GlassBack extends StatelessWidget {
       // A tool page inside the attach card is the first page of its own
       // little navigator, so maybePop would do nothing (Eric 2026-12-02:
       // 위치 · 일정 ✕ didn't close). A ✕ always closes: pop that page too.
-      if (!await nav.maybePop() && close && nav != Navigator.of(context, rootNavigator: true)) nav.pop();
+      if (await nav.maybePop()) return;
+      // The first page of a centred card (PC settings): back closes the card.
+      if (context.mounted) {
+        final panel = PanelScope.of(context);
+        if (panel != null) return panel.close();
+      }
+      if (close && context.mounted && nav != Navigator.of(context, rootNavigator: true)) nav.pop();
     },
     onLongPress: onLongPress,
     child: close ? GlassCircle.icon(context, CupertinoIcons.xmark) : GlassCircle.icon(context, CupertinoIcons.chevron_back, size: Tokens.backChevron),
@@ -458,7 +465,9 @@ class _GlassTopBarState extends State<GlassTopBar> {
                     height: total,
                     child: ScrollEdgeFade(color: fadeTo, top: top, total: total, blur: !solid),
                   )
-                : Positioned.fill(child: ValueListenableBuilder<bool>(valueListenable: flag, builder: (_, on, _) => frost(on))),
+                : Positioned.fill(
+                    child: ValueListenableBuilder<bool>(valueListenable: flag, builder: (_, on, _) => frost(on)),
+                  ),
           Positioned.fill(child: bar),
         ],
       ),

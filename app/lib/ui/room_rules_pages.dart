@@ -563,6 +563,8 @@ class MentionList extends StatelessWidget {
 /// member-to-member chats (v1 "그룹 안 1:1 막기"). Says so; true if it was that.
 Future<bool> explainDmBlocked(BuildContext context, Object error) async {
   if (await explainStrike(context, error)) return true;
+  if (!context.mounted) return false;
+  if (await explainInviteLimit(context, error)) return true;
   if (!context.mounted || !RoomRules.isDmBlocked(error)) return false;
   await showCupertinoDialog<void>(
     useRootNavigator: !Wide.on,
@@ -570,6 +572,23 @@ Future<bool> explainDmBlocked(BuildContext context, Object error) async {
     builder: (c) => CupertinoAlertDialog(
       key: const Key('dm-blocked'),
       content: Text(L.of(c).memberDmBlocked),
+      actions: [CupertinoDialogAction(onPressed: () => Navigator.pop(c), child: Text(L.of(c).okButton))],
+    ),
+  );
+  return true;
+}
+
+/// 하루 초대 200명 (v1/v2 rule; new engine: anonymous invite passes) used
+/// up. Says so; true if it was that.
+Future<bool> explainInviteLimit(BuildContext context, Object error) async {
+  final t = error.toString();
+  if (!t.contains('invites used up today') && !t.contains('too many invites today')) return false;
+  await showCupertinoDialog<void>(
+    useRootNavigator: !Wide.on,
+    context: context,
+    builder: (c) => CupertinoAlertDialog(
+      key: const Key('invites-used-up'),
+      content: Text(L.of(c).invitesUsedUp),
       actions: [CupertinoDialogAction(onPressed: () => Navigator.pop(c), child: Text(L.of(c).okButton))],
     ),
   );

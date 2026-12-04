@@ -497,8 +497,38 @@ class AppState extends ChangeNotifier {
     if (a != null && !await a.noteLogin()) throw const AccountAlreadyHere();
   }
 
+  /// 아이디로 못 찾게 (new engine): my find code, put in my QR code and
+  /// 대화 링크 so they still reach me when my ID is hidden ('' = none).
+  String findCode = '';
+
+  /// 반응 알림 (v1): the newest reaction to my message, with who did it
+  /// (their name here), for the line at the top. [reactionSeq] goes up
+  /// with each one.
+  (ReactionNews, String)? reactionNotice;
+  int reactionSeq = 0;
+
+  Future<void> takeReactionNews() async {
+    final news = await backend.takeReactionNews();
+    if (news.isEmpty || !on('notify_reactions', fallback: true)) return;
+    final n = news.last;
+    var who = n.userId.split(':').first;
+    try {
+      who = (await backend.members(n.roomId)).where((m) => m.userId == n.userId).firstOrNull?.name ?? who;
+    } catch (_) {}
+    reactionNotice = (n, who);
+    reactionSeq++;
+    notifyListeners();
+  }
+
+  Future<void> loadFindCode() async {
+    try {
+      findCode = await backend.myFindCode();
+    } catch (_) {}
+  }
+
   Future<void> afterLogin() async {
     await _loadSettings();
+    unawaited(loadFindCode());
     unawaited(_idleTouch());
     notifyListeners();
     await refresh();
@@ -1228,6 +1258,37 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// 방마다 다른 프로필 사진: someone's photo for one group (asked at most
+  /// every 10 minutes; null = their usual photo).
+  final _memberPhotos = <String, Uint8List?>{};
+  final _memberPhotoAsked = <String, DateTime>{};
+
+  Uint8List? memberPhoto(String roomId, String userId) {
+    final k = '$roomId|$userId';
+    final asked = _memberPhotoAsked[k];
+    if (asked == null || DateTime.now().difference(asked) > const Duration(minutes: 10)) {
+      _memberPhotoAsked[k] = DateTime.now();
+      unawaited(() async {
+        try {
+          final ph = await backend.roomMemberPhoto(roomId, userId);
+          final now = ph == null || ph.isEmpty ? null : ph;
+          final old = _memberPhotos[k];
+          _memberPhotos[k] = now;
+          if (old?.length != now?.length) notifyListeners();
+        } catch (_) {}
+      }());
+    }
+    return _memberPhotos[k];
+  }
+
+  Future<void> setMyRoomPhoto(String roomId, Uint8List? bytes) async {
+    await backend.setMyRoomPhoto(roomId, bytes);
+    final k = '$roomId|${backend.userId}';
+    _memberPhotos[k] = bytes == null || bytes.isEmpty ? null : bytes;
+    _memberPhotoAsked[k] = DateTime.now();
+    notifyListeners();
+  }
+
   /// Admins: sets (or with null, takes off) the room photo.
   Future<void> setRoomPhoto(String roomId, Uint8List? bytes, {String mime = 'image/jpeg'}) async {
     await backend.setRoomPhoto(roomId, mime, bytes);
@@ -1506,6 +1567,7 @@ class AppState extends ChangeNotifier {
           await backend.sync();
           if (!_live || gen != _generation) break;
           await refresh();
+          await takeReactionNews();
           unawaited(backend.runExpiry().then((_) {}, onError: (_) {}));
         } catch (e, st) {
           ErrorLog.add(e, st);

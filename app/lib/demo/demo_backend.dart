@@ -284,7 +284,10 @@ class FakeBackend implements Backend {
   final peers = <String, String>{};
 
   @override
-  Future<String> makeRecoveryKey() async => 'abcd efgh ijkl';
+  Future<String> makeRecoveryKey() async {
+    recovery = true;
+    return 'abcd efgh ijkl';
+  }
 
   final files = <String, List<int>>{};
   DateTime? readAt;
@@ -292,6 +295,22 @@ class FakeBackend implements Backend {
 
   @override
   Future<bool> hasRecovery() async => recovery;
+
+  /// 대화 백업 (look-only): [on, here, last, chats, pieces].
+  List<int> history = [0, 0, 0, 0, 0];
+  @override
+  Future<List<int>> historyBackup() async => history;
+  @override
+  Future<void> setHistoryBackup(bool on) async {
+    if (on && !recovery) throw StateError('no recovery key');
+    history = on ? [1, 1, DateTime.now().millisecondsSinceEpoch ~/ 1000, 12, 14] : [0, 0, 0, 0, 0];
+  }
+
+  @override
+  Future<int> historyBackupNow() async {
+    history = [1, 1, DateTime.now().millisecondsSinceEpoch ~/ 1000, history[3], history[4]];
+    return 1;
+  }
   @override
   Future<void> recover(String key) async => recovery = true;
 
@@ -2473,6 +2492,21 @@ class FakeBackend implements Backend {
   @override
   Future<void> setIdSearchHidden(bool on) async => idSearchHidden = on;
 
+  /// 아이디로 못 찾게: the look-only preview has no server to hide from.
+  @override
+  Future<String> myFindCode() async => '';
+  @override
+  Future<void> rememberFindCode(String userId, String code) async {}
+
+  /// 반응 알림 (tests add some).
+  final reactionNews = <ReactionNews>[];
+  @override
+  Future<List<ReactionNews>> takeReactionNews() async {
+    final l = List.of(reactionNews);
+    reactionNews.clear();
+    return l;
+  }
+
   /// Account privacy settings (tests read them).
   final privacy = <String, dynamic>{};
   @override
@@ -2516,6 +2550,21 @@ class FakeBackend implements Backend {
 
   @override
   Future<Uint8List?> roomPhoto(String roomId) async => roomPhotos[roomId];
+
+  /// 방마다 다른 프로필 사진: '<room>|<user>' → photo.
+  final memberPhotos = <String, Uint8List>{};
+  @override
+  Future<void> setMyRoomPhoto(String roomId, List<int>? photo) async {
+    final k = '$roomId|$_me';
+    if (photo == null || photo.isEmpty) {
+      memberPhotos.remove(k);
+    } else {
+      memberPhotos[k] = Uint8List.fromList(photo);
+    }
+  }
+
+  @override
+  Future<Uint8List?> roomMemberPhoto(String roomId, String userId) async => memberPhotos['$roomId|$userId'];
 
   /// 멤버 태그 (556): tags people put on themselves, per room.
   final ownTags = <String, Map<String, String>>{};

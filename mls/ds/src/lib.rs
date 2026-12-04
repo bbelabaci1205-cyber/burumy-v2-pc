@@ -23,12 +23,18 @@ use openmls_traits::{
 };
 
 #[cfg(feature = "server")]
+pub mod admin;
+#[cfg(feature = "server")]
 pub mod http;
 /// v2's reserved-ID rules, the same file as the v2 name service (Eric
 /// 2026-12-02: "v2 규칙 그대로"): 5+ letters, 16 lists of held names.
 #[path = "../../../server/trust/src/names.rs"]
 pub mod names;
 pub mod opkey;
+#[cfg(feature = "server")]
+pub mod ohttp_gw;
+#[cfg(feature = "server")]
+pub mod relay;
 #[cfg(feature = "server")]
 pub mod wake;
 
@@ -169,6 +175,17 @@ pub struct Ds {
     call_seed: Vec<u8>,
     /// Tickets given today per person: (day, user -> count). Memory only.
     call_given: Mutex<(u64, std::collections::HashMap<String, u32>)>,
+    /// Channel day passes given per (user, day): (today, map). Memory only.
+    pass_given: Mutex<(u64, std::collections::HashMap<(String, u64), u32>)>,
+    /// Invite passes given today per person: (today, user -> count).
+    /// Memory only.
+    invite_given: Mutex<(u64, std::collections::HashMap<String, u32>)>,
+    /// 하루 초대 200명: claims need an invite pass or the person's own ask.
+    /// On unless BURUMY_DS_INVITE_RULES=off (mls/.cargo/config.toml, for
+    /// the older tests) or the in-page test world.
+    invite_rules: std::sync::atomic::AtomicBool,
+    /// Comments written per pass today: (today, pass -> count). Memory only.
+    pass_comments: Mutex<(u64, std::collections::HashMap<Vec<u8>, u32>)>,
     /// Real server: refuse push tokens that are not sealed to the wake
     /// opener (an app built without BURUMY_WAKE_PUB would otherwise leave
     /// the same token on every mailbox of a phone, linking them).
@@ -178,6 +195,8 @@ pub struct Ds {
 /// Views of one post one network address can add per hour (a family or a
 /// office behind one address still counts; a script can't inflate).
 pub const VIEWS_PER_ADDRESS: u32 = 8;
+const PASS_VIEW: i64 = 0;
+const PASS_REACT: i64 = 1;
 /// Most (address, post) pairs remembered per hour; past it, new views from
 /// unseen pairs are not counted until the hour turns.
 const VIEWS_REMEMBERED: usize = 500_000;
@@ -317,6 +336,11 @@ CREATE TABLE IF NOT EXISTS intro_qids (qid BLOB PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS gone (s TEXT PRIMARY KEY, until INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS secrets (name TEXT PRIMARY KEY, v BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS spent (t BLOB PRIMARY KEY, at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS hidden (user TEXT PRIMARY KEY, find BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS inv_spent (t BLOB PRIMARY KEY, day INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS suspended (user TEXT PRIMARY KEY, until INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS op_log (n INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, what TEXT NOT NULL, target TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS pass_uses (p BLOB NOT NULL, what INTEGER NOT NULL, id BLOB NOT NULL, seq INTEGER NOT NULL, day INTEGER NOT NULL, x BLOB NOT NULL DEFAULT x'', PRIMARY KEY (p, what, id, seq));
 ";
 
 /// Random for the ticket proofs from the server's own crypto (works in
@@ -390,6 +414,10 @@ impl Ds {
     pub fn change_count(&self) -> u64 {
         self.db.lk().total_changes()
     }
+    /// How many sealed backups (recovery and history pieces) are kept.
+    pub fn backup_rows(&self) -> Result<u64, DsError> {
+        self.db.lk().query_row("SELECT COUNT(*) FROM backups", [], |r| r.get::<_, i64>(0)).map(|n| n as u64).map_err(dberr)
+    }
     /// A server (in memory) from `export` bytes.
     pub fn import(bytes: &[u8]) -> rusqlite::Result<Self> {
         let mut c = Connection::open_in_memory()?;
@@ -435,6 +463,10 @@ impl Ds {
             oprf_seed: Mutex::new(seed),
             call_seed,
             call_given: Mutex::new(Default::default()),
+            pass_given: Mutex::new(Default::default()),
+            pass_comments: Mutex::new(Default::default()),
+            invite_given: Mutex::new(Default::default()),
+            invite_rules: std::sync::atomic::AtomicBool::new(std::env::var("BURUMY_DS_INVITE_RULES").map(|v| v != "off").unwrap_or(true)),
             refuse_plain_wakes: Default::default(),
             wakes_out: Mutex::new(vec![]),
             wake_last: Mutex::new(Default::default()),
@@ -455,6 +487,10 @@ impl Ds {
     /// of sign-ups at once): no name rules, no sign-up limits.
     pub fn test_world(&self) {
         self.test_world.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+    /// Turns the invite-pass rule on or off (tests).
+    pub fn invite_rules(&self, on: bool) {
+        self.invite_rules.store(on, std::sync::atomic::Ordering::Relaxed);
     }
     /// Turns v2's ID rules on or off (tests).
     pub fn id_rules(&self, on: bool) {
@@ -631,6 +667,7 @@ impl Ds {
     /// Store my sealed profile (only the identity key of `user` may).
     pub fn profile_put(&self, r: ProfilePut) -> Result<(), DsError> {
         Self::fresh(r.ts)?;
+        self.not_suspended(&r.user)?;
         if r.blob.is_empty() || r.blob.len() > MAX_PROFILE {
             return Err(DsError::Bad("size"));
         }
@@ -728,7 +765,17 @@ impl Ds {
     /// A view as the TLS proxy saw it (`from` = network address). Over the
     /// per-address limit the call still answers "ok", it just isn't counted.
     pub fn feed_view_from(&self, r: FeedView, from: Option<&str>) -> Result<(), DsError> {
-        if let Some(a) = from {
+        // A day pass: one view per pass per post (500명 검수 CH1).
+        if let Some(p) = self.check_pass(r.pass.as_ref())? {
+            if !self.use_pass(&p, PASS_VIEW, &r.id, r.seq)? {
+                return Ok(());
+            }
+            return self.count_view(r);
+        }
+        // No pass and no address (through the relay): not counted, else one
+        // person could add 1000 views.
+        let Some(a) = from else { return Ok(()) };
+        {
             let hour = now_secs() / 3600;
             let mut g = self.views.lk();
             if g.0 != hour {
@@ -741,10 +788,15 @@ impl Ds {
             }
             g.1.insert(key, n + 1);
         }
-        self.feed_view(r)
+        self.count_view(r)
     }
 
+    /// A view with no address known (tests, the in-page world): pass rule.
     pub fn feed_view(&self, r: FeedView) -> Result<(), DsError> {
+        self.feed_view_from(r, None)
+    }
+
+    fn count_view(&self, r: FeedView) -> Result<(), DsError> {
         let n = self
             .db
             .lk()
@@ -758,6 +810,108 @@ impl Ds {
 
     /// Set, change or take back a reaction. The slot is the hash of the
     /// reacting phone's per-post handle, so only that person can change it.
+    fn put_react(&self, r: &FeedReact, slot: &[u8]) -> Result<(), DsError> {
+        self.db
+            .lk()
+            .execute(
+                "INSERT INTO feed_reacts (id, seq, slot, blob, n) VALUES (?1, ?2, ?3, ?4, \
+                 (SELECT COALESCE(MAX(n), 0) + 1 FROM feed_reacts WHERE id = ?1 AND seq = ?2)) \
+                 ON CONFLICT (id, seq, slot) DO UPDATE SET blob = excluded.blob, n = excluded.n",
+                params![r.id, r.seq as i64, slot, r.blob],
+            )
+            .map_err(dberr)?;
+        Ok(())
+    }
+
+    /// Check a day pass: Some(pass handle) when it is real and of today or
+    /// yesterday; None when there is none; refused when it is fake.
+    fn check_pass(&self, p: Option<&ChanPass>) -> Result<Option<Vec<u8>>, DsError> {
+        let Some(p) = p else { return Ok(None) };
+        let today = now_secs() / 86400;
+        if p.ticket.len() != 32 || p.output.len() != 64 || !(p.day == today || p.day + 1 == today) {
+            return Err(DsError::Forbidden);
+        }
+        let want = self.pass_server()?.evaluate(&chan_pass_input(p.day, &p.ticket)).map_err(|_| DsError::Forbidden)?;
+        if !ct_eq(want.as_slice(), &p.output) {
+            return Err(DsError::Forbidden);
+        }
+        let mut v = p.day.to_be_bytes().to_vec();
+        v.extend_from_slice(&p.ticket);
+        Ok(Some(self.sha256(&v)))
+    }
+
+    /// First use of this pass for (what, post)? Old days are cleared.
+    fn use_pass(&self, p: &[u8], what: i64, id: &[u8], seq: u64) -> Result<bool, DsError> {
+        Ok(self.use_pass_x(p, what, id, seq, &[])?.0)
+    }
+
+    /// (first use, earlier use was with the same `x`).
+    fn use_pass_x(&self, p: &[u8], what: i64, id: &[u8], seq: u64, x: &[u8]) -> Result<(bool, bool), DsError> {
+        let today = (now_secs() / 86400) as i64;
+        let c = self.db.lk();
+        c.execute("DELETE FROM pass_uses WHERE day < ?1", params![today - 1]).map_err(dberr)?;
+        let n = c
+            .execute(
+                "INSERT OR IGNORE INTO pass_uses (p, what, id, seq, day, x) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![p, what, id, seq as i64, today, x],
+            )
+            .map_err(dberr)?;
+        if n == 1 {
+            return Ok((true, true));
+        }
+        let old: Vec<u8> = c
+            .query_row("SELECT x FROM pass_uses WHERE p = ?1 AND what = ?2 AND id = ?3 AND seq = ?4", params![p, what, id, seq as i64], |r| r.get(0))
+            .map_err(dberr)?;
+        Ok((false, ct_eq(&old, x)))
+    }
+
+    fn pass_server(&self) -> Result<voprf::VoprfServer<voprf::Ristretto255>, DsError> {
+        voprf::VoprfServer::<voprf::Ristretto255>::new_from_seed(&self.call_seed, b"burumy channel passes v1").map_err(|_| DsError::Bad("key"))
+    }
+
+    /// Blind-sign day passes for a signed-in user (PASSES_PER_DAY per day).
+    pub fn feed_passes(&self, r: FeedPasses) -> Result<FeedPassesOk, DsError> {
+        use voprf::{BlindedElement, Group, Ristretto255};
+        Self::fresh(r.ts)?;
+        self.not_suspended(&r.user)?;
+        let today = now_secs() / 86400;
+        if r.blinded.is_empty() || r.blinded.len() > PASSES_PER_ASK || r.blinded.iter().any(|b| b.len() != 32) || !(r.day == today || r.day == today + 1) {
+            return Err(DsError::Bad("sizes"));
+        }
+        {
+            let c = self.db.lk();
+            let uik: Vec<u8> = c
+                .query_row("SELECT uik FROM users WHERE user = ?1", params![r.user], |x| x.get(0))
+                .optional()
+                .map_err(dberr)?
+                .ok_or(DsError::NotFound)?;
+            self.verify(&uik, &feed_passes_sig_text(&r.user, r.day, &r.blinded, r.ts), &r.sig)?;
+        }
+        let blinded: Vec<BlindedElement<Ristretto255>> =
+            r.blinded.iter().map(|b| BlindedElement::deserialize(b).map_err(|_| DsError::Bad("point"))).collect::<Result<_, _>>()?;
+        {
+            let mut g = self.pass_given.lk();
+            if g.0 != today {
+                *g = (today, Default::default());
+            }
+            let n = g.1.entry((r.user.clone(), r.day)).or_insert(0);
+            if *n + blinded.len() as u32 > PASSES_PER_DAY {
+                return Err(DsError::TooMany);
+            }
+            *n += blinded.len() as u32;
+        }
+        let server = self.pass_server()?;
+        let prepared: Vec<_> = server.batch_blind_evaluate_prepare(blinded.iter()).collect();
+        let res = server
+            .batch_blind_evaluate_finish::<_, _, Vec<_>>(&mut DsRng(&self.crypto), blinded.iter(), &prepared)
+            .map_err(|_| DsError::Bad("evaluate"))?;
+        Ok(FeedPassesOk {
+            public: Ristretto255::serialize_elem(server.get_public_key()).to_vec(),
+            evaluated: res.messages.map(|m| m.serialize().to_vec()).collect(),
+            proof: res.proof.serialize().to_vec(),
+        })
+    }
+
     pub fn feed_react(&self, r: FeedReact) -> Result<(), DsError> {
         if r.handle.len() != 32 || !(r.blob.is_empty() || r.blob.len() == REACT_BLOB) {
             return Err(DsError::Bad("sizes"));
@@ -774,6 +928,22 @@ impl Ds {
         if r.blob.is_empty() {
             c.execute("DELETE FROM feed_reacts WHERE id = ?1 AND seq = ?2 AND slot = ?3", params![r.id, r.seq as i64, slot]).map_err(dberr)?;
         } else {
+            // A new reaction needs a day pass, one per pass per post
+            // (500명 검수 CH2); changing my own one (same handle) doesn't.
+            let had: Option<i64> = c
+                .query_row("SELECT 1 FROM feed_reacts WHERE id = ?1 AND seq = ?2 AND slot = ?3", params![r.id, r.seq as i64, slot], |x| x.get(0))
+                .optional()
+                .map_err(dberr)?;
+            if had.is_none() {
+                drop(c);
+                let p = self.check_pass(r.pass.as_ref())?.ok_or(DsError::Forbidden)?;
+                // The same pass may put back its own reaction (same slot)
+                // after taking it back, but not add another one.
+                if !self.use_pass_x(&p, PASS_REACT, &r.id, r.seq, &slot)?.1 {
+                    return Err(DsError::TooMany);
+                }
+                return self.put_react(&r, &slot);
+            }
             // n orders reactions newest first (a change counts as new).
             c.execute(
                 "INSERT INTO feed_reacts (id, seq, slot, blob, n) VALUES (?1, ?2, ?3, ?4, \
@@ -791,13 +961,54 @@ impl Ds {
     /// from adding that person (v3 검수 S1). Fast guessing of ids is limited
     /// per network address in the TLS proxy.
     pub fn uik_get(&self, r: UikGet) -> Result<UikGetOk, DsError> {
+        let uik = {
+            let c = self.db.lk();
+            c.query_row("SELECT uik FROM users WHERE user = ?1", params![r.user], |x| x.get(0))
+                .optional()
+                .map_err(dberr)?
+                .ok_or(DsError::NotFound)?
+        };
+        let open = self.findable(&r.user, r.find.as_deref())?;
+        Ok(UikGetOk { uik, open })
+    }
+
+    /// "아이디로 못 찾게" (Eric 2026-12-03): only someone with the person's
+    /// find code (their QR / invite link, or a chat shared with them) can
+    /// start a chat with them by ID.
+    fn findable(&self, user: &str, find: Option<&str>) -> Result<bool, DsError> {
+        // Paused by the operator: nobody new can find or add them.
+        if self.is_suspended(user)? {
+            return Ok(false);
+        }
         let c = self.db.lk();
-        let uik = c
+        let want: Option<Vec<u8>> =
+            c.query_row("SELECT find FROM hidden WHERE user = ?1", params![user], |x| x.get(0)).optional().map_err(dberr)?;
+        Ok(match want {
+            None => true,
+            Some(w) => find.is_some_and(|f| f.len() <= 100 && ct_eq(&self.sha256(f.as_bytes()), &w)),
+        })
+    }
+
+    /// Turns hiding on (with the SHA-256 of the find code) or off.
+    pub fn dir_hide(&self, r: DirHide) -> Result<(), DsError> {
+        Self::fresh(r.ts)?;
+        if r.find_hash.as_ref().is_some_and(|h| h.len() != 32) {
+            return Err(DsError::Bad("find"));
+        }
+        let c = self.db.lk();
+        let uik: Vec<u8> = c
             .query_row("SELECT uik FROM users WHERE user = ?1", params![r.user], |x| x.get(0))
             .optional()
             .map_err(dberr)?
             .ok_or(DsError::NotFound)?;
-        Ok(UikGetOk { uik })
+        self.verify(&uik, &hide_sig_text(&r.user, r.find_hash.as_deref(), r.ts), &r.sig)?;
+        match &r.find_hash {
+            Some(h) => c
+                .execute("INSERT INTO hidden (user, find) VALUES (?1, ?2) ON CONFLICT (user) DO UPDATE SET find = excluded.find", params![r.user, h])
+                .map_err(dberr)?,
+            None => c.execute("DELETE FROM hidden WHERE user = ?1", params![r.user]).map_err(dberr)?,
+        };
+        Ok(())
     }
 
     // ---- public addresses ----
@@ -1033,12 +1244,38 @@ impl Ds {
         Ok(AddrSearchOk { items })
     }
 
+    /// The guard's list of listed addresses (see [AddrList]).
+    pub fn addr_list(&self, r: AddrList) -> Result<AddrListOk, DsError> {
+        let want = std::env::var("BURUMY_GUARD_KEY").unwrap_or_default();
+        if want.len() < 24 {
+            return Err(DsError::NotFound);
+        }
+        if !ct_eq(r.key.as_bytes(), want.as_bytes()) {
+            return Err(DsError::Forbidden);
+        }
+        let c = self.db.lk();
+        let mut q = c
+            .prepare("SELECT name, info, card FROM addrs WHERE info IS NOT NULL AND name > ?1 ORDER BY name LIMIT ?2")
+            .map_err(dberr)?;
+        let rows = q
+            .query_map(params![r.after, r.limit.clamp(1, 500)], |x| Ok((x.get::<_, String>(0)?, x.get::<_, String>(1)?, x.get::<_, Vec<u8>>(2)?)))
+            .map_err(dberr)?;
+        let mut items = vec![];
+        for row in rows {
+            let (name, info, card) = row.map_err(dberr)?;
+            let Ok(info) = serde_json::from_str::<AddrInfo>(&info) else { continue };
+            items.push(AddrHit { name, info, card });
+        }
+        Ok(AddrListOk { items })
+    }
+
     // ---- identity tokens ----
 
     /// A short-lived token proving "this is `user`" (signed with their
     /// identity key) to our small services.
     pub fn id_token(&self, r: IdToken) -> Result<IdTokenOk, DsError> {
         Self::fresh(r.ts)?;
+        self.not_suspended(&r.user)?;
         let uik = self.uik_of(&r.user).ok_or(DsError::NotFound)?;
         self.verify(&uik, &id_token_sig_text(&r.user, r.ts), &r.sig)?;
         let raw = self.crypto.random_vec(32).map_err(|_| DsError::Bad("random"))?;
@@ -1100,8 +1337,70 @@ impl Ds {
 
     /// Operator: a report is dealt with.
     pub fn report_done(&self, n: i64) -> Result<(), DsError> {
-        self.db.lk().execute("DELETE FROM reports WHERE n = ?1", params![n]).map_err(dberr)?;
+        let c = self.db.lk();
+        c.execute("DELETE FROM reports WHERE n = ?1", params![n]).map_err(dberr)?;
+        Self::log_op(&c, "report done", &n.to_string())
+    }
+
+    // ---- operator: pause an account (admin page) ----
+    // End-to-end encryption means the operator can't touch chats people
+    // already have. A paused account can't be found or added by anyone new,
+    // can't invite, sign in on a new phone, change its profile, get channel
+    // passes or ID tokens for our small services, until `until` (0 = for good).
+
+    fn is_suspended(&self, user: &str) -> Result<bool, DsError> {
+        let until: Option<i64> =
+            self.db.lk().query_row("SELECT until FROM suspended WHERE user = ?1", params![user], |x| x.get(0)).optional().map_err(dberr)?;
+        Ok(until.is_some_and(|u| u == 0 || u as u64 > now_secs()))
+    }
+
+    fn not_suspended(&self, user: &str) -> Result<(), DsError> {
+        if self.is_suspended(user)? { Err(DsError::Forbidden) } else { Ok(()) }
+    }
+
+    /// Operator: pause `user` until `until` (seconds; 0 = for good).
+    pub fn suspend(&self, user: &str, until: u64) -> Result<(), DsError> {
+        let c = self.db.lk();
+        c.execute("INSERT INTO suspended (user, until) VALUES (?1, ?2) ON CONFLICT (user) DO UPDATE SET until = excluded.until", params![user, until as i64])
+            .map_err(dberr)?;
+        Self::log_op(&c, "suspend", &format!("{user} until {until}"))
+    }
+
+    /// Operator: un-pause.
+    pub fn unsuspend(&self, user: &str) -> Result<(), DsError> {
+        let c = self.db.lk();
+        c.execute("DELETE FROM suspended WHERE user = ?1", params![user]).map_err(dberr)?;
+        Self::log_op(&c, "unsuspend", user)
+    }
+
+    /// Operator: paused accounts (user, until); ended ones are cleared.
+    pub fn suspended(&self) -> Result<Vec<(String, u64)>, DsError> {
+        let c = self.db.lk();
+        c.execute("DELETE FROM suspended WHERE until != 0 AND until <= ?1", params![now_secs() as i64]).map_err(dberr)?;
+        let mut q = c.prepare("SELECT user, until FROM suspended ORDER BY user").map_err(dberr)?;
+        let rows = q.query_map([], |x| Ok((x.get(0)?, x.get::<_, i64>(1)? as u64))).map_err(dberr)?;
+        rows.collect::<Result<_, _>>().map_err(dberr)
+    }
+
+    /// What the operator did (for app stores and a court order: what was
+    /// done and when; no chat content).
+    fn log_op(c: &Connection, what: &str, target: &str) -> Result<(), DsError> {
+        c.execute("INSERT INTO op_log (at, what, target) VALUES (?1, ?2, ?3)", params![now_secs() as i64, what, target]).map_err(dberr)?;
         Ok(())
+    }
+
+    /// Operator: note something done elsewhere (e.g. hidden through the
+    /// trust service).
+    pub fn note_op(&self, what: &str, target: &str) -> Result<(), DsError> {
+        Self::log_op(&self.db.lk(), what, target)
+    }
+
+    /// Operator: the log, newest first.
+    pub fn op_log(&self, limit: u32) -> Result<Vec<(u64, String, String)>, DsError> {
+        let c = self.db.lk();
+        let mut q = c.prepare("SELECT at, what, target FROM op_log ORDER BY n DESC LIMIT ?1").map_err(dberr)?;
+        let rows = q.query_map(params![limit], |x| Ok((x.get::<_, i64>(0)? as u64, x.get(1)?, x.get(2)?))).map_err(dberr)?;
+        rows.collect::<Result<_, _>>().map_err(dberr)
     }
 
     /// Identity key of a user, without counting a lookup (operator tools).
@@ -1112,6 +1411,21 @@ impl Ds {
     pub fn feed_comment(&self, r: FeedComment) -> Result<FeedCommentOk, DsError> {
         if r.handle.len() != 32 || r.blob.is_empty() || r.blob.len() > MAX_COMMENT_BLOB {
             return Err(DsError::Bad("sizes"));
+        }
+        // A comment needs a day pass; PASS_COMMENTS_PER_DAY per pass
+        // (500명 검수 CH3: 1000 junk comments from one person).
+        let p = self.check_pass(r.pass.as_ref())?.ok_or(DsError::Forbidden)?;
+        {
+            let today = now_secs() / 86400;
+            let mut g = self.pass_comments.lk();
+            if g.0 != today {
+                *g = (today, Default::default());
+            }
+            let n = g.1.entry(p).or_insert(0);
+            if *n >= PASS_COMMENTS_PER_DAY {
+                return Err(DsError::TooMany);
+            }
+            *n += 1;
         }
         let slot = self.sha256(&r.handle);
         let mut c = self.db.lk();
@@ -1358,6 +1672,7 @@ impl Ds {
         self.verify(&r.sign_pub, &publish_sig_text(&r), &r.sig)?;
         let ident = format!("{}/{}", r.user, r.device);
         self.verify(&r.uik_pub, &cert_payload(&ident, &r.sign_pub), &r.cert_sig)?;
+        self.not_suspended(&r.user)?;
         let intro = serde_json::to_string(&r.intro).map_err(|_| DsError::Bad("intro"))?;
         let mut c = self.db.lk();
         let owner: Option<Vec<u8>> = c
@@ -1591,6 +1906,95 @@ impl Ds {
         voprf::VoprfServer::<voprf::Ristretto255>::new_from_seed(&self.call_seed, b"burumy call tickets v1").map_err(|_| DsError::Bad("key"))
     }
 
+    fn invite_server(&self) -> Result<voprf::VoprfServer<voprf::Ristretto255>, DsError> {
+        voprf::VoprfServer::<voprf::Ristretto255>::new_from_seed(&self.call_seed, b"burumy invite passes v1").map_err(|_| DsError::Bad("key"))
+    }
+
+    /// Blind-sign invite passes for a signed-in user (at most
+    /// INVITE_PASSES_PER_DAY a day). The server sees only blinded points,
+    /// so a spent pass can't be tied back to the person.
+    pub fn invite_passes(&self, r: InvitePasses) -> Result<FeedPassesOk, DsError> {
+        use voprf::{BlindedElement, Group, Ristretto255};
+        Self::fresh(r.ts)?;
+        self.not_suspended(&r.user)?;
+        let today = now_secs() / 86400;
+        if r.blinded.is_empty() || r.blinded.len() > INVITE_PASSES_PER_ASK || r.blinded.iter().any(|b| b.len() != 32) || r.day != today {
+            return Err(DsError::Bad("sizes"));
+        }
+        {
+            let c = self.db.lk();
+            let uik: Vec<u8> = c
+                .query_row("SELECT uik FROM users WHERE user = ?1", params![r.user], |x| x.get(0))
+                .optional()
+                .map_err(dberr)?
+                .ok_or(DsError::NotFound)?;
+            self.verify(&uik, &invite_passes_sig_text(&r.user, r.day, &r.blinded, r.ts), &r.sig)?;
+        }
+        let blinded: Vec<BlindedElement<Ristretto255>> =
+            r.blinded.iter().map(|b| BlindedElement::deserialize(b).map_err(|_| DsError::Bad("point"))).collect::<Result<_, _>>()?;
+        {
+            let mut g = self.invite_given.lk();
+            if g.0 != today {
+                *g = (today, Default::default());
+            }
+            let n = g.1.entry(r.user.clone()).or_insert(0);
+            if *n + blinded.len() as u32 > INVITE_PASSES_PER_DAY {
+                return Err(DsError::TooMany);
+            }
+            *n += blinded.len() as u32;
+        }
+        let server = self.invite_server()?;
+        let prepared: Vec<_> = server.batch_blind_evaluate_prepare(blinded.iter()).collect();
+        let res = server
+            .batch_blind_evaluate_finish::<_, _, Vec<_>>(&mut DsRng(&self.crypto), blinded.iter(), &prepared)
+            .map_err(|_| DsError::Bad("evaluate"))?;
+        Ok(FeedPassesOk {
+            public: Ristretto255::serialize_elem(server.get_public_key()).to_vec(),
+            evaluated: res.messages.map(|m| m.serialize().to_vec()).collect(),
+            proof: res.proof.serialize().to_vec(),
+        })
+    }
+
+    /// May this claim add the person? Their own ask (signed by them, not
+    /// expired), or an invite pass of today or yesterday, used once. 429
+    /// with neither: the phone gets passes and tries again, or tells the
+    /// person today's invites are used up.
+    fn may_add(&self, r: &Claim) -> Result<(), DsError> {
+        if self.is_test_world() || !self.invite_rules.load(std::sync::atomic::Ordering::Relaxed) {
+            return Ok(());
+        }
+        if let Some(a) = &r.ask {
+            if a.until < now_secs() || a.until > now_secs() + ASK_SECS + 86400 || a.nonce.len() > 64 {
+                return Err(DsError::Forbidden);
+            }
+            let uik: Option<Vec<u8>> =
+                self.db.lk().query_row("SELECT uik FROM users WHERE user = ?1", params![r.user], |x| x.get(0)).optional().map_err(dberr)?;
+            // No such person: the same answer as a wrong signature (an ask
+            // is no way to test which IDs exist).
+            let Some(uik) = uik else { return Err(DsError::Forbidden) };
+            return self.verify(&uik, &ask_sig_text(&r.user, a.until, &a.nonce), &a.sig);
+        }
+        let Some(p) = &r.pass else { return Err(DsError::TooMany) };
+        let today = now_secs() / 86400;
+        if p.ticket.len() != 32 || p.output.len() != 64 || !(p.day == today || p.day + 1 == today) {
+            return Err(DsError::Forbidden);
+        }
+        let want = self.invite_server()?.evaluate(&invite_pass_input(p.day, &p.ticket)).map_err(|_| DsError::Forbidden)?;
+        if !ct_eq(want.as_slice(), &p.output) {
+            return Err(DsError::Forbidden);
+        }
+        let mut v = b"inv".to_vec();
+        v.extend_from_slice(&p.day.to_be_bytes());
+        v.extend_from_slice(&p.ticket);
+        let c = self.db.lk();
+        c.execute("DELETE FROM inv_spent WHERE day < ?1", params![today as i64 - 1]).map_err(dberr)?;
+        let n = c.execute("INSERT OR IGNORE INTO inv_spent (t, day) VALUES (?1, ?2)", params![self.sha256(&v), p.day as i64]).map_err(dberr)?;
+        if n == 0 {
+            return Err(DsError::Forbidden);
+        }
+        Ok(())
+    }
+
     /// Public half of the call-ticket key (phones pin the first one).
     pub fn call_key(&self) -> Result<CallKeyOk, DsError> {
         use voprf::Group;
@@ -1693,7 +2097,7 @@ impl Ds {
             }
         }
         self.login_fails.lk().remove(&r.user);
-        for t in ["users", "book", "cards", "logins", "login_tries", "profiles", "skels"] {
+        for t in ["users", "book", "cards", "logins", "login_tries", "profiles", "skels", "hidden"] {
             tx.execute(&format!("DELETE FROM {t} WHERE user = ?1"), params![r.user]).map_err(dberr)?;
         }
         tx.execute(
@@ -1738,6 +2142,11 @@ impl Ds {
         // Past the limit the person's phones still answer, with their last
         // card (handed out again, not used up): a stranger draining cards
         // can't stop friends from adding them (v3 검수 S1).
+        // Hidden and no right find code: the same answer as no such person.
+        self.may_add(&r)?;
+        if !self.findable(&r.user, r.find.as_deref())? {
+            return Err(DsError::NotFound);
+        }
         let keep_all = self.count_claim(&r.user).is_err();
         let mut c = self.db.lk();
         let tx = c.transaction().map_err(dberr)?;

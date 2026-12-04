@@ -31,6 +31,7 @@ pub mod signal;
 pub mod streak;
 pub mod topic;
 pub mod format;
+pub mod react_news;
 pub mod transport;
 pub mod verify;
 #[cfg(all(test, feature = "mls-active", not(target_arch = "wasm32")))]
@@ -131,6 +132,18 @@ pub struct CallPass {
     pub token: String,
     pub media_key: String,
     pub video: bool,
+}
+
+/// 대화 백업 (우리 서버, 암호화) as the settings screen shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HistoryBackup {
+    pub on: bool,
+    /// This phone puts the copy up.
+    pub here: bool,
+    /// Last finished backup (seconds; 0 = not yet).
+    pub last_at: u64,
+    pub chats: u32,
+    pub pieces: u32,
 }
 
 /// What the app shows for one message.
@@ -662,6 +675,9 @@ pub enum EditKind {
     Caption,
     /// A new photo, video or file: swapped in, or added to a text.
     Media,
+    /// 실시간 위치: a live place moves (only a live one, never a plain
+    /// place; shown as the same message, not as "edited").
+    Place,
 }
 
 fn is_media_kind(k: &str) -> bool {
@@ -675,6 +691,7 @@ fn is_media_kind(k: &str) -> bool {
 pub fn edit_rule(original_kind: &str, edit_kind: &str, same_file: bool, swaps_ok: bool) -> EditKind {
     match (original_kind, edit_kind) {
         ("text", "text") => EditKind::Text,
+        ("location", "location") => EditKind::Place,
         (o, e) if is_media_kind(o) && is_media_kind(e) && same_file && o == e => EditKind::Caption,
         (o, e) if (o == "text" || is_media_kind(o)) && is_media_kind(e) && swaps_ok => EditKind::Media,
         _ => EditKind::Refused,
@@ -955,6 +972,8 @@ pub struct Engine {
     opened_here: std::sync::Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
     /// Hidden signals waiting for the app (see signal.rs).
     signals: std::sync::Arc<std::sync::Mutex<Vec<signal::Signal>>>,
+    /// Reactions to my messages waiting for the app (see react_news.rs).
+    reaction_news: std::sync::Arc<std::sync::Mutex<Vec<react_news::ReactionNews>>>,
     /// When this phone last did its community rounds (per community).
     community_rounds: std::sync::Arc<std::sync::Mutex<std::collections::HashMap<String, u64>>>,
     /// Which rooms are communities (never changes for a room).
@@ -1007,6 +1026,7 @@ impl Engine {
             my_votes: Default::default(),
             my_cards: Default::default(),
             opened_here: Default::default(),
+            reaction_news: Default::default(),
             signals: Default::default(),
             new_phones: Default::default(),
             pc_orders: Default::default(),
@@ -1139,6 +1159,7 @@ impl Engine {
         Box::pin(self.on_pc_orders(b.lock_now, b.unlinked)).await;
         Box::pin(self.login_skips()).await;
         self.on_signals(&b.rooms);
+        Box::pin(self.on_reactions(&b.rooms)).await;
         Box::pin(self.community_duty(&self.community_rounds.clone())).await;
     }
 
@@ -2414,6 +2435,20 @@ impl Engine {
         self.t.enable_recovery().await
     }
 
+    /// 대화 백업 (우리 서버, 암호화): None when this server has none (old
+    /// engine: its own key backup).
+    pub async fn history_backup(&self) -> Result<Option<HistoryBackup>> {
+        self.t.history_backup().await
+    }
+    /// On needs the 대화 복구 키 or a log-in password first.
+    pub async fn set_history_backup(&self, on: bool) -> Result<()> {
+        self.t.set_history_backup(on).await
+    }
+    /// Back up now; returns the pieces put up.
+    pub async fn history_backup_now(&self) -> Result<usize> {
+        self.t.history_backup_now().await
+    }
+
     /// Opens old messages on a new device with the 대화 복구 키.
     pub async fn recover(&self, recovery_key: &str) -> Result<()> {
         self.t.recover(recovery_key).await
@@ -2497,6 +2532,12 @@ impl Engine {
         self.t.rooms(transport::Membership::Invited)
     }
 
+    /// Anyone may join (join rule "public"; the 공개방 지킴이 only stays in
+    /// these).
+    pub fn is_public_room(&self, room_id: &RoomId) -> bool {
+        self.room(room_id).is_some_and(|r| r.join_rule().as_deref() == Some("public"))
+    }
+
     /// Invitations to show (quiet people's invitations are left waiting).
     pub async fn visible_invites(&self) -> Vec<OwnedRoomId> {
         let q = self.quiet_state().await.unwrap_or_default();
@@ -2514,13 +2555,15 @@ impl Engine {
         } else {
             vec![]
         };
+        let blocked = self.t.blocked().await;
         let mut out = Vec::new();
         for id in self.t.rooms(transport::Membership::Invited) {
             let Some(r) = self.room(&id) else { continue };
             let inviter = r.inviter().await.map(|u| u.to_string());
+            // 차단한 사람의 초대는 보이지 않아요 (Matrix: the server drops them).
             if inviter
                 .as_ref()
-                .is_some_and(|u| self.is_quiet_user(u, &q) || self.is_stranger(u, &q))
+                .is_some_and(|u| blocked.contains(u) || self.is_quiet_user(u, &q) || self.is_stranger(u, &q))
                 || self.is_quiet(r.room_id(), &q).await
             {
                 continue;
@@ -2786,6 +2829,9 @@ impl Engine {
         use crate::format::events::room::EncryptedFile;
         let v: serde_json::Value = serde_json::from_str(file)?;
         let v = article::clean_file(&v).context("bad file reference")?;
+        if v["v"] == "mls0" {
+            return self.t.download(&MediaRef::Encrypted(v), false).await;
+        }
         let file: EncryptedFile = serde_json::from_value(v)?;
         self.t.download(&MediaRef::Encrypted(serde_json::to_value(&file)?), false).await
     }
@@ -5179,6 +5225,17 @@ impl Engine {
                 let same = url_of.get(&t.event_id).is_some() && url_of.get(&t.event_id) == url_of.get(&e.event_id);
                 match edit_rule(&t.kind, &e.kind, same, swaps_ok) {
                     EditKind::Refused => continue,
+                    EditKind::Place => {
+                        // Only a live place moves, and only while it is live
+                        // (the update keeps saying so); the newest wins.
+                        let live = |b: &Option<String>| b.as_deref().is_some_and(|x| x.contains(";live="));
+                        if !live(&t.body) || !live(&e.body) || t.edited_at.is_some_and(|at| at > e.ts) {
+                            continue;
+                        }
+                        t.body = e.body.clone();
+                        t.edited_at = Some(e.ts);
+                        continue;
+                    }
                     EditKind::Text => {
                         if t.first_body.is_none() {
                             t.first_body = t.body.clone();
@@ -6120,6 +6177,48 @@ impl Engine {
         Ok(())
     }
 
+    /// 방마다 다른 프로필 사진 (v1, gap sweep 2026-12-03): my photo in this
+    /// group only; None = back to my usual photo. The photo goes up locked
+    /// and its key rides in my member line, which only the new engine keeps
+    /// end-to-end encrypted (on Matrix the server could read that line, so
+    /// it is refused there).
+    pub async fn set_my_room_photo(&self, room_id: &RoomId, photo: Option<Vec<u8>>) -> Result<()> {
+        #[cfg(not(feature = "mls-active"))]
+        {
+            let _ = (room_id, photo);
+            anyhow::bail!("a photo for one chat needs the new engine");
+        }
+        #[cfg(feature = "mls-active")]
+        {
+            let room = self.room_or_err(room_id)?;
+            let mut content = self.my_member_content(&room).await?;
+            match photo {
+                Some(b) => {
+                    anyhow::ensure!(!b.is_empty() && b.len() <= 5 * 1024 * 1024, "photo size");
+                    let f = self.upload_encrypted(b).await?;
+                    content.insert("app.burumy.photo".into(), serde_json::from_str(&f)?);
+                }
+                None => {
+                    content.remove("app.burumy.photo");
+                }
+            }
+            let me = self.t.user_id().context("not logged in")?.to_owned();
+            room.send_state("m.room.member", me.as_str(), serde_json::Value::Object(content))
+                .await
+                .map_err(to_err)?;
+            Ok(())
+        }
+    }
+
+    /// Someone's photo for this group only (None: they use their usual one).
+    pub async fn room_member_photo(&self, room_id: &RoomId, user_id: &str) -> Result<Option<Vec<u8>>> {
+        let room = self.room_or_err(room_id)?;
+        let Some(raw) = room.state(kinds::MEMBER, user_id).await.map_err(to_err)? else { return Ok(None) };
+        let v: serde_json::Value = serde_json::from_str(&raw.to_string()).unwrap_or_default();
+        let Some(f) = v.pointer("/content/app.burumy.photo").filter(|f| f.is_object()) else { return Ok(None) };
+        Ok(Some(self.download_encrypted(&f.to_string()).await?))
+    }
+
     /// 멤버 태그 (tip 556): the short word I put next to my own name in this
     /// room, kept on my member event as "app.burumy.tag" (rooms where the
     /// admins allow it; a tag an admin gave me wins). "" removes it.
@@ -6512,6 +6611,11 @@ impl Engine {
     }
 
     pub async fn edit(&self, room_id: &RoomId, event_id: &str, text: &str) -> Result<()> {
+        self.edit_in(room_id, event_id, text, true).await
+    }
+
+    /// The preview world replays old samples (dated days ago): no window.
+    pub(crate) async fn edit_in(&self, room_id: &RoomId, event_id: &str, text: &str, window: bool) -> Result<()> {
         use format::events::room::message::ReplacementMetadata;
         let room = self.room_or_err(room_id)?;
         let eid = crate::EventId::parse(event_id)?;
@@ -6524,7 +6628,7 @@ impl Engine {
         let sent: u64 = parsed.origin_server_ts().get().into();
         let group = self.is_channel(room_id).await || room.joined_members_count() > 2;
         anyhow::ensure!(
-            edit_window_open(group, sent, now_ms()),
+            !window || edit_window_open(group, sent, now_ms()),
             "edit window closed"
         );
         let content = RoomMessageEventContent::text_plain(text)

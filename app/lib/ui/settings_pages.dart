@@ -66,6 +66,7 @@ import 'tidy_chats.dart';
 import 'swipe_settings.dart';
 import '../core/ai_age.dart';
 import 'ai_age_ui.dart';
+import 'panel.dart';
 import 'pc_safety.dart';
 
 // ---------------------------------------------------------------- appearance
@@ -1292,6 +1293,12 @@ class _PrivacyPageState extends State<PrivacyPage> {
     await load();
   }
 
+  /// App lock and 이 PC 지키기: a centred card on a big window (Eric 12-04).
+  Future<void> openCard(Widget page) async {
+    await Panel.open(context, page);
+    if (mounted) await load();
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = L.of(context);
@@ -1325,7 +1332,7 @@ class _PrivacyPageState extends State<PrivacyPage> {
             icon: CupertinoIcons.lock_fill,
             title: l.appLock,
             value: lockSet == true ? l.appLockOn : l.appLockOff,
-            onTap: () => open(const AppLockPage()),
+            onTap: () => openCard(const AppLockPage()),
           ),
           if (PcSafety.here)
             NavRow(
@@ -1333,14 +1340,14 @@ class _PrivacyPageState extends State<PrivacyPage> {
               color: Palette.tileOrange,
               icon: CupertinoIcons.desktopcomputer,
               title: l.pcSafetyTitle,
-              onTap: () => open(const PcSafetyPage()),
+              onTap: () => openCard(const PcSafetyPage()),
             ),
           NavRow(
             key: const Key('hide-delete-row'),
             color: Palette.tileBlue,
             icon: CupertinoIcons.eye_slash_fill,
             title: l.hideDeleteRow,
-            onTap: () => open(const AppLockPage()),
+            onTap: () => openCard(const AppLockPage()),
           ),
           NavRow(
             key: const Key('verify-row'),
@@ -1466,7 +1473,7 @@ class _PrivacyPageState extends State<PrivacyPage> {
         ]),
         // 4b. 아이디 검색 막기 (v1): our server hides me from strangers' search.
         group(context, footer: l.noIdSearchInfo, [
-          PrefSwitch('no_id_search', title: l.noIdSearch, onChanged: (v) => s.backend.setIdSearchHidden(v).catchError((_) {})),
+          PrefSwitch('no_id_search', title: l.noIdSearch, onChanged: (v) => s.backend.setIdSearchHidden(v).then((_) => s.loadFindCode()).catchError((_) {})),
           NavRow(key: const Key('id-key-row'), title: l.idKey, value: s.pref(IdKey.pref, '').isEmpty ? l.stateOff : l.stateOn, page: (_) => const IdKeyPage()),
         ]),
         // 4c. 메시지 요청 (v1): strangers' 1:1 chats wait in their own row.

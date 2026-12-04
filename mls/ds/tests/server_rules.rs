@@ -104,12 +104,12 @@ fn phone_book_owner() {
     // u's own key can add a second phone.
     ds.publish(mk("d4", &sk2, &pk2, &uik_sk, &uik_pk, vec![vec![4]])).unwrap();
     // Cards are used once; the last one stays.
-    assert_eq!(ds.claim(Claim { user: "uu".into() }).unwrap().devices.len(), 2);
+    assert_eq!(ds.claim(Claim { user: "uu".into(), find: None, pass: None, ask: None }).unwrap().devices.len(), 2);
     let ds = Ds::new();
     ds.publish(mk("d", &sk, &pk, &uik_sk, &uik_pk, vec![vec![1], vec![2]])).unwrap();
-    assert_eq!(ds.claim(Claim { user: "uu".into() }).unwrap().devices[0].key_package, vec![1]);
-    assert_eq!(ds.claim(Claim { user: "uu".into() }).unwrap().devices[0].key_package, vec![2]);
-    assert_eq!(ds.claim(Claim { user: "uu".into() }).unwrap().devices[0].key_package, vec![2]);
+    assert_eq!(ds.claim(Claim { user: "uu".into(), find: None, pass: None, ask: None }).unwrap().devices[0].key_package, vec![1]);
+    assert_eq!(ds.claim(Claim { user: "uu".into(), find: None, pass: None, ask: None }).unwrap().devices[0].key_package, vec![2]);
+    assert_eq!(ds.claim(Claim { user: "uu".into(), find: None, pass: None, ask: None }).unwrap().devices[0].key_package, vec![2]);
 }
 
 #[test]
@@ -122,14 +122,14 @@ fn phone_book_lookup_limit() {
     rt.block_on(async {
         let _v = burumy_mls::Device::create("victim", "phone", common::Local(ds.clone()), common::mem()).await.unwrap();
     });
-    let kp = |ds: &Ds| ds.claim(Claim { user: "victim".into() }).unwrap().devices.remove(0).key_package;
+    let kp = |ds: &Ds| ds.claim(Claim { user: "victim".into(), find: None, pass: None, ask: None }).unwrap().devices.remove(0).key_package;
     let first: Vec<_> = (0..3).map(|_| kp(&ds)).collect();
     assert!(first[0] != first[1] && first[1] != first[2], "cards used up one by one");
     let later: Vec<_> = (0..5).map(|_| kp(&ds)).collect();
     assert!(later.iter().all(|k| *k == later[0]), "past the limit: the same last card");
-    assert_eq!(ds.uik_get(UikGet { user: "victim".into() }).map(|_| ()), Ok(()));
+    assert_eq!(ds.uik_get(UikGet { user: "victim".into(), find: None }).map(|_| ()), Ok(()));
     // Unknown ids: just not found (guessing is limited per address in the proxy).
-    assert_eq!(ds.claim(Claim { user: "nobody".into() }).err(), Some(DsError::NotFound));
+    assert_eq!(ds.claim(Claim { user: "nobody".into(), find: None, pass: None, ask: None }).err(), Some(DsError::NotFound));
 }
 
 #[test]
@@ -254,7 +254,7 @@ async fn first_contact_mailbox_is_small() {
     use burumy_ds::MAX_INTRO_BYTES;
     let server = std::sync::Arc::new(Ds::new());
     let _v = burumy_mls::Device::create("vic", "phone", common::Local(server.clone()), common::mem()).await.unwrap();
-    let intro = server.claim(Claim { user: "vic".into() }).unwrap().devices[0].intro.clone();
+    let intro = server.claim(Claim { user: "vic".into(), find: None, pass: None, ask: None }).unwrap().devices[0].intro.clone();
     let mut n = 0;
     while server.send(Send { qid: intro.qid.clone(), token: intro.token.clone(), blob: vec![1; MAX_BLOB] }).is_ok() {
         n += 1;

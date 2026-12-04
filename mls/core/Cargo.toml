@@ -9,7 +9,7 @@ publish.workspace = true
 [features]
 default = ["http"]
 # Talk to a real server over HTTPS (off for in-process tests / web later).
-http = ["dep:reqwest"]
+http = ["dep:reqwest", "dep:ohttp", "dep:bhttp"]
 # Lets tests act like a phone that ignores the rules (never in an app build).
 test-hooks = []
 # Test page only (engine `mls-local`): messages can be sent "as of" earlier,
@@ -27,6 +27,9 @@ serde_json.workspace = true
 base64.workspace = true
 thiserror.workspace = true
 reqwest = { workspace = true, optional = true }
+# Optional relay (step 11): requests wrapped so the server can't see my IP.
+ohttp = { workspace = true, optional = true }
+bhttp = { workspace = true, optional = true }
 # Phone database: SQLite (bundled, MIT) + Argon2id for the passphrase (MIT/Apache).
 rusqlite = { version = "0.40.2", features = ["bundled", "serialize"] }
 argon2 = "0.5"

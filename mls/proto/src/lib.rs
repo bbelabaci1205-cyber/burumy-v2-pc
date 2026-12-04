@@ -154,6 +154,118 @@ pub struct Publish {
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct Claim {
     pub user: String,
+    /// "아이디로 못 찾게" (Eric 2026-12-03): the person's find code, from
+    /// their QR / invite link or a chat shared with them. A person who
+    /// turned hiding on is "not found" without it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub find: Option<String>,
+    /// 하루 초대 200명 (v1/v2 rule): an anonymous invite pass, spent here.
+    /// The server can't tell whose pass it is, so it never learns who
+    /// added whom; it only knows one account can't add more than
+    /// INVITE_PASSES_PER_DAY people a day.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pass: Option<ChanPass>,
+    /// Instead of a pass: a token the person being added handed out
+    /// themselves (they asked to come in: an invite link, a join request,
+    /// their own new phone). See [Ask].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask: Option<Ask>,
+}
+
+/// Invites one account may send a day (v1 and v2: 200).
+pub const INVITE_PASSES_PER_DAY: u32 = 200;
+/// Invite passes asked for at once.
+pub const INVITE_PASSES_PER_ASK: usize = 20;
+/// How long an ask token works (a join request may wait for an admin).
+pub const ASK_SECS: u64 = 30 * 24 * 3600;
+
+/// What the VOPRF runs on for an invite pass (own key and words, so a
+/// channel pass is no invite pass).
+pub fn invite_pass_input(day: u64, ticket: &[u8]) -> Vec<u8> {
+    let mut v = b"burumy invite pass v1".to_vec();
+    v.extend_from_slice(&day.to_be_bytes());
+    v.extend_from_slice(ticket);
+    v
+}
+/// Ask for blind-signed invite passes for `day` (signed with my identity key).
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct InvitePasses {
+    pub user: String,
+    pub day: u64,
+    #[serde(with = "b64s")]
+    pub blinded: Vec<Vec<u8>>,
+    pub ts: u64,
+    #[serde(with = "b64")]
+    pub sig: Vec<u8>,
+}
+pub fn invite_passes_sig_text(user: &str, day: u64, blinded: &[Vec<u8>], ts: u64) -> Vec<u8> {
+    let mut v = b"burumy-ds-v0 invite passes".to_vec();
+    v.extend_from_slice(&(user.len() as u32).to_be_bytes());
+    v.extend_from_slice(user.as_bytes());
+    v.extend_from_slice(&day.to_be_bytes());
+    for b in blinded {
+        v.extend_from_slice(&(b.len() as u32).to_be_bytes());
+        v.extend_from_slice(b);
+    }
+    v.extend_from_slice(&ts.to_be_bytes());
+    v
+}
+/// "Whoever shows this may add me until `until`", signed with my
+/// identity key. It goes inside my join request (or my new phone's
+/// rejoin), so the admin who lets me in spends no invite of their own.
+/// The server keeps nothing: it checks the signature at the claim.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Ask {
+    pub until: u64,
+    #[serde(with = "b64")]
+    pub nonce: Vec<u8>,
+    #[serde(with = "b64")]
+    pub sig: Vec<u8>,
+}
+pub fn ask_sig_text(user: &str, until: u64, nonce: &[u8]) -> Vec<u8> {
+    let mut v = b"burumy-ds-v0 ask".to_vec();
+    for s in [user.as_bytes(), nonce] {
+        v.extend_from_slice(&(s.len() as u32).to_be_bytes());
+        v.extend_from_slice(s);
+    }
+    v.extend_from_slice(&until.to_be_bytes());
+    v
+}
+
+/// Turns "아이디로 못 찾게" on (`find_hash` = SHA-256 of the find code) or
+/// off (None), signed with the person's identity key.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct DirHide {
+    pub user: String,
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "b64_opt")]
+    pub find_hash: Option<Vec<u8>>,
+    pub ts: u64,
+    #[serde(with = "b64")]
+    pub sig: Vec<u8>,
+}
+pub fn hide_sig_text(user: &str, find_hash: Option<&[u8]>, ts: u64) -> Vec<u8> {
+    let mut v = b"burumy-ds-v0 hide".to_vec();
+    for s in [user.as_bytes(), find_hash.unwrap_or_default()] {
+        v.extend_from_slice(&(s.len() as u32).to_be_bytes());
+        v.extend_from_slice(s);
+    }
+    v.extend_from_slice(&ts.to_be_bytes());
+    v
+}
+
+pub mod b64_opt {
+    use serde::{Deserialize, Deserializer, Serializer};
+    pub fn serialize<S: Serializer>(v: &Option<Vec<u8>>, s: S) -> Result<S::Ok, S::Error> {
+        match v {
+            Some(b) => super::b64::serialize(b, s),
+            None => s.serialize_none(),
+        }
+    }
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Vec<u8>>, D::Error> {
+        let t: Option<String> = Option::deserialize(d)?;
+        use base64::{Engine, engine::general_purpose::STANDARD};
+        t.map(|t| STANDARD.decode(t).map_err(serde::de::Error::custom)).transpose()
+    }
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ClaimedDevice {
@@ -640,6 +752,9 @@ pub struct FeedReact {
     pub handle: Vec<u8>,
     #[serde(with = "b64")]
     pub blob: Vec<u8>,
+    /// Needed for a new reaction (not to change or take back one).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pass: Option<ChanPass>,
 }
 pub const REACT_BLOB: usize = 12 + 32 + 16;
 /// One more view of a post (no name, just a count).
@@ -648,6 +763,9 @@ pub struct FeedView {
     #[serde(with = "b64")]
     pub id: Vec<u8>,
     pub seq: u64,
+    /// One view per pass per post counts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pass: Option<ChanPass>,
 }
 /// Views and sealed reactions of some posts (at most `MAX_STATS_SEQS`).
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -750,6 +868,20 @@ pub struct NameCheckOk {
 pub struct AddrSearch {
     pub term: String,
     pub limit: u32,
+}
+/// 공개방 지킴이 (operator's guard account): every listed address, page by
+/// page (names after `after`). Needs the guard key the operator set on
+/// the server (BURUMY_GUARD_KEY); a server without one answers 404.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct AddrList {
+    pub key: String,
+    #[serde(default)]
+    pub after: String,
+    pub limit: u32,
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct AddrListOk {
+    pub items: Vec<AddrHit>,
 }
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct AddrHit {
@@ -1010,11 +1142,21 @@ pub fn id_token_sig_text(user: &str, ts: u64) -> Vec<u8> {
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct UikGet {
     pub user: String,
+    /// As in [Claim]: without it a hidden person answers `open: false`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub find: Option<String>,
 }
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct UikGetOk {
     #[serde(with = "b64")]
     pub uik: Vec<u8>,
+    /// False: the person hid their ID and no find code came (search shows
+    /// nothing; their key still checks what they signed).
+    #[serde(default = "yes")]
+    pub open: bool,
+}
+fn yes() -> bool {
+    true
 }
 /// A comment under a channel post: sealed with the channel key (the server
 /// doesn't learn who wrote it); `handle` lets only its writer delete it.
@@ -1027,6 +1169,9 @@ pub struct FeedComment {
     pub handle: Vec<u8>,
     #[serde(with = "b64")]
     pub blob: Vec<u8>,
+    /// Needed (at most PASS_COMMENTS_PER_DAY comments per pass).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pass: Option<ChanPass>,
 }
 pub const MAX_COMMENT_BLOB: usize = 4096;
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -1070,6 +1215,68 @@ pub fn feed_post_sig_text(id: &[u8], blob: &[u8], ts: u64) -> Vec<u8> {
     v.extend_from_slice(id);
     v.extend_from_slice(&(blob.len() as u32).to_be_bytes());
     v.extend_from_slice(blob);
+    v.extend_from_slice(&ts.to_be_bytes());
+    v
+}
+
+// ---- Channel day passes (500명 검수 CH1-CH3, Eric 2026-12-03 "익명 표") ----
+// Views, new reactions and comments need an anonymous pass. Each account
+// gets a few a day, blind-signed (VOPRF, like call tickets): the server
+// can't tell whose pass it is, but one pass counts once per post, so one
+// person can't pump the numbers by 1000 through the relay.
+
+/// A day pass: random ticket + the VOPRF output for (day, ticket).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChanPass {
+    pub day: u64,
+    #[serde(with = "b64")]
+    pub ticket: Vec<u8>,
+    #[serde(with = "b64")]
+    pub output: Vec<u8>,
+}
+/// What the VOPRF is run on for a pass (the day is inside, so a pass
+/// works only on its own day and the next).
+pub fn chan_pass_input(day: u64, ticket: &[u8]) -> Vec<u8> {
+    let mut v = b"burumy chan pass v1".to_vec();
+    v.extend_from_slice(&day.to_be_bytes());
+    v.extend_from_slice(ticket);
+    v
+}
+/// Ask for blind-signed passes for `day` (signed with my identity key).
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct FeedPasses {
+    pub user: String,
+    pub day: u64,
+    #[serde(with = "b64s")]
+    pub blinded: Vec<Vec<u8>>,
+    pub ts: u64,
+    #[serde(with = "b64")]
+    pub sig: Vec<u8>,
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct FeedPassesOk {
+    /// The pass key (the phone pins the first one it sees).
+    #[serde(with = "b64")]
+    pub public: Vec<u8>,
+    #[serde(with = "b64s")]
+    pub evaluated: Vec<Vec<u8>>,
+    #[serde(with = "b64")]
+    pub proof: Vec<u8>,
+}
+pub const PASSES_PER_ASK: usize = 2;
+/// Passes one account may get for one day (a few phones, reinstalls).
+pub const PASSES_PER_DAY: u32 = 6;
+/// Comments one pass may write in a day.
+pub const PASS_COMMENTS_PER_DAY: u32 = 100;
+pub fn feed_passes_sig_text(user: &str, day: u64, blinded: &[Vec<u8>], ts: u64) -> Vec<u8> {
+    let mut v = b"burumy-ds-v0 chan passes".to_vec();
+    v.extend_from_slice(&(user.len() as u32).to_be_bytes());
+    v.extend_from_slice(user.as_bytes());
+    v.extend_from_slice(&day.to_be_bytes());
+    for b in blinded {
+        v.extend_from_slice(&(b.len() as u32).to_be_bytes());
+        v.extend_from_slice(b);
+    }
     v.extend_from_slice(&ts.to_be_bytes());
     v
 }

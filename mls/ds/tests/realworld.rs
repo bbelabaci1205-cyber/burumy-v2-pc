@@ -332,7 +332,14 @@ async fn run() {
             let url = srv.url.clone();
             let name = names[i].clone();
             js.spawn_local(async move {
-                let r = Device::create(&name, "phone", HttpDs::new(&url), Db::in_memory("pw").unwrap()).await;
+                // REALWORLD_DISK=1: each phone keeps its store in a file
+                // (500 phones in a 500-person group ran out of memory as
+                // one test program, 2026-12-03).
+                let db = match std::env::var("REALWORLD_DISK") {
+                    Ok(d) => Db::open(&PathBuf::from(d).join(format!("{name}.db")), "pw").unwrap(),
+                    Err(_) => Db::in_memory("pw").unwrap(),
+                };
+                let r = Device::create(&name, "phone", HttpDs::new(&url), db).await;
                 (i, r)
             });
         }
@@ -1018,7 +1025,7 @@ async fn run() {
     rep.check(
         "큰 단체방",
         "R12",
-        &format!("큰 단체방 {}명까지 늘리기", n.min(300)),
+        &format!("큰 단체방 {}명까지 늘리기", n),
         big_fail.is_none() && joined_big == in_big.len(),
         format!("방에 든 사람 {}명 (폰에 열린 방 {joined_big}), {}", in_big.len(), big_fail.clone().unwrap_or_else(|| "실패 없음".into())),
     );

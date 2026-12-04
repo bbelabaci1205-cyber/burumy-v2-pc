@@ -625,3 +625,274 @@ async fn channel_views_comments_search() {
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!((found[0].address.as_str(), found[0].name.as_str(), found[0].channel), ("amy_views", "아미 소식", true));
 }
+
+/// 차단 on MLS (v2: Matrix ignored users, dropped by the server): my phones
+/// hide a blocked person's messages, notices, calls and invitations;
+/// unblocking shows what they send next.
+#[tokio::test]
+async fn blocked_person_is_not_heard() {
+    let base = server().await;
+    let a = phone(&base, "minji").await;
+    let b = phone(&base, "stalk").await;
+    let (au, bu) = (a.user_id().unwrap(), b.user_id().unwrap());
+    let dm = b.create_dm(&au).await.unwrap();
+    a.sync_once().await.unwrap();
+    let _ = a.join(&dm).await;
+    b.sync_once().await.unwrap();
+    b.send_text(&dm, "before").await.unwrap();
+    a.sync_once().await.unwrap();
+
+    a.block(&bu, true).await.unwrap();
+    b.send_text(&dm, "why no answer").await.unwrap();
+    let call = b.start_call(&dm, false).await.unwrap();
+    let group = b.create_group("trap", &[au.clone()], false).await.unwrap();
+    a.sync_once().await.unwrap();
+    a.sync_once().await.unwrap();
+    let got = texts(a.timeline(&dm, 50).await.unwrap());
+    assert!(!got.iter().any(|t| t == "why no answer") && !got.iter().any(|t| t == "before"), "{got:?}");
+    assert!(a.notifications(10).await.unwrap().iter().all(|n| !n.sender.contains("stalk")));
+    assert!(a.ringing_calls().await.unwrap().iter().all(|c| c.call_id != call));
+    assert!(!a.visible_invites().await.contains(&group));
+    let row = a.chat_list().await.unwrap().into_iter().find(|c| c.room_id == dm.as_str());
+    assert!(row.is_none_or(|r| r.unread == 0), "unread from a blocked person");
+
+    a.block(&bu, false).await.unwrap();
+    b.send_text(&dm, "after unblock").await.unwrap();
+    a.sync_once().await.unwrap();
+    assert!(texts(a.timeline(&dm, 50).await.unwrap()).iter().any(|t| t == "after unblock"));
+}
+
+/// 그룹 안 내 이름 · 이름 색 · 멤버 태그 on MLS (v2: my Matrix member
+/// event): my own look state in that chat; others see it, the maker too.
+#[tokio::test]
+async fn my_look_in_one_group() {
+    let base = server().await;
+    let a = phone(&base, "owner").await;
+    let b = phone(&base, "seojun").await;
+    let bu = b.user_id().unwrap();
+    let g = a.create_group("team", &[bu.clone()], false).await.unwrap();
+    b.sync_once().await.unwrap();
+    let _ = b.join(&g).await;
+    a.sync_once().await.unwrap();
+    b.set_my_room_look(&g, Some("Seojun (design)".into()), Some("blue".into())).await.unwrap();
+    b.set_my_room_tag(&g, "designer").await.unwrap();
+    a.set_my_room_look(&g, None, Some("green".into())).await.unwrap();
+    a.sync_once().await.unwrap();
+    b.sync_once().await.unwrap();
+    let cols = a.name_colors(&g).await;
+    assert!(cols.contains(&(bu.to_string(), "blue".into())), "{cols:?}");
+    assert!(b.name_colors(&g).await.iter().any(|(_, c)| c == "green"));
+    assert_eq!(a.member_tags(&g).await, vec![(bu.to_string(), "designer".into())]);
+    let m = a.members(&g).await.unwrap();
+    assert!(m.iter().any(|m| m.user_id == bu.as_str() && m.name == "Seojun (design)"), "{m:?}");
+    // Back to normal: the colour goes, the name is my profile name again.
+    b.set_my_room_look(&g, Some(String::new()), Some(String::new())).await.unwrap();
+    a.sync_once().await.unwrap();
+    assert!(!a.name_colors(&g).await.iter().any(|(u, _)| u == bu.as_str()));
+}
+
+/// 그룹 차단 목록 on MLS (v2: Matrix banned members): the admins see whom
+/// they banned (also someone who had already left) and can lift it.
+#[tokio::test]
+async fn group_ban_list_and_unban() {
+    let base = server().await;
+    let a = phone(&base, "admin").await;
+    let b = phone(&base, "spamr").await;
+    let c = phone(&base, "leftr").await;
+    let (bu, cu) = (b.user_id().unwrap(), c.user_id().unwrap());
+    let g = a.create_group("club", &[bu.clone(), cu.clone()], false).await.unwrap();
+    b.sync_once().await.unwrap();
+    c.sync_once().await.unwrap();
+    let _ = b.join(&g).await;
+    let _ = c.join(&g).await;
+    a.sync_once().await.unwrap();
+    c.leave(&g).await.unwrap();
+    a.sync_once().await.unwrap();
+    a.set_banned(&g, bu.as_str(), true).await.unwrap();
+    a.set_banned(&g, cu.as_str(), true).await.unwrap();
+    let mut list = a.banned(&g).await.unwrap();
+    list.sort();
+    assert_eq!(list, vec![cu.to_string(), bu.to_string()]);
+    assert!(!a.members(&g).await.unwrap().iter().any(|m| m.user_id == bu.as_str()));
+    a.set_banned(&g, bu.as_str(), false).await.unwrap();
+    assert_eq!(a.banned(&g).await.unwrap(), vec![cu.to_string()]);
+}
+
+/// 실시간 위치: the sender's updates move the place on the other phone
+/// (was refused as an edit since the photo-edit rules, v2 too); a plain
+/// place never moves.
+#[tokio::test]
+async fn live_location_moves() {
+    let base = server().await;
+    let a = phone(&base, "jimin").await;
+    let b = phone(&base, "mommy").await;
+    let dm = a.create_dm(&b.user_id().unwrap()).await.unwrap();
+    b.sync_once().await.unwrap();
+    let _ = b.join(&dm).await;
+    a.sync_once().await.unwrap();
+    let until = crate::format::now_ms() + 1_800_000;
+    let id = a.send_live_location(&dm, 37.5, 127.0, None, until).await.unwrap();
+    a.update_live_location(&dm, &id, 37.55, 127.05, None, until).await.unwrap();
+    a.update_live_location(&dm, &id, 37.6, 127.1, None, until).await.unwrap();
+    b.sync_once().await.unwrap();
+    let t = b.timeline(&dm, 50).await.unwrap();
+    let m = t.iter().find(|m| m.event_id == id).expect("live place");
+    assert!(m.body.as_deref().is_some_and(|x| x.starts_with("geo:37.6")), "{:?}", m.body);
+    assert!(!m.edited, "a moving place is not an edited message");
+    assert_eq!(t.iter().filter(|m| m.kind == "location").count(), 1);
+}
+
+/// 사진 · 영상 폰에 보관 on MLS (v2: the Matrix media cache): a file opened
+/// once is kept (still locked with its own key) and opens again without the
+/// server; 저장 공간 rules drop copies; erasing the chat drops its copies.
+#[tokio::test]
+async fn files_kept_on_the_phone() {
+    let base = server().await;
+    let a = phone(&base, "sender").await;
+    let b = phone(&base, "keeper").await;
+    let dm = a.create_dm(&b.user_id().unwrap()).await.unwrap();
+    b.sync_once().await.unwrap();
+    let _ = b.join(&dm).await;
+    a.sync_once().await.unwrap();
+    let photo: Vec<u8> = (0..150_000u32).map(|i| (i % 251) as u8).collect();
+    let id = a.send_file(&dm, "kid.jpg", "image/jpeg", photo.clone()).await.unwrap();
+    b.sync_once().await.unwrap();
+    let dir = std::env::temp_dir().join(format!("burumy-engine-active-{}-keeper", std::process::id())).join("media");
+    let count = || std::fs::read_dir(&dir).map(|d| d.count()).unwrap_or(0);
+    let (_, got, _) = b.download_file_with(&dm, &id, true).await.unwrap();
+    assert_eq!(got, photo);
+    assert_eq!(count(), 1, "kept once opened");
+    // The copy is the server's locked pieces, never the photo itself.
+    let copy = std::fs::read(std::fs::read_dir(&dir).unwrap().next().unwrap().unwrap().path()).unwrap();
+    assert!(!copy.windows(64).any(|w| w == &photo[1000..1064]));
+    // Opens again from the copy (same bytes).
+    assert_eq!(b.download_file_with(&dm, &id, true).await.unwrap().1, photo);
+    // 저장 공간: keep files up to 100 KB only → this one goes.
+    b.set_media_keep(Some(100_000), None).await.unwrap();
+    assert_eq!(count(), 0);
+    b.set_media_keep(None, None).await.unwrap();
+    b.download_file_with(&dm, &id, true).await.unwrap();
+    assert_eq!(count(), 1);
+    // Erasing the chat on this phone drops its copies.
+    b.t.clear_local_room(&dm).await.unwrap();
+    assert_eq!(count(), 0);
+}
+
+/// Cards that carry a locked file (a long post, a sticker set, a photo
+/// suggestion, an imported chat) work on the new engine too: the file's
+/// place is an MLS one, not a Matrix one (gap sweep 2026-12-03).
+#[tokio::test]
+async fn cards_with_files() {
+    let base = server().await;
+    let a = phone(&base, "cardsend").await;
+    let b = phone(&base, "cardget").await;
+    let dm = a.create_dm(&b.user_id().unwrap()).await.unwrap();
+    b.sync_once().await.unwrap();
+    let _ = b.join(&dm).await;
+    a.sync_once().await.unwrap();
+    // A photo suggestion: the photo is sent up locked first.
+    let pic: Vec<u8> = (0..5000u32).map(|i| (i % 251) as u8).collect();
+    let file = a.upload_encrypted(pic.clone()).await.unwrap();
+    let data = serde_json::json!({ "file": serde_json::from_str::<serde_json::Value>(&file).unwrap(), "mime": "image/png" });
+    a.create_card(&dm, "photo", &data.to_string()).await.unwrap();
+    assert_eq!(b.download_encrypted(&file).await.unwrap(), pic);
+    // A long post (its words go up as a locked file).
+    let long: String = "부루미 긴 글. ".repeat(4000);
+    let doc = serde_json::json!({ "title": "긴 글", "blocks": [{ "t": "p", "text": long }] });
+    let id = a.send_article(&dm, &doc.to_string()).await.unwrap();
+    b.sync_once().await.unwrap();
+    let got = b.open_article(&dm, &id).await.unwrap();
+    assert!(got.contains("부루미 긴 글"));
+}
+
+/// 아이디로 못 찾게 (Eric 2026-12-03): a stranger with only my ID finds
+/// nothing and can't start a chat; my QR / 대화 링크 code can.
+#[tokio::test]
+async fn hidden_id_only_qr_or_link() {
+    let base = server().await;
+    let me = phone(&base, "hideid").await;
+    let stranger = phone(&base, "nosy").await;
+    let qr = phone(&base, "scanner").await;
+    let my = me.user_id().unwrap();
+    assert_eq!(stranger.search_people("hideid").await.unwrap().len(), 1);
+    me.set_id_search_hidden(true).await.unwrap();
+    assert_eq!(me.privacy().await["no_id_search"], true);
+    assert!(stranger.search_people("hideid").await.unwrap().is_empty());
+    assert!(stranger.create_dm(&my).await.is_err());
+    let code = me.my_find_code().await;
+    assert_eq!(code.len(), 32);
+    qr.remember_find_code(my.as_str(), &code).await.unwrap();
+    assert_eq!(qr.search_people("hideid").await.unwrap().len(), 1);
+    qr.create_dm(&my).await.unwrap();
+    me.set_id_search_hidden(false).await.unwrap();
+    stranger.create_dm(&my).await.unwrap();
+}
+
+/// 반응 알림 (v1): a reaction on my message is news for me; mine and ones
+/// on others' messages are not.
+#[tokio::test]
+async fn reaction_on_my_message_is_news() {
+    let base = server().await;
+    let a = phone(&base, "reactme").await;
+    let b = phone(&base, "reacter").await;
+    let dm = a.create_dm(&b.user_id().unwrap()).await.unwrap();
+    b.sync_once().await.unwrap();
+    let _ = b.join(&dm).await;
+    a.sync_once().await.unwrap();
+    let mine = a.send_text(&dm, "사진 봤어?").await.unwrap();
+    let theirs = b.send_text(&dm, "응!").await.unwrap();
+    a.sync_once().await.unwrap();
+    b.sync_once().await.unwrap();
+    a.take_reaction_news();
+    b.react(&dm, &mine, "❤️").await.unwrap();
+    a.react(&dm, &theirs, "👍").await.unwrap();
+    a.sync_once().await.unwrap();
+    let news = a.take_reaction_news();
+    assert_eq!(news.len(), 1, "{news:?}");
+    assert_eq!((news[0].key.as_str(), news[0].event_id.as_str(), news[0].user_id.as_str()), ("❤️", mine.as_str(), b.user_id().unwrap().as_str()));
+    assert!(a.take_reaction_news().is_empty(), "taken once");
+}
+
+/// 방마다 다른 프로필 사진 (v1): my photo in one group only; others see it
+/// there, and it goes back to my usual photo when taken off.
+#[tokio::test]
+async fn my_photo_in_one_group() {
+    let base = server().await;
+    let a = phone(&base, "roomphoto").await;
+    let b = phone(&base, "roomviewer").await;
+    let g = a.create_group("사진 모임", &[b.user_id().unwrap()], false).await.unwrap();
+    b.sync_once().await.unwrap();
+    let _ = b.join(&g).await;
+    a.sync_once().await.unwrap();
+    let pic: Vec<u8> = (0..3000u32).map(|i| (i % 199) as u8).collect();
+    a.set_my_room_photo(&g, Some(pic.clone())).await.unwrap();
+    b.sync_once().await.unwrap();
+    let me = a.user_id().unwrap().to_string();
+    assert_eq!(b.room_member_photo(&g, &me).await.unwrap(), Some(pic));
+    a.set_my_room_photo(&g, None).await.unwrap();
+    b.sync_once().await.unwrap();
+    assert_eq!(b.room_member_photo(&g, &me).await.unwrap(), None);
+}
+
+/// 반응 끄기 (room config "reactions":"none") holds on MLS phones too: a
+/// reaction from before stays, a new one is refused.
+#[tokio::test]
+async fn reactions_off_room() {
+    let base = server().await;
+    let a = phone(&base, "reactoff").await;
+    let b = phone(&base, "reactguest").await;
+    let g = a.create_group("반응 없는 방", &[b.user_id().unwrap()], false).await.unwrap();
+    b.sync_once().await.unwrap();
+    let _ = b.join(&g).await;
+    a.sync_once().await.unwrap();
+    let msg = a.send_text(&g, "공지예요").await.unwrap();
+    b.sync_once().await.unwrap();
+    b.react(&g, &msg, "👍").await.unwrap();
+    a.sync_once().await.unwrap();
+    a.set_room_config(&g, "reactions", "\"none\"").await.unwrap();
+    b.sync_once().await.unwrap();
+    assert!(b.react(&g, &msg, "🔥").await.is_err());
+    a.sync_once().await.unwrap();
+    let keys: Vec<String> = a.timeline(&g, 50).await.unwrap().into_iter().find(|m| m.event_id == msg).unwrap().reactions.into_iter().map(|r| r.key).collect();
+    assert_eq!(keys, vec!["👍".to_string()]);
+}

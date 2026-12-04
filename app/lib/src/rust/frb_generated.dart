@@ -56,7 +56,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -898659949;
+  int get rustContentHash => -1687083627;
 
   static const kDefaultExternalLibraryLoaderConfig = ExternalLibraryLoaderConfig(
     stem: 'burumy_bridge',
@@ -69,12 +69,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 abstract class RustLibApi extends BaseApi {
   Future<void> crateApiDeviceBurumyDeviceAcceptVerification({required BurumyDevice that, required String userId, required String flowId});
 
-  Future<void> crateApiDeviceBurumyDeviceAddChecklistItem({
-    required BurumyDevice that,
-    required String roomId,
-    required String checklistId,
-    required String text,
-  });
+  Future<void> crateApiDeviceBurumyDeviceAddChecklistItem({required BurumyDevice that, required String roomId, required String checklistId, required String text});
 
   Future<String> crateApiDeviceBurumyDeviceAddPollOption({required BurumyDevice that, required String roomId, required String pollId, required String text});
 
@@ -210,12 +205,7 @@ abstract class RustLibApi extends BaseApi {
 
   Future<Uint8List> crateApiDeviceBurumyDeviceDownloadFile({required BurumyDevice that, required String roomId, required String eventId});
 
-  Future<Uint8List> crateApiDeviceBurumyDeviceDownloadFileCached({
-    required BurumyDevice that,
-    required String roomId,
-    required String eventId,
-    required bool cache,
-  });
+  Future<Uint8List> crateApiDeviceBurumyDeviceDownloadFileCached({required BurumyDevice that, required String roomId, required String eventId, required bool cache});
 
   Future<Uint8List> crateApiDeviceBurumyDeviceDownloadSecret({required BurumyDevice that, required String file});
 
@@ -272,12 +262,7 @@ abstract class RustLibApi extends BaseApi {
 
   Future<String> crateApiDeviceBurumyDeviceForward({required BurumyDevice that, required String fromRoom, required String eventId, required String toRoom});
 
-  Future<List<String>?> crateApiDeviceBurumyDeviceGateCheck({
-    required BurumyDevice that,
-    required String kind,
-    required String code,
-    required List<String> answers,
-  });
+  Future<List<String>?> crateApiDeviceBurumyDeviceGateCheck({required BurumyDevice that, required String kind, required String code, required List<String> answers});
 
   Future<GateHelperRow> crateApiDeviceBurumyDeviceGateHelperState({required BurumyDevice that, required String roomId});
 
@@ -294,6 +279,10 @@ abstract class RustLibApi extends BaseApi {
   Future<bool> crateApiDeviceBurumyDeviceHideActive({required BurumyDevice that});
 
   Future<List<String>> crateApiDeviceBurumyDeviceHideMarkedMessages({required BurumyDevice that, required String roomId});
+
+  Future<Uint64List> crateApiDeviceBurumyDeviceHistoryBackup({required BurumyDevice that});
+
+  Future<int> crateApiDeviceBurumyDeviceHistoryBackupNow({required BurumyDevice that});
 
   Future<String> crateApiDeviceBurumyDeviceImportedMessages({required BurumyDevice that, required String roomId, required String cardId});
 
@@ -319,12 +308,7 @@ abstract class RustLibApi extends BaseApi {
 
   Future<List<String>> crateApiDeviceBurumyDeviceJoinLink({required BurumyDevice that, required String kind, required String code});
 
-  Future<List<String>> crateApiDeviceBurumyDeviceJoinLinkWith({
-    required BurumyDevice that,
-    required String kind,
-    required String code,
-    required List<String> answers,
-  });
+  Future<List<String>> crateApiDeviceBurumyDeviceJoinLinkWith({required BurumyDevice that, required String kind, required String code, required List<String> answers});
 
   Future<List<JoinRequestRow>> crateApiDeviceBurumyDeviceJoinRequests({required BurumyDevice that, required String roomId});
 
@@ -388,6 +372,8 @@ abstract class RustLibApi extends BaseApi {
   Future<List<MemberRow>> crateApiDeviceBurumyDeviceMembers({required BurumyDevice that, required String roomId});
 
   Future<List<ChatMessage>> crateApiDeviceBurumyDeviceMessages({required BurumyDevice that, required String roomId, required int limit});
+
+  Future<String> crateApiDeviceBurumyDeviceMyFindCode({required BurumyDevice that});
 
   Future<List<String>> crateApiDeviceBurumyDeviceMyKeys({required BurumyDevice that});
 
@@ -478,6 +464,8 @@ abstract class RustLibApi extends BaseApi {
 
   Future<void> crateApiDeviceBurumyDeviceReleaseHidden({required BurumyDevice that});
 
+  Future<void> crateApiDeviceBurumyDeviceRememberFindCode({required BurumyDevice that, required String userId, required String code});
+
   Future<void> crateApiDeviceBurumyDeviceRemoveFromCommunity({required BurumyDevice that, required String id, required String roomId});
 
   Future<void> crateApiDeviceBurumyDeviceRemoveLink({required BurumyDevice that, required String roomId});
@@ -524,6 +512,8 @@ abstract class RustLibApi extends BaseApi {
   Future<String> crateApiDeviceBurumyDeviceRoomConfig({required BurumyDevice that, required String roomId});
 
   Future<RoomLinkRow> crateApiDeviceBurumyDeviceRoomLink({required BurumyDevice that, required String roomId});
+
+  Future<Uint8List?> crateApiDeviceBurumyDeviceRoomMemberPhoto({required BurumyDevice that, required String roomId, required String userId});
 
   Future<Uint8List?> crateApiDeviceBurumyDeviceRoomPhoto({required BurumyDevice that, required String roomId});
 
@@ -610,13 +600,7 @@ abstract class RustLibApi extends BaseApi {
     required String caption,
   });
 
-  Future<String> crateApiDeviceBurumyDeviceSendLocation({
-    required BurumyDevice that,
-    required String roomId,
-    required double lat,
-    required double lon,
-    double? accuracy,
-  });
+  Future<String> crateApiDeviceBurumyDeviceSendLocation({required BurumyDevice that, required String roomId, required double lat, required double lon, double? accuracy});
 
   Future<bool> crateApiDeviceBurumyDeviceSendMyDraft({required BurumyDevice that, required String roomId, required String text, required BigInt at});
 
@@ -685,6 +669,8 @@ abstract class RustLibApi extends BaseApi {
 
   Future<void> crateApiDeviceBurumyDeviceSetGateHelper({required BurumyDevice that, required String roomId, required bool on_});
 
+  Future<void> crateApiDeviceBurumyDeviceSetHistoryBackup({required BurumyDevice that, required bool on_});
+
   Future<void> crateApiDeviceBurumyDeviceSetIdSearchHidden({required BurumyDevice that, required bool on_});
 
   Future<void> crateApiDeviceBurumyDeviceSetLinkApproval({required BurumyDevice that, required String roomId, required bool on_});
@@ -695,12 +681,7 @@ abstract class RustLibApi extends BaseApi {
 
   Future<void> crateApiDeviceBurumyDeviceSetMediaKeep({required BurumyDevice that, BigInt? maxFile, BigInt? keepSecs});
 
-  Future<void> crateApiDeviceBurumyDeviceSetMemberLevel({
-    required BurumyDevice that,
-    required String roomId,
-    required String userId,
-    required PlatformInt64 level,
-  });
+  Future<void> crateApiDeviceBurumyDeviceSetMemberLevel({required BurumyDevice that, required String roomId, required String userId, required PlatformInt64 level});
 
   Future<void> crateApiDeviceBurumyDeviceSetMyBio({required BurumyDevice that, required String text});
 
@@ -709,6 +690,8 @@ abstract class RustLibApi extends BaseApi {
   Future<void> crateApiDeviceBurumyDeviceSetMyPhoto({required BurumyDevice that, required String mime, required List<int> data});
 
   Future<void> crateApiDeviceBurumyDeviceSetMyRoomLook({required BurumyDevice that, required String roomId, String? name, String? color});
+
+  Future<void> crateApiDeviceBurumyDeviceSetMyRoomPhoto({required BurumyDevice that, required String roomId, Uint8List? photo});
 
   Future<void> crateApiDeviceBurumyDeviceSetMyRoomTag({required BurumyDevice that, required String roomId, required String tag});
 
@@ -783,6 +766,8 @@ abstract class RustLibApi extends BaseApi {
   List<String> crateApiDeviceBurumyDeviceTakeNewPhones({required BurumyDevice that});
 
   List<bool> crateApiDeviceBurumyDeviceTakePcOrders({required BurumyDevice that});
+
+  Future<String> crateApiDeviceBurumyDeviceTakeReactionNews({required BurumyDevice that});
 
   List<SignalRow> crateApiDeviceBurumyDeviceTakeSignals({required BurumyDevice that});
 
@@ -887,12 +872,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "BurumyDevice_accept_verification", argNames: ["that", "userId", "flowId"]);
 
   @override
-  Future<void> crateApiDeviceBurumyDeviceAddChecklistItem({
-    required BurumyDevice that,
-    required String roomId,
-    required String checklistId,
-    required String text,
-  }) {
+  Future<void> crateApiDeviceBurumyDeviceAddChecklistItem({required BurumyDevice that, required String roomId, required String checklistId, required String text}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -1001,8 +981,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceAnswerCallConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_answer_call", argNames: ["that", "roomId", "callId"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceAnswerCallConstMeta => const TaskConstMeta(debugName: "BurumyDevice_answer_call", argNames: ["that", "roomId", "callId"]);
 
   @override
   Future<void> crateApiDeviceBurumyDeviceAnswerCard({required BurumyDevice that, required String roomId, required String cardId, required String answer}) {
@@ -1191,8 +1170,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceCachedMessagesConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_cached_messages", argNames: ["that", "roomId"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceCachedMessagesConstMeta => const TaskConstMeta(debugName: "BurumyDevice_cached_messages", argNames: ["that", "roomId"]);
 
   @override
   Future<CallAskRow> crateApiDeviceBurumyDeviceCallAsk({required BurumyDevice that, required String roomId, required String callId}) {
@@ -1213,8 +1191,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceCallAskConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_call_ask", argNames: ["that", "roomId", "callId"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceCallAskConstMeta => const TaskConstMeta(debugName: "BurumyDevice_call_ask", argNames: ["that", "roomId", "callId"]);
 
   @override
   Future<List<CallLogRow>> crateApiDeviceBurumyDeviceCallLog({required BurumyDevice that, required int max}) {
@@ -1255,8 +1232,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceCallStateConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_call_state", argNames: ["that", "roomId", "callId"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceCallStateConstMeta => const TaskConstMeta(debugName: "BurumyDevice_call_state", argNames: ["that", "roomId", "callId"]);
 
   @override
   Future<String> crateApiDeviceBurumyDeviceCallWaiting({required BurumyDevice that}) {
@@ -1315,8 +1291,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceCancelDownloadConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_cancel_download", argNames: ["that", "eventId"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceCancelDownloadConstMeta => const TaskConstMeta(debugName: "BurumyDevice_cancel_download", argNames: ["that", "eventId"]);
 
   @override
   Future<void> crateApiDeviceBurumyDeviceCancelMeetup({required BurumyDevice that, required String roomId, required String meetupId}) {
@@ -1474,8 +1449,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceCloseCardConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_close_card", argNames: ["that", "roomId", "cardId"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceCloseCardConstMeta => const TaskConstMeta(debugName: "BurumyDevice_close_card", argNames: ["that", "roomId", "cardId"]);
 
   @override
   Future<void> crateApiDeviceBurumyDeviceClosePoll({required BurumyDevice that, required String roomId, required String pollId}) {
@@ -1496,8 +1470,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceClosePollConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_close_poll", argNames: ["that", "roomId", "pollId"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceClosePollConstMeta => const TaskConstMeta(debugName: "BurumyDevice_close_poll", argNames: ["that", "roomId", "pollId"]);
 
   @override
   Future<BigInt> crateApiDeviceBurumyDeviceCommentPost({required BurumyDevice that, required String roomId, required String eventId, required String text}) {
@@ -1560,8 +1533,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceConfirmSasConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_confirm_sas", argNames: ["that", "userId", "flowId"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceConfirmSasConstMeta => const TaskConstMeta(debugName: "BurumyDevice_confirm_sas", argNames: ["that", "userId", "flowId"]);
 
   @override
   Future<List<PersonRow>> crateApiDeviceBurumyDeviceContacts({required BurumyDevice that}) {
@@ -1702,12 +1674,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "BurumyDevice_create_dm_keyed", argNames: ["that", "userId", "proof"]);
 
   @override
-  Future<String> crateApiDeviceBurumyDeviceCreateGroup({
-    required BurumyDevice that,
-    required String name,
-    required List<String> invite,
-    required bool channel,
-  }) {
+  Future<String> crateApiDeviceBurumyDeviceCreateGroup({required BurumyDevice that, required String name, required List<String> invite, required bool channel}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -1843,8 +1810,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceDeclineBlockedConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_decline_blocked", argNames: ["that", "roomId"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceDeclineBlockedConstMeta => const TaskConstMeta(debugName: "BurumyDevice_decline_blocked", argNames: ["that", "roomId"]);
 
   @override
   Future<void> crateApiDeviceBurumyDeviceDeleteAccount({required BurumyDevice that, required String password}) {
@@ -1864,8 +1830,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceDeleteAccountConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_delete_account", argNames: ["that", "password"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceDeleteAccountConstMeta => const TaskConstMeta(debugName: "BurumyDevice_delete_account", argNames: ["that", "password"]);
 
   @override
   Future<void> crateApiDeviceBurumyDeviceDeleteComment({required BurumyDevice that, required String roomId, required String eventId, required BigInt n}) {
@@ -1908,8 +1873,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceDeleteCommunityConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_delete_community", argNames: ["that", "id"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceDeleteCommunityConstMeta => const TaskConstMeta(debugName: "BurumyDevice_delete_community", argNames: ["that", "id"]);
 
   @override
   Future<void> crateApiDeviceBurumyDeviceDeleteForBoth({required BurumyDevice that, required String roomId}) {
@@ -1929,8 +1893,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceDeleteForBothConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_delete_for_both", argNames: ["that", "roomId"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceDeleteForBothConstMeta => const TaskConstMeta(debugName: "BurumyDevice_delete_for_both", argNames: ["that", "roomId"]);
 
   @override
   Future<void> crateApiDeviceBurumyDeviceDeleteInviteLink({required BurumyDevice that, required String roomId, required String code}) {
@@ -1994,8 +1957,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceDeleteStoryConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_delete_story", argNames: ["that", "storyId"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceDeleteStoryConstMeta => const TaskConstMeta(debugName: "BurumyDevice_delete_story", argNames: ["that", "storyId"]);
 
   @override
   Future<List<DeviceInfo>> crateApiDeviceBurumyDeviceDevices({required BurumyDevice that}) {
@@ -2060,12 +2022,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "BurumyDevice_download_file", argNames: ["that", "roomId", "eventId"]);
 
   @override
-  Future<Uint8List> crateApiDeviceBurumyDeviceDownloadFileCached({
-    required BurumyDevice that,
-    required String roomId,
-    required String eventId,
-    required bool cache,
-  }) {
+  Future<Uint8List> crateApiDeviceBurumyDeviceDownloadFileCached({required BurumyDevice that, required String roomId, required String eventId, required bool cache}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -2105,8 +2062,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceDownloadSecretConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_download_secret", argNames: ["that", "file"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceDownloadSecretConstMeta => const TaskConstMeta(debugName: "BurumyDevice_download_secret", argNames: ["that", "file"]);
 
   @override
   Future<void> crateApiDeviceBurumyDeviceDropBlob({required BurumyDevice that, required String name}) {
@@ -2169,8 +2125,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceEarlierMessagesConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_earlier_messages", argNames: ["that", "roomId"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceEarlierMessagesConstMeta => const TaskConstMeta(debugName: "BurumyDevice_earlier_messages", argNames: ["that", "roomId"]);
 
   @override
   Future<void> crateApiDeviceBurumyDeviceEdit({required BurumyDevice that, required String roomId, required String eventId, required String text}) {
@@ -2192,8 +2147,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceEditConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_edit", argNames: ["that", "roomId", "eventId", "text"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceEditConstMeta => const TaskConstMeta(debugName: "BurumyDevice_edit", argNames: ["that", "roomId", "eventId", "text"]);
 
   @override
   Future<InviteLinkRow> crateApiDeviceBurumyDeviceEditInviteLink({
@@ -2260,10 +2214,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceEditMediaConstMeta => const TaskConstMeta(
-    debugName: "BurumyDevice_edit_media",
-    argNames: ["that", "roomId", "eventId", "caption", "captionAbove", "fileName", "fileMime", "fileData"],
-  );
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceEditMediaConstMeta =>
+      const TaskConstMeta(debugName: "BurumyDevice_edit_media", argNames: ["that", "roomId", "eventId", "caption", "captionAbove", "fileName", "fileMime", "fileData"]);
 
   @override
   Future<int> crateApiDeviceBurumyDeviceEditStory({
@@ -2319,8 +2271,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceEmojiStatusOfConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_emoji_status_of", argNames: ["that", "userId"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceEmojiStatusOfConstMeta => const TaskConstMeta(debugName: "BurumyDevice_emoji_status_of", argNames: ["that", "userId"]);
 
   @override
   Future<String> crateApiDeviceBurumyDeviceEnableRecovery({required BurumyDevice that}) {
@@ -2421,8 +2372,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceForgetFileConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_forget_file", argNames: ["that", "roomId", "eventId"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceForgetFileConstMeta => const TaskConstMeta(debugName: "BurumyDevice_forget_file", argNames: ["that", "roomId", "eventId"]);
 
   @override
   Future<String> crateApiDeviceBurumyDeviceForward({required BurumyDevice that, required String fromRoom, required String eventId, required String toRoom}) {
@@ -2448,12 +2398,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "BurumyDevice_forward", argNames: ["that", "fromRoom", "eventId", "toRoom"]);
 
   @override
-  Future<List<String>?> crateApiDeviceBurumyDeviceGateCheck({
-    required BurumyDevice that,
-    required String kind,
-    required String code,
-    required List<String> answers,
-  }) {
+  Future<List<String>?> crateApiDeviceBurumyDeviceGateCheck({required BurumyDevice that, required String kind, required String code, required List<String> answers}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -2493,8 +2438,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceGateHelperStateConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_gate_helper_state", argNames: ["that", "roomId"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceGateHelperStateConstMeta => const TaskConstMeta(debugName: "BurumyDevice_gate_helper_state", argNames: ["that", "roomId"]);
 
   @override
   Future<String> crateApiDeviceBurumyDeviceGateLog({required BurumyDevice that, required String roomId}) {
@@ -2556,8 +2500,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceGroupReceiptsConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_group_receipts", argNames: ["that", "roomId"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceGroupReceiptsConstMeta => const TaskConstMeta(debugName: "BurumyDevice_group_receipts", argNames: ["that", "roomId"]);
 
   @override
   Future<void> crateApiDeviceBurumyDeviceHangupCall({required BurumyDevice that, required String roomId, required String callId, required String reason}) {
@@ -2642,6 +2585,44 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "BurumyDevice_hide_marked_messages", argNames: ["that", "roomId"]);
 
   @override
+  Future<Uint64List> crateApiDeviceBurumyDeviceHistoryBackup({required BurumyDevice that}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 79, port: port_);
+        },
+        codec: SseCodec(decodeSuccessData: sse_decode_list_prim_u_64_strict, decodeErrorData: sse_decode_AnyhowException),
+        constMeta: kCrateApiDeviceBurumyDeviceHistoryBackupConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceHistoryBackupConstMeta => const TaskConstMeta(debugName: "BurumyDevice_history_backup", argNames: ["that"]);
+
+  @override
+  Future<int> crateApiDeviceBurumyDeviceHistoryBackupNow({required BurumyDevice that}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 80, port: port_);
+        },
+        codec: SseCodec(decodeSuccessData: sse_decode_u_32, decodeErrorData: sse_decode_AnyhowException),
+        constMeta: kCrateApiDeviceBurumyDeviceHistoryBackupNowConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceHistoryBackupNowConstMeta => const TaskConstMeta(debugName: "BurumyDevice_history_backup_now", argNames: ["that"]);
+
+  @override
   Future<String> crateApiDeviceBurumyDeviceImportedMessages({required BurumyDevice that, required String roomId, required String cardId}) {
     return handler.executeNormal(
       NormalTask(
@@ -2650,7 +2631,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
           sse_encode_String(cardId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 79, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 81, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceImportedMessagesConstMeta,
@@ -2670,7 +2651,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 80, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 82, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_invite_row, decodeErrorData: null),
         constMeta: kCrateApiDeviceBurumyDeviceInvitationsConstMeta,
@@ -2690,7 +2671,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 81, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 83, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_invite_link_row, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceInviteLinksConstMeta,
@@ -2700,8 +2681,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceInviteLinksConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_invite_links", argNames: ["that", "roomId"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceInviteLinksConstMeta => const TaskConstMeta(debugName: "BurumyDevice_invite_links", argNames: ["that", "roomId"]);
 
   @override
   Future<void> crateApiDeviceBurumyDeviceInviteUsers({required BurumyDevice that, required String roomId, required List<String> users}) {
@@ -2712,7 +2692,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
           sse_encode_list_String(users, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 82, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 84, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceInviteUsersConstMeta,
@@ -2722,8 +2702,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceInviteUsersConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_invite_users", argNames: ["that", "roomId", "users"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceInviteUsersConstMeta => const TaskConstMeta(debugName: "BurumyDevice_invite_users", argNames: ["that", "roomId", "users"]);
 
   @override
   List<String> crateApiDeviceBurumyDeviceInvitedRooms({required BurumyDevice that}) {
@@ -2732,7 +2711,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 83)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 85)!;
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_String, decodeErrorData: null),
         constMeta: kCrateApiDeviceBurumyDeviceInvitedRoomsConstMeta,
@@ -2752,7 +2731,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 84, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 86, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceInvitesBlockedConstMeta,
@@ -2762,8 +2741,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceInvitesBlockedConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_invites_blocked", argNames: ["that", "roomId"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceInvitesBlockedConstMeta => const TaskConstMeta(debugName: "BurumyDevice_invites_blocked", argNames: ["that", "roomId"]);
 
   @override
   Future<bool> crateApiDeviceBurumyDeviceIsChannel({required BurumyDevice that, required String roomId}) {
@@ -2773,7 +2751,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 85, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 87, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_bool, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceIsChannelConstMeta,
@@ -2792,7 +2770,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 86)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 88)!;
         },
         codec: SseCodec(decodeSuccessData: sse_decode_bool, decodeErrorData: null),
         constMeta: kCrateApiDeviceBurumyDeviceIsLoggedInConstMeta,
@@ -2812,7 +2790,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(userId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 87, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 89, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_bool, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceIsUserVerifiedConstMeta,
@@ -2822,8 +2800,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceIsUserVerifiedConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_is_user_verified", argNames: ["that", "userId"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceIsUserVerifiedConstMeta => const TaskConstMeta(debugName: "BurumyDevice_is_user_verified", argNames: ["that", "userId"]);
 
   @override
   Future<void> crateApiDeviceBurumyDeviceJoin({required BurumyDevice that, required String roomId}) {
@@ -2833,7 +2810,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 88, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 90, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceJoinConstMeta,
@@ -2854,7 +2831,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(id, serializer);
           sse_encode_String(roomId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 89, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 91, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceJoinCommunityChatConstMeta,
@@ -2876,7 +2853,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(kind, serializer);
           sse_encode_String(code, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 90, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 92, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceJoinLinkConstMeta,
@@ -2886,16 +2863,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceJoinLinkConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_join_link", argNames: ["that", "kind", "code"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceJoinLinkConstMeta => const TaskConstMeta(debugName: "BurumyDevice_join_link", argNames: ["that", "kind", "code"]);
 
   @override
-  Future<List<String>> crateApiDeviceBurumyDeviceJoinLinkWith({
-    required BurumyDevice that,
-    required String kind,
-    required String code,
-    required List<String> answers,
-  }) {
+  Future<List<String>> crateApiDeviceBurumyDeviceJoinLinkWith({required BurumyDevice that, required String kind, required String code, required List<String> answers}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -2904,7 +2875,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(kind, serializer);
           sse_encode_String(code, serializer);
           sse_encode_list_String(answers, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 91, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 93, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceJoinLinkWithConstMeta,
@@ -2925,7 +2896,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 92, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 94, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_join_request_row, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceJoinRequestsConstMeta,
@@ -2935,8 +2906,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceJoinRequestsConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_join_requests", argNames: ["that", "roomId"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceJoinRequestsConstMeta => const TaskConstMeta(debugName: "BurumyDevice_join_requests", argNames: ["that", "roomId"]);
 
   @override
   Future<String> crateApiDeviceBurumyDeviceKnockState({required BurumyDevice that, required String roomId}) {
@@ -2946,7 +2916,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 93, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 95, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceKnockStateConstMeta,
@@ -2966,7 +2936,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 94, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 96, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceLeaveConstMeta,
@@ -2986,7 +2956,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(id, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 95, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 97, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceLeaveCommunityConstMeta,
@@ -2996,8 +2966,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceLeaveCommunityConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_leave_community", argNames: ["that", "id"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceLeaveCommunityConstMeta => const TaskConstMeta(debugName: "BurumyDevice_leave_community", argNames: ["that", "id"]);
 
   @override
   Future<bool> crateApiDeviceBurumyDeviceLinkFinish({required BurumyDevice that}) {
@@ -3006,7 +2975,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 96, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 98, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_bool, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceLinkFinishConstMeta,
@@ -3025,7 +2994,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 97, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 99, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_bool, decodeErrorData: null),
         constMeta: kCrateApiDeviceBurumyDeviceLinkPreviewsEnabledConstMeta,
@@ -3035,8 +3004,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceLinkPreviewsEnabledConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_link_previews_enabled", argNames: ["that"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceLinkPreviewsEnabledConstMeta => const TaskConstMeta(debugName: "BurumyDevice_link_previews_enabled", argNames: ["that"]);
 
   @override
   Future<String> crateApiDeviceBurumyDeviceLinkRequest({required BurumyDevice that}) {
@@ -3045,7 +3013,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 98, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 100, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceLinkRequestConstMeta,
@@ -3066,7 +3034,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(qr, serializer);
           sse_encode_String(deviceName, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 99, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 101, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceLinkSendConstMeta,
@@ -3076,8 +3044,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceLinkSendConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_link_send", argNames: ["that", "qr", "deviceName"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceLinkSendConstMeta => const TaskConstMeta(debugName: "BurumyDevice_link_send", argNames: ["that", "qr", "deviceName"]);
 
   @override
   Future<Uint8List> crateApiDeviceBurumyDeviceLiveVideo({required BurumyDevice that, required String roomId, required String eventId}) {
@@ -3088,7 +3055,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
           sse_encode_String(eventId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 100, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 102, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_prim_u_8_strict, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceLiveVideoConstMeta,
@@ -3098,8 +3065,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceLiveVideoConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_live_video", argNames: ["that", "roomId", "eventId"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceLiveVideoConstMeta => const TaskConstMeta(debugName: "BurumyDevice_live_video", argNames: ["that", "roomId", "eventId"]);
 
   @override
   Future<void> crateApiDeviceBurumyDeviceLockMyPcs({required BurumyDevice that}) {
@@ -3108,7 +3074,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 101, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 103, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceLockMyPcsConstMeta,
@@ -3129,7 +3095,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_list_String(ids, serializer);
           sse_encode_String(password, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 102, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 104, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceLogOutDevicesConstMeta,
@@ -3152,7 +3118,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(username, serializer);
           sse_encode_String(password, serializer);
           sse_encode_String(deviceName, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 103, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 105, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceLoginConstMeta,
@@ -3173,7 +3139,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(password, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 104, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 106, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_opt_box_autoadd_bool, decodeErrorData: null),
         constMeta: kCrateApiDeviceBurumyDeviceLoginPasswordIsConstMeta,
@@ -3195,7 +3161,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(token, serializer);
           sse_encode_String(deviceName, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 105, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 107, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceLoginTokenConstMeta,
@@ -3215,7 +3181,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 106, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 108, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceLogoutConstMeta,
@@ -3235,7 +3201,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 107, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 109, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceMainLinkUsesConstMeta,
@@ -3245,8 +3211,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceMainLinkUsesConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_main_link_uses", argNames: ["that", "roomId"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceMainLinkUsesConstMeta => const TaskConstMeta(debugName: "BurumyDevice_main_link_uses", argNames: ["that", "roomId"]);
 
   @override
   Future<InviteLinkRow> crateApiDeviceBurumyDeviceMakeInviteLink({
@@ -3267,7 +3232,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_u_64(until, serializer);
           sse_encode_u_64(max, serializer);
           sse_encode_u_64(now, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 108, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 110, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_invite_link_row, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceMakeInviteLinkConstMeta,
@@ -3297,7 +3262,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(checklistId, serializer);
           sse_encode_String(item, serializer);
           sse_encode_bool(done, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 109, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 111, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceMarkChecklistConstMeta,
@@ -3320,7 +3285,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(roomId, serializer);
           sse_encode_String(eventId, serializer);
           sse_encode_bool(on_, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 110, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 112, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceMarkForDeleteConstMeta,
@@ -3343,7 +3308,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(roomId, serializer);
           sse_encode_String(eventId, serializer);
           sse_encode_bool(on_, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 111, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 113, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceMarkForHideConstMeta,
@@ -3364,7 +3329,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 112, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 114, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceMarkReadConstMeta,
@@ -3384,7 +3349,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 113, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 115, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceMarkedMessagesConstMeta,
@@ -3394,8 +3359,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceMarkedMessagesConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_marked_messages", argNames: ["that", "roomId"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceMarkedMessagesConstMeta => const TaskConstMeta(debugName: "BurumyDevice_marked_messages", argNames: ["that", "roomId"]);
 
   @override
   Future<List<String>> crateApiDeviceBurumyDeviceMemberTags({required BurumyDevice that, required String roomId}) {
@@ -3405,7 +3369,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 114, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 116, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceMemberTagsConstMeta,
@@ -3425,7 +3389,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 115, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 117, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_member_row, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceMembersConstMeta,
@@ -3446,7 +3410,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
           sse_encode_u_32(limit, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 116, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 118, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_chat_message, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceMessagesConstMeta,
@@ -3456,8 +3420,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceMessagesConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_messages", argNames: ["that", "roomId", "limit"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceMessagesConstMeta => const TaskConstMeta(debugName: "BurumyDevice_messages", argNames: ["that", "roomId", "limit"]);
+
+  @override
+  Future<String> crateApiDeviceBurumyDeviceMyFindCode({required BurumyDevice that}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 119, port: port_);
+        },
+        codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: null),
+        constMeta: kCrateApiDeviceBurumyDeviceMyFindCodeConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceMyFindCodeConstMeta => const TaskConstMeta(debugName: "BurumyDevice_my_find_code", argNames: ["that"]);
 
   @override
   Future<List<String>> crateApiDeviceBurumyDeviceMyKeys({required BurumyDevice that}) {
@@ -3466,7 +3448,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 117, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 120, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_String, decodeErrorData: null),
         constMeta: kCrateApiDeviceBurumyDeviceMyKeysConstMeta,
@@ -3485,7 +3467,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 118, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 121, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceMyNameConstMeta,
@@ -3504,7 +3486,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 119, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 122, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceMyPcsConstMeta,
@@ -3523,7 +3505,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 120, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 123, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_opt_list_prim_u_8_strict, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceMyPhotoConstMeta,
@@ -3543,7 +3525,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 121, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 124, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceMyRoleConstMeta,
@@ -3563,7 +3545,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(id, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 122, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 125, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceNameCheckConstMeta,
@@ -3583,7 +3565,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 123, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 126, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceNameColorsConstMeta,
@@ -3603,7 +3585,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 124, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 127, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_room_link_row, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceNewPrivateLinkConstMeta,
@@ -3613,8 +3595,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceNewPrivateLinkConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_new_private_link", argNames: ["that", "roomId"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceNewPrivateLinkConstMeta => const TaskConstMeta(debugName: "BurumyDevice_new_private_link", argNames: ["that", "roomId"]);
 
   @override
   Future<bool> crateApiDeviceBurumyDeviceNoticeTextHidden({required BurumyDevice that}) {
@@ -3623,7 +3604,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 125, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 128, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_bool, decodeErrorData: null),
         constMeta: kCrateApiDeviceBurumyDeviceNoticeTextHiddenConstMeta,
@@ -3633,8 +3614,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceNoticeTextHiddenConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_notice_text_hidden", argNames: ["that"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceNoticeTextHiddenConstMeta => const TaskConstMeta(debugName: "BurumyDevice_notice_text_hidden", argNames: ["that"]);
 
   @override
   Future<List<NoticeRow>> crateApiDeviceBurumyDeviceNotifications({required BurumyDevice that, required int max}) {
@@ -3644,7 +3624,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_u_32(max, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 126, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 129, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_notice_row, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceNotificationsConstMeta,
@@ -3654,8 +3634,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceNotificationsConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_notifications", argNames: ["that", "max"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceNotificationsConstMeta => const TaskConstMeta(debugName: "BurumyDevice_notifications", argNames: ["that", "max"]);
 
   @override
   Future<BurumyDevice> crateApiDeviceBurumyDeviceOpen({required String homeserver, required String dataDir, required String storePassphrase}) {
@@ -3666,7 +3645,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(homeserver, serializer);
           sse_encode_String(dataDir, serializer);
           sse_encode_String(storePassphrase, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 127, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 130, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice,
@@ -3691,7 +3670,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
           sse_encode_String(eventId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 128, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 131, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceOpenArticleConstMeta,
@@ -3713,7 +3692,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
           sse_encode_String(eventId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 129, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 132, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_prim_u_8_strict, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceOpenViewOnceConstMeta,
@@ -3733,7 +3712,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 130, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 133, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceOpenidTokenConstMeta,
@@ -3752,7 +3731,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 131, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 134, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDevicePcHiddenConstMeta,
@@ -3772,7 +3751,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(address, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 132, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 135, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_link_peek_row, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDevicePeekAddressConstMeta,
@@ -3782,8 +3761,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDevicePeekAddressConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_peek_address", argNames: ["that", "address"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDevicePeekAddressConstMeta => const TaskConstMeta(debugName: "BurumyDevice_peek_address", argNames: ["that", "address"]);
 
   @override
   Future<List<PeerKey>> crateApiDeviceBurumyDevicePeerKeys({required BurumyDevice that, required String userId}) {
@@ -3793,7 +3771,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(userId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 133, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 136, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_peer_key, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDevicePeerKeysConstMeta,
@@ -3812,7 +3790,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 134, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 137, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_bubble_row, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDevicePendingBubblesConstMeta,
@@ -3834,7 +3812,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(roomId, serializer);
           sse_encode_String(eventId, serializer);
           sse_encode_bool(pinned, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 135, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 138, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDevicePinConstMeta,
@@ -3844,8 +3822,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDevicePinConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_pin", argNames: ["that", "roomId", "eventId", "pinned"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDevicePinConstMeta => const TaskConstMeta(debugName: "BurumyDevice_pin", argNames: ["that", "roomId", "eventId", "pinned"]);
 
   @override
   List<String> crateApiDeviceBurumyDevicePinned({required BurumyDevice that, required String roomId}) {
@@ -3855,7 +3832,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 136)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 139)!;
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDevicePinnedConstMeta,
@@ -3877,7 +3854,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(roomId, serializer);
           sse_encode_String(pollId, serializer);
           sse_encode_String(slot, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 137, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 140, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_prim_u_8_strict, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDevicePollPhotoConstMeta,
@@ -3899,7 +3876,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
           sse_encode_String(eventId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 138, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 141, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_comment_row, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDevicePostCommentsConstMeta,
@@ -3935,7 +3912,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_u_32(hours, serializer);
           sse_encode_list_String(extras, serializer);
           sse_encode_String(room, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 139, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 142, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_story_posted_row, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDevicePostStoriesConstMeta,
@@ -3969,7 +3946,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_list_String(only, serializer);
           sse_encode_u_32(hours, serializer);
           sse_encode_String(extra, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 140, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 143, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_u_32, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDevicePostStoryConstMeta,
@@ -3991,7 +3968,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
           sse_encode_String(eventId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 141, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 144, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_prim_u_8_strict, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDevicePreviewImageConstMeta,
@@ -4011,7 +3988,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 142, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 145, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: null),
         constMeta: kCrateApiDeviceBurumyDevicePrivacyJsonConstMeta,
@@ -4031,7 +4008,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(userId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 143, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 146, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_profile_card_row, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceProfileOfConstMeta,
@@ -4051,7 +4028,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(term, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 144, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 147, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_opt_list_public_post_row, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDevicePublicPostsConstMeta,
@@ -4070,7 +4047,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 145, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 148, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_list_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceQuietListsConstMeta,
@@ -4092,7 +4069,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(roomId, serializer);
           sse_encode_String(eventId, serializer);
           sse_encode_String(key, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 146, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 149, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceReactConstMeta,
@@ -4102,8 +4079,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceReactConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_react", argNames: ["that", "roomId", "eventId", "key"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceReactConstMeta => const TaskConstMeta(debugName: "BurumyDevice_react", argNames: ["that", "roomId", "eventId", "key"]);
 
   @override
   Future<Uint64List> crateApiDeviceBurumyDeviceReadReceipt({required BurumyDevice that, required String roomId}) {
@@ -4113,7 +4089,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 147, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 150, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_prim_u_64_strict, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceReadReceiptConstMeta,
@@ -4123,8 +4099,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceReadReceiptConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_read_receipt", argNames: ["that", "roomId"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceReadReceiptConstMeta => const TaskConstMeta(debugName: "BurumyDevice_read_receipt", argNames: ["that", "roomId"]);
 
   @override
   Future<BigInt> crateApiDeviceBurumyDeviceReadUntil({required BurumyDevice that, required String roomId}) {
@@ -4134,7 +4109,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 148, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 151, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_u_64, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceReadUntilConstMeta,
@@ -4155,7 +4130,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(recoveryKey, serializer);
           sse_encode_String(roomId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 149, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 152, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceRecoverConstMeta,
@@ -4165,8 +4140,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceRecoverConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_recover", argNames: ["that", "recoveryKey", "roomId"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceRecoverConstMeta => const TaskConstMeta(debugName: "BurumyDevice_recover", argNames: ["that", "recoveryKey", "roomId"]);
 
   @override
   Future<void> crateApiDeviceBurumyDeviceRecoverAll({required BurumyDevice that, required String recoveryKey}) {
@@ -4176,7 +4150,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(recoveryKey, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 150, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 153, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceRecoverAllConstMeta,
@@ -4186,8 +4160,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceRecoverAllConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_recover_all", argNames: ["that", "recoveryKey"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceRecoverAllConstMeta => const TaskConstMeta(debugName: "BurumyDevice_recover_all", argNames: ["that", "recoveryKey"]);
 
   @override
   Future<String> crateApiDeviceBurumyDeviceRegister({required BurumyDevice that, required String username, required String password, String? inviteCode}) {
@@ -4199,7 +4172,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(username, serializer);
           sse_encode_String(password, serializer);
           sse_encode_opt_String(inviteCode, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 151, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 154, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceRegisterConstMeta,
@@ -4219,7 +4192,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 152, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 155, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceReleaseHiddenConstMeta,
@@ -4232,6 +4205,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiDeviceBurumyDeviceReleaseHiddenConstMeta => const TaskConstMeta(debugName: "BurumyDevice_release_hidden", argNames: ["that"]);
 
   @override
+  Future<void> crateApiDeviceBurumyDeviceRememberFindCode({required BurumyDevice that, required String userId, required String code}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
+          sse_encode_String(userId, serializer);
+          sse_encode_String(code, serializer);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 156, port: port_);
+        },
+        codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
+        constMeta: kCrateApiDeviceBurumyDeviceRememberFindCodeConstMeta,
+        argValues: [that, userId, code],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceRememberFindCodeConstMeta =>
+      const TaskConstMeta(debugName: "BurumyDevice_remember_find_code", argNames: ["that", "userId", "code"]);
+
+  @override
   Future<void> crateApiDeviceBurumyDeviceRemoveFromCommunity({required BurumyDevice that, required String id, required String roomId}) {
     return handler.executeNormal(
       NormalTask(
@@ -4240,7 +4235,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(id, serializer);
           sse_encode_String(roomId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 153, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 157, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceRemoveFromCommunityConstMeta,
@@ -4261,7 +4256,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 154, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 158, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceRemoveLinkConstMeta,
@@ -4282,7 +4277,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
           sse_encode_String(userId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 155, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 159, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceRemoveMemberConstMeta,
@@ -4305,7 +4300,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(roomId, serializer);
           sse_encode_String(toEvent, serializer);
           sse_encode_String(text, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 156, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 160, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceReplyConstMeta,
@@ -4315,8 +4310,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceReplyConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_reply", argNames: ["that", "roomId", "toEvent", "text"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceReplyConstMeta => const TaskConstMeta(debugName: "BurumyDevice_reply", argNames: ["that", "roomId", "toEvent", "text"]);
 
   @override
   Future<String> crateApiDeviceBurumyDeviceReplyInThread({required BurumyDevice that, required String roomId, required String root, required String text}) {
@@ -4328,7 +4322,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(roomId, serializer);
           sse_encode_String(root, serializer);
           sse_encode_String(text, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 157, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 161, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceReplyInThreadConstMeta,
@@ -4360,7 +4354,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(text, serializer);
           sse_encode_String(quote, serializer);
           sse_encode_String(quoteName, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 158, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 162, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceReplyQuoteConstMeta,
@@ -4390,7 +4384,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(eventId, serializer);
           sse_encode_String(reason, serializer);
           sse_encode_String(shown, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 159, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 163, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceReportMessageConstMeta,
@@ -4411,7 +4405,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(userId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 160, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 164, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceRequestUserVerificationConstMeta,
@@ -4431,7 +4425,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 161, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 165, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceResetHiddenConstMeta,
@@ -4451,7 +4445,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 162, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 166, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_bool, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceReshareRoomPhotoConstMeta,
@@ -4472,7 +4466,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(sessionJson, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 163, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 167, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceRestoreConstMeta,
@@ -4493,7 +4487,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
           sse_encode_String(code, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 164, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 168, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceRestoreInviteLinkConstMeta,
@@ -4515,7 +4509,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
           sse_encode_String(code, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 165, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 169, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceRevokeInviteLinkConstMeta,
@@ -4535,7 +4529,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 166, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 170, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_ringing_row, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceRingingCallsConstMeta,
@@ -4555,7 +4549,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 167, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 171, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceRoomAboutConstMeta,
@@ -4575,7 +4569,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 168, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 172, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceRoomConfigConstMeta,
@@ -4595,7 +4589,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 169, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 173, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_room_link_row, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceRoomLinkConstMeta,
@@ -4608,6 +4602,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiDeviceBurumyDeviceRoomLinkConstMeta => const TaskConstMeta(debugName: "BurumyDevice_room_link", argNames: ["that", "roomId"]);
 
   @override
+  Future<Uint8List?> crateApiDeviceBurumyDeviceRoomMemberPhoto({required BurumyDevice that, required String roomId, required String userId}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
+          sse_encode_String(roomId, serializer);
+          sse_encode_String(userId, serializer);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 174, port: port_);
+        },
+        codec: SseCodec(decodeSuccessData: sse_decode_opt_list_prim_u_8_strict, decodeErrorData: sse_decode_AnyhowException),
+        constMeta: kCrateApiDeviceBurumyDeviceRoomMemberPhotoConstMeta,
+        argValues: [that, roomId, userId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceRoomMemberPhotoConstMeta =>
+      const TaskConstMeta(debugName: "BurumyDevice_room_member_photo", argNames: ["that", "roomId", "userId"]);
+
+  @override
   Future<Uint8List?> crateApiDeviceBurumyDeviceRoomPhoto({required BurumyDevice that, required String roomId}) {
     return handler.executeNormal(
       NormalTask(
@@ -4615,7 +4631,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 170, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 175, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_opt_list_prim_u_8_strict, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceRoomPhotoConstMeta,
@@ -4636,7 +4652,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
           sse_encode_String(key, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 171, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 176, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_bool, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceRoomSwitchConstMeta,
@@ -4646,8 +4662,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceRoomSwitchConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_room_switch", argNames: ["that", "roomId", "key"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceRoomSwitchConstMeta => const TaskConstMeta(debugName: "BurumyDevice_room_switch", argNames: ["that", "roomId", "key"]);
 
   @override
   Future<String?> crateApiDeviceBurumyDeviceRunDueLeaves({required BurumyDevice that}) {
@@ -4656,7 +4671,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 172, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 177, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_opt_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceRunDueLeavesConstMeta,
@@ -4675,7 +4690,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 173, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 178, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_u_32, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceRunExpiryConstMeta,
@@ -4696,7 +4711,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(userId, serializer);
           sse_encode_String(flowId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 174, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 179, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_opt_list_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSasEmojiConstMeta,
@@ -4706,8 +4721,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceSasEmojiConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_sas_emoji", argNames: ["that", "userId", "flowId"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceSasEmojiConstMeta => const TaskConstMeta(debugName: "BurumyDevice_sas_emoji", argNames: ["that", "userId", "flowId"]);
 
   @override
   Future<void> crateApiDeviceBurumyDeviceSaveBlob({required BurumyDevice that, required String name, required List<int> data}) {
@@ -4718,7 +4732,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(name, serializer);
           sse_encode_list_prim_u_8_loose(data, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 175, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 180, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSaveBlobConstMeta,
@@ -4728,8 +4742,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceSaveBlobConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_save_blob", argNames: ["that", "name", "data"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceSaveBlobConstMeta => const TaskConstMeta(debugName: "BurumyDevice_save_blob", argNames: ["that", "name", "data"]);
 
   @override
   Future<String?> crateApiDeviceBurumyDeviceSavedRoom({required BurumyDevice that, required bool create}) {
@@ -4739,7 +4752,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_bool(create, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 176, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 181, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_opt_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSavedRoomConstMeta,
@@ -4761,7 +4774,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(term, serializer);
           sse_encode_String(kind, serializer);
           sse_encode_u_32(limit, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 177, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 182, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_found_row, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSearchAllConstMeta,
@@ -4783,7 +4796,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
           sse_encode_String(term, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 178, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 183, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_chat_message, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSearchMessagesConstMeta,
@@ -4804,7 +4817,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(term, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 179, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 184, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_person_row, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSearchPeopleConstMeta,
@@ -4814,8 +4827,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceSearchPeopleConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_search_people", argNames: ["that", "term"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceSearchPeopleConstMeta => const TaskConstMeta(debugName: "BurumyDevice_search_people", argNames: ["that", "term"]);
 
   @override
   Future<List<PublicRoomRow>> crateApiDeviceBurumyDeviceSearchPublic({required BurumyDevice that, required String term, required bool channelsOnly}) {
@@ -4826,7 +4838,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(term, serializer);
           sse_encode_bool(channelsOnly, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 180, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 185, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_public_room_row, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSearchPublicConstMeta,
@@ -4848,7 +4860,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
           sse_encode_String(doc, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 181, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 186, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSendArticleConstMeta,
@@ -4858,8 +4870,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceSendArticleConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_send_article", argNames: ["that", "roomId", "doc"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceSendArticleConstMeta => const TaskConstMeta(debugName: "BurumyDevice_send_article", argNames: ["that", "roomId", "doc"]);
 
   @override
   Future<String> crateApiDeviceBurumyDeviceSendBubble({
@@ -4878,7 +4889,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(kind, serializer);
           sse_encode_String(mime, serializer);
           sse_encode_list_prim_u_8_loose(data, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 182, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 187, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSendBubbleConstMeta,
@@ -4901,7 +4912,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(roomId, serializer);
           sse_encode_String(userId, serializer);
           sse_encode_String(name, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 183, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 188, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSendContactConstMeta,
@@ -4931,7 +4942,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(name, serializer);
           sse_encode_String(mime, serializer);
           sse_encode_list_prim_u_8_loose(data, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 184, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 189, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSendFileConstMeta,
@@ -4963,7 +4974,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(mime, serializer);
           sse_encode_list_prim_u_8_loose(data, serializer);
           sse_encode_String(caption, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 185, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 190, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSendFileCaptionedConstMeta,
@@ -4997,7 +5008,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_list_prim_u_8_loose(data, serializer);
           sse_encode_String(caption, serializer);
           sse_encode_bool(captionAbove, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 186, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 191, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSendFileOptsConstMeta,
@@ -5020,7 +5031,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(roomId, serializer);
           sse_encode_String(userId, serializer);
           sse_encode_u_32(count, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 187, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 192, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_u_32, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSendHistoryConstMeta,
@@ -5052,7 +5063,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_f_64(lon, serializer);
           sse_encode_opt_box_autoadd_f_64(accuracy, serializer);
           sse_encode_u_64(untilMs, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 188, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 193, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSendLiveLocationConstMeta,
@@ -5092,7 +5103,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_u_64(durationMs, serializer);
           sse_encode_String(style, serializer);
           sse_encode_String(caption, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 189, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 194, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSendLivePhotoConstMeta,
@@ -5124,7 +5135,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_f_64(lat, serializer);
           sse_encode_f_64(lon, serializer);
           sse_encode_opt_box_autoadd_f_64(accuracy, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 190, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 195, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSendLocationConstMeta,
@@ -5147,7 +5158,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(roomId, serializer);
           sse_encode_String(text, serializer);
           sse_encode_u_64(at, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 191, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 196, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_bool, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSendMyDraftConstMeta,
@@ -5170,7 +5181,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(roomId, serializer);
           sse_encode_String(kind, serializer);
           sse_encode_String(data, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 192, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 197, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSendSignalConstMeta,
@@ -5192,7 +5203,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
           sse_encode_String(stickerId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 193, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 198, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSendStickerConstMeta,
@@ -5214,7 +5225,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
           sse_encode_String(text, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 194, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 199, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSendTextConstMeta,
@@ -5224,8 +5235,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceSendTextConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_send_text", argNames: ["that", "roomId", "text"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceSendTextConstMeta => const TaskConstMeta(debugName: "BurumyDevice_send_text", argNames: ["that", "roomId", "text"]);
 
   @override
   Future<String> crateApiDeviceBurumyDeviceSendTextLink({
@@ -5252,7 +5262,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_bool(above, serializer);
           sse_encode_bool(small, serializer);
           sse_encode_bool(off, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 195, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 200, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSendTextLinkConstMeta,
@@ -5274,7 +5284,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
           sse_encode_String(text, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 196, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 201, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSendTextQuietlyConstMeta,
@@ -5304,7 +5314,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(name, serializer);
           sse_encode_String(mime, serializer);
           sse_encode_list_prim_u_8_loose(data, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 197, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 202, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSendViewOnceConstMeta,
@@ -5336,7 +5346,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_list_prim_u_8_loose(data, serializer);
           sse_encode_u_64(durationMs, serializer);
           sse_encode_list_prim_u_16_loose(waveform, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 198, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 203, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSendVoiceConstMeta,
@@ -5356,7 +5366,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 199)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 204)!;
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSessionJsonConstMeta,
@@ -5375,7 +5385,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 200)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 205)!;
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: null),
         constMeta: kCrateApiDeviceBurumyDeviceSessionRoleConstMeta,
@@ -5397,7 +5407,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(roomId, serializer);
           sse_encode_String(userId, serializer);
           sse_encode_bool(admin, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 201, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 206, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSetAdminConstMeta,
@@ -5420,7 +5430,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(roomId, serializer);
           sse_encode_String(userId, serializer);
           sse_encode_bool(banned, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 202, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 207, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSetBannedConstMeta,
@@ -5441,7 +5451,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(mode, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 203, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 208, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSetCallWaitingConstMeta,
@@ -5451,8 +5461,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceSetCallWaitingConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_set_call_waiting", argNames: ["that", "mode"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceSetCallWaitingConstMeta => const TaskConstMeta(debugName: "BurumyDevice_set_call_waiting", argNames: ["that", "mode"]);
 
   @override
   Future<void> crateApiDeviceBurumyDeviceSetChatArchived({required BurumyDevice that, required String roomId, required bool on_}) {
@@ -5463,7 +5472,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
           sse_encode_bool(on_, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 204, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 209, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSetChatArchivedConstMeta,
@@ -5485,7 +5494,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
           sse_encode_bool(on_, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 205, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 210, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSetChatMutedConstMeta,
@@ -5507,7 +5516,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
           sse_encode_bool(on_, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 206, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 211, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSetChatPinnedConstMeta,
@@ -5529,7 +5538,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(id, serializer);
           sse_encode_bool(all, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 207, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 212, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSetCommunityAddAllConstMeta,
@@ -5552,7 +5561,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(id, serializer);
           sse_encode_String(userId, serializer);
           sse_encode_bool(on_, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 208, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 213, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSetCommunityAdminConstMeta,
@@ -5566,12 +5575,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "BurumyDevice_set_community_admin", argNames: ["that", "id", "userId", "on_"]);
 
   @override
-  Future<void> crateApiDeviceBurumyDeviceSetCommunityChatHidden({
-    required BurumyDevice that,
-    required String id,
-    required String roomId,
-    required bool hidden,
-  }) {
+  Future<void> crateApiDeviceBurumyDeviceSetCommunityChatHidden({required BurumyDevice that, required String id, required String roomId, required bool hidden}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -5580,7 +5584,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(id, serializer);
           sse_encode_String(roomId, serializer);
           sse_encode_bool(hidden, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 209, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 214, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSetCommunityChatHiddenConstMeta,
@@ -5603,7 +5607,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(id, serializer);
           sse_encode_String(name, serializer);
           sse_encode_String(about, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 210, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 215, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSetCommunityInfoConstMeta,
@@ -5625,7 +5629,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(emoji, serializer);
           sse_encode_u_64(untilMs, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 211, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 216, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_u_32, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSetEmojiStatusConstMeta,
@@ -5647,7 +5651,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
           sse_encode_bool(on_, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 212, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 217, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSetGateHelperConstMeta,
@@ -5661,6 +5665,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "BurumyDevice_set_gate_helper", argNames: ["that", "roomId", "on_"]);
 
   @override
+  Future<void> crateApiDeviceBurumyDeviceSetHistoryBackup({required BurumyDevice that, required bool on_}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
+          sse_encode_bool(on_, serializer);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 218, port: port_);
+        },
+        codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
+        constMeta: kCrateApiDeviceBurumyDeviceSetHistoryBackupConstMeta,
+        argValues: [that, on_],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceSetHistoryBackupConstMeta => const TaskConstMeta(debugName: "BurumyDevice_set_history_backup", argNames: ["that", "on_"]);
+
+  @override
   Future<void> crateApiDeviceBurumyDeviceSetIdSearchHidden({required BurumyDevice that, required bool on_}) {
     return handler.executeNormal(
       NormalTask(
@@ -5668,7 +5692,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_bool(on_, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 213, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 219, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSetIdSearchHiddenConstMeta,
@@ -5690,7 +5714,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
           sse_encode_bool(on_, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 214, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 220, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSetLinkApprovalConstMeta,
@@ -5711,7 +5735,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_bool(on_, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 215, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 221, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSetLinkPreviewsEnabledConstMeta,
@@ -5733,7 +5757,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_u_8(kind, serializer);
           sse_encode_opt_String(password, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 216, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 222, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSetLoginPasswordConstMeta,
@@ -5755,7 +5779,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_opt_box_autoadd_u_64(maxFile, serializer);
           sse_encode_opt_box_autoadd_u_64(keepSecs, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 217, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 223, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSetMediaKeepConstMeta,
@@ -5769,12 +5793,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "BurumyDevice_set_media_keep", argNames: ["that", "maxFile", "keepSecs"]);
 
   @override
-  Future<void> crateApiDeviceBurumyDeviceSetMemberLevel({
-    required BurumyDevice that,
-    required String roomId,
-    required String userId,
-    required PlatformInt64 level,
-  }) {
+  Future<void> crateApiDeviceBurumyDeviceSetMemberLevel({required BurumyDevice that, required String roomId, required String userId, required PlatformInt64 level}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -5783,7 +5802,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(roomId, serializer);
           sse_encode_String(userId, serializer);
           sse_encode_i_64(level, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 218, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 224, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSetMemberLevelConstMeta,
@@ -5804,7 +5823,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(text, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 219, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 225, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSetMyBioConstMeta,
@@ -5824,7 +5843,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(name, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 220, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 226, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSetMyNameConstMeta,
@@ -5845,7 +5864,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(mime, serializer);
           sse_encode_list_prim_u_8_loose(data, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 221, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 227, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSetMyPhotoConstMeta,
@@ -5855,8 +5874,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceSetMyPhotoConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_set_my_photo", argNames: ["that", "mime", "data"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceSetMyPhotoConstMeta => const TaskConstMeta(debugName: "BurumyDevice_set_my_photo", argNames: ["that", "mime", "data"]);
 
   @override
   Future<void> crateApiDeviceBurumyDeviceSetMyRoomLook({required BurumyDevice that, required String roomId, String? name, String? color}) {
@@ -5868,7 +5886,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(roomId, serializer);
           sse_encode_opt_String(name, serializer);
           sse_encode_opt_String(color, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 222, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 228, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSetMyRoomLookConstMeta,
@@ -5882,6 +5900,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "BurumyDevice_set_my_room_look", argNames: ["that", "roomId", "name", "color"]);
 
   @override
+  Future<void> crateApiDeviceBurumyDeviceSetMyRoomPhoto({required BurumyDevice that, required String roomId, Uint8List? photo}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
+          sse_encode_String(roomId, serializer);
+          sse_encode_opt_list_prim_u_8_strict(photo, serializer);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 229, port: port_);
+        },
+        codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
+        constMeta: kCrateApiDeviceBurumyDeviceSetMyRoomPhotoConstMeta,
+        argValues: [that, roomId, photo],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceSetMyRoomPhotoConstMeta =>
+      const TaskConstMeta(debugName: "BurumyDevice_set_my_room_photo", argNames: ["that", "roomId", "photo"]);
+
+  @override
   Future<void> crateApiDeviceBurumyDeviceSetMyRoomTag({required BurumyDevice that, required String roomId, required String tag}) {
     return handler.executeNormal(
       NormalTask(
@@ -5890,7 +5930,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
           sse_encode_String(tag, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 223, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 230, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSetMyRoomTagConstMeta,
@@ -5911,7 +5951,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_bool(on_, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 224, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 231, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSetNoticeTextHiddenConstMeta,
@@ -5933,7 +5973,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
           sse_encode_bool(on_, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 225, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 232, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSetPcHiddenConstMeta,
@@ -5943,8 +5983,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceSetPcHiddenConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_set_pc_hidden", argNames: ["that", "roomId", "on_"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceSetPcHiddenConstMeta => const TaskConstMeta(debugName: "BurumyDevice_set_pc_hidden", argNames: ["that", "roomId", "on_"]);
 
   @override
   Future<void> crateApiDeviceBurumyDeviceSetPrivacyValue({required BurumyDevice that, required String key, required String valueJson}) {
@@ -5955,7 +5994,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(key, serializer);
           sse_encode_String(valueJson, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 226, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 233, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSetPrivacyValueConstMeta,
@@ -5977,7 +6016,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
           sse_encode_String(address, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 227, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 234, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_room_link_row, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSetPublicLinkConstMeta,
@@ -6000,7 +6039,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(gatewayUrl, serializer);
           sse_encode_String(pushkey, serializer);
           sse_encode_String(appId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 228, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 235, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSetPushConstMeta,
@@ -6022,7 +6061,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_list_String(hide_, serializer);
           sse_encode_list_String(delete, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 229, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 236, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSetQuietListsConstMeta,
@@ -6044,7 +6083,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
           sse_encode_String(text, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 230, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 237, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSetRoomAboutConstMeta,
@@ -6067,7 +6106,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(roomId, serializer);
           sse_encode_String(key, serializer);
           sse_encode_String(value, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 231, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 238, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSetRoomConfigConstMeta,
@@ -6089,7 +6128,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
           sse_encode_String(name, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 232, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 239, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSetRoomNameConstMeta,
@@ -6099,8 +6138,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceSetRoomNameConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_set_room_name", argNames: ["that", "roomId", "name"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceSetRoomNameConstMeta => const TaskConstMeta(debugName: "BurumyDevice_set_room_name", argNames: ["that", "roomId", "name"]);
 
   @override
   Future<void> crateApiDeviceBurumyDeviceSetRoomPhoto({required BurumyDevice that, required String roomId, required String mime, required List<int> data}) {
@@ -6112,7 +6150,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(roomId, serializer);
           sse_encode_String(mime, serializer);
           sse_encode_list_prim_u_8_loose(data, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 233, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 240, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSetRoomPhotoConstMeta,
@@ -6135,7 +6173,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(roomId, serializer);
           sse_encode_String(key, serializer);
           sse_encode_bool(on_, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 234, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 241, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSetRoomSwitchConstMeta,
@@ -6157,7 +6195,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
           sse_encode_String(asJson, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 235)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 242)!;
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSetSendAsConstMeta,
@@ -6167,8 +6205,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceSetSendAsConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_set_send_as", argNames: ["that", "roomId", "asJson"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceSetSendAsConstMeta => const TaskConstMeta(debugName: "BurumyDevice_set_send_as", argNames: ["that", "roomId", "asJson"]);
 
   @override
   void crateApiDeviceBurumyDeviceSetSendTopic({required BurumyDevice that, required String roomId, String? topic}) {
@@ -6179,7 +6216,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
           sse_encode_opt_String(topic, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 236)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 243)!;
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: null),
         constMeta: kCrateApiDeviceBurumyDeviceSetSendTopicConstMeta,
@@ -6201,7 +6238,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(key, serializer);
           sse_encode_String(value, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 237, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 244, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSetSettingConstMeta,
@@ -6211,8 +6248,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceSetSettingConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_set_setting", argNames: ["that", "key", "value"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceSetSettingConstMeta => const TaskConstMeta(debugName: "BurumyDevice_set_setting", argNames: ["that", "key", "value"]);
 
   @override
   Future<void> crateApiDeviceBurumyDeviceSetStreaksEnabled({required BurumyDevice that, required bool on_}) {
@@ -6222,7 +6258,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_bool(on_, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 238, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 245, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSetStreaksEnabledConstMeta,
@@ -6244,7 +6280,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
           sse_encode_u_64(seconds, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 239, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 246, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSetTimerConstMeta,
@@ -6254,8 +6290,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceSetTimerConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_set_timer", argNames: ["that", "roomId", "seconds"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceSetTimerConstMeta => const TaskConstMeta(debugName: "BurumyDevice_set_timer", argNames: ["that", "roomId", "seconds"]);
 
   @override
   Future<void> crateApiDeviceBurumyDeviceSetTyping({required BurumyDevice that, required String roomId, required bool typing}) {
@@ -6266,7 +6301,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
           sse_encode_bool(typing, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 240, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 247, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSetTypingConstMeta,
@@ -6276,8 +6311,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceSetTypingConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_set_typing", argNames: ["that", "roomId", "typing"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceSetTypingConstMeta => const TaskConstMeta(debugName: "BurumyDevice_set_typing", argNames: ["that", "roomId", "typing"]);
 
   @override
   void crateApiDeviceBurumyDeviceSetTzOffset({required BurumyDevice that, required int minutes}) {
@@ -6287,7 +6321,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_i_32(minutes, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 241)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 248)!;
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: null),
         constMeta: kCrateApiDeviceBurumyDeviceSetTzOffsetConstMeta,
@@ -6297,8 +6331,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceSetTzOffsetConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_set_tz_offset", argNames: ["that", "minutes"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceSetTzOffsetConstMeta => const TaskConstMeta(debugName: "BurumyDevice_set_tz_offset", argNames: ["that", "minutes"]);
 
   @override
   Future<void> crateApiDeviceBurumyDeviceSetWebPage({required BurumyDevice that, required String roomId, required bool on_}) {
@@ -6309,7 +6342,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
           sse_encode_bool(on_, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 242, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 249, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSetWebPageConstMeta,
@@ -6319,8 +6352,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceSetWebPageConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_set_web_page", argNames: ["that", "roomId", "on_"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceSetWebPageConstMeta => const TaskConstMeta(debugName: "BurumyDevice_set_web_page", argNames: ["that", "roomId", "on_"]);
 
   @override
   Future<Map<String, String>> crateApiDeviceBurumyDeviceSettings({required BurumyDevice that}) {
@@ -6329,7 +6361,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 243, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 250, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_Map_String_String_None, decodeErrorData: null),
         constMeta: kCrateApiDeviceBurumyDeviceSettingsConstMeta,
@@ -6366,7 +6398,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(whoBio, serializer);
           sse_encode_String(whoBirthday, serializer);
           sse_encode_list_String(only, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 244, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 251, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_u_32, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceShareProfileConstMeta,
@@ -6376,10 +6408,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceShareProfileConstMeta => const TaskConstMeta(
-    debugName: "BurumyDevice_share_profile",
-    argNames: ["that", "mime", "photo", "bio", "birthday", "whoPhoto", "whoBio", "whoBirthday", "only"],
-  );
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceShareProfileConstMeta =>
+      const TaskConstMeta(debugName: "BurumyDevice_share_profile", argNames: ["that", "mime", "photo", "bio", "birthday", "whoPhoto", "whoBio", "whoBirthday", "only"]);
 
   @override
   Future<String> crateApiDeviceBurumyDeviceStartCall({required BurumyDevice that, required String roomId, required bool video}) {
@@ -6390,7 +6420,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
           sse_encode_bool(video, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 245, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 252, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceStartCallConstMeta,
@@ -6400,8 +6430,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceStartCallConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_start_call", argNames: ["that", "roomId", "video"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceStartCallConstMeta => const TaskConstMeta(debugName: "BurumyDevice_start_call", argNames: ["that", "roomId", "video"]);
 
   @override
   Future<void> crateApiDeviceBurumyDeviceStartSession({required BurumyDevice that, required String role}) {
@@ -6411,7 +6440,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(role, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 246, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 253, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceStartSessionConstMeta,
@@ -6421,8 +6450,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceStartSessionConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_start_session", argNames: ["that", "role"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceStartSessionConstMeta => const TaskConstMeta(debugName: "BurumyDevice_start_session", argNames: ["that", "role"]);
 
   @override
   Future<List<StoryRow>> crateApiDeviceBurumyDeviceStories({required BurumyDevice that}) {
@@ -6431,7 +6459,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 247, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 254, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_story_row, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceStoriesConstMeta,
@@ -6451,7 +6479,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(url, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 248, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 255, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_story_link_row, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceStoryLinkCardConstMeta,
@@ -6461,8 +6489,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceStoryLinkCardConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_story_link_card", argNames: ["that", "url"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceStoryLinkCardConstMeta => const TaskConstMeta(debugName: "BurumyDevice_story_link_card", argNames: ["that", "url"]);
 
   @override
   Future<bool> crateApiDeviceBurumyDeviceStreaksEnabled({required BurumyDevice that}) {
@@ -6471,7 +6498,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 249, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 256, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_bool, decodeErrorData: null),
         constMeta: kCrateApiDeviceBurumyDeviceStreaksEnabledConstMeta,
@@ -6490,7 +6517,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 250, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 257, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSyncOnceConstMeta,
@@ -6510,7 +6537,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_u_64(timeoutMs, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 251, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 258, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceSyncWaitConstMeta,
@@ -6529,7 +6556,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 252, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 259, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceTakeEraseNoticesConstMeta,
@@ -6539,8 +6566,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceTakeEraseNoticesConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_take_erase_notices", argNames: ["that"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceTakeEraseNoticesConstMeta => const TaskConstMeta(debugName: "BurumyDevice_take_erase_notices", argNames: ["that"]);
 
   @override
   List<String> crateApiDeviceBurumyDeviceTakeNewPhones({required BurumyDevice that}) {
@@ -6549,7 +6575,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 253)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 260)!;
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_String, decodeErrorData: null),
         constMeta: kCrateApiDeviceBurumyDeviceTakeNewPhonesConstMeta,
@@ -6568,7 +6594,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 254)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 261)!;
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_bool, decodeErrorData: null),
         constMeta: kCrateApiDeviceBurumyDeviceTakePcOrdersConstMeta,
@@ -6581,13 +6607,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiDeviceBurumyDeviceTakePcOrdersConstMeta => const TaskConstMeta(debugName: "BurumyDevice_take_pc_orders", argNames: ["that"]);
 
   @override
+  Future<String> crateApiDeviceBurumyDeviceTakeReactionNews({required BurumyDevice that}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 262, port: port_);
+        },
+        codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: null),
+        constMeta: kCrateApiDeviceBurumyDeviceTakeReactionNewsConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceTakeReactionNewsConstMeta => const TaskConstMeta(debugName: "BurumyDevice_take_reaction_news", argNames: ["that"]);
+
+  @override
   List<SignalRow> crateApiDeviceBurumyDeviceTakeSignals({required BurumyDevice that}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 255)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 263)!;
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_signal_row, decodeErrorData: null),
         constMeta: kCrateApiDeviceBurumyDeviceTakeSignalsConstMeta,
@@ -6606,7 +6651,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 256, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 264, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_synced_draft_row, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceTakeSyncedDraftsConstMeta,
@@ -6616,8 +6661,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceTakeSyncedDraftsConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_take_synced_drafts", argNames: ["that"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceTakeSyncedDraftsConstMeta => const TaskConstMeta(debugName: "BurumyDevice_take_synced_drafts", argNames: ["that"]);
 
   @override
   Future<bool> crateApiDeviceBurumyDeviceThisDeviceVerified({required BurumyDevice that}) {
@@ -6626,7 +6670,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 257, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 265, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_bool, decodeErrorData: null),
         constMeta: kCrateApiDeviceBurumyDeviceThisDeviceVerifiedConstMeta,
@@ -6636,8 +6680,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceThisDeviceVerifiedConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_this_device_verified", argNames: ["that"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceThisDeviceVerifiedConstMeta => const TaskConstMeta(debugName: "BurumyDevice_this_device_verified", argNames: ["that"]);
 
   @override
   Future<List<ChatMessage>> crateApiDeviceBurumyDeviceTimeline({required BurumyDevice that, required String roomId, required int limit}) {
@@ -6648,7 +6691,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
           sse_encode_u_32(limit, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 258, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 266, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_chat_message, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceTimelineConstMeta,
@@ -6658,8 +6701,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceTimelineConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_timeline", argNames: ["that", "roomId", "limit"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceTimelineConstMeta => const TaskConstMeta(debugName: "BurumyDevice_timeline", argNames: ["that", "roomId", "limit"]);
 
   @override
   Future<BigInt> crateApiDeviceBurumyDeviceTimer({required BurumyDevice that, required String roomId}) {
@@ -6669,7 +6711,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 259, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 267, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_u_64, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceTimerConstMeta,
@@ -6689,7 +6731,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 260)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 268)!;
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceTypingUsersConstMeta,
@@ -6699,8 +6741,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceTypingUsersConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_typing_users", argNames: ["that", "roomId"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceTypingUsersConstMeta => const TaskConstMeta(debugName: "BurumyDevice_typing_users", argNames: ["that", "roomId"]);
 
   @override
   Future<void> crateApiDeviceBurumyDeviceUpdateLiveLocation({
@@ -6723,7 +6764,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_f_64(lon, serializer);
           sse_encode_opt_box_autoadd_f_64(accuracy, serializer);
           sse_encode_u_64(untilMs, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 261, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 269, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceUpdateLiveLocationConstMeta,
@@ -6744,7 +6785,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_list_prim_u_8_loose(data, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 262, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 270, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceUploadEncryptedConstMeta,
@@ -6754,8 +6795,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceUploadEncryptedConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_upload_encrypted", argNames: ["that", "data"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceUploadEncryptedConstMeta => const TaskConstMeta(debugName: "BurumyDevice_upload_encrypted", argNames: ["that", "data"]);
 
   @override
   Future<String> crateApiDeviceBurumyDeviceUploadSecret({required BurumyDevice that, required List<int> bytes}) {
@@ -6765,7 +6805,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_list_prim_u_8_loose(bytes, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 263, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 271, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceUploadSecretConstMeta,
@@ -6775,8 +6815,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceUploadSecretConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_upload_secret", argNames: ["that", "bytes"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceUploadSecretConstMeta => const TaskConstMeta(debugName: "BurumyDevice_upload_secret", argNames: ["that", "bytes"]);
 
   @override
   String? crateApiDeviceBurumyDeviceUserId({required BurumyDevice that}) {
@@ -6785,7 +6824,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 264)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 272)!;
         },
         codec: SseCodec(decodeSuccessData: sse_decode_opt_String, decodeErrorData: null),
         constMeta: kCrateApiDeviceBurumyDeviceUserIdConstMeta,
@@ -6804,7 +6843,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 265)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 273)!;
         },
         codec: SseCodec(decodeSuccessData: sse_decode_bool, decodeErrorData: null),
         constMeta: kCrateApiDeviceBurumyDeviceUsesMlsConstMeta,
@@ -6825,7 +6864,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(userId, serializer);
           sse_encode_String(flowId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 266, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 274, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceVerifyStateConstMeta,
@@ -6845,7 +6884,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 267, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 275, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_String, decodeErrorData: null),
         constMeta: kCrateApiDeviceBurumyDeviceVisibleInvitesConstMeta,
@@ -6867,7 +6906,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(roomId, serializer);
           sse_encode_String(pollId, serializer);
           sse_encode_list_String(choices, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 268, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 276, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceVoteConstMeta,
@@ -6877,8 +6916,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceVoteConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_vote", argNames: ["that", "roomId", "pollId", "choices"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceVoteConstMeta => const TaskConstMeta(debugName: "BurumyDevice_vote", argNames: ["that", "roomId", "pollId", "choices"]);
 
   @override
   Future<void> crateApiDeviceBurumyDeviceWebPost({
@@ -6901,7 +6939,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_u_64(ts, serializer);
           sse_encode_opt_String(photoMime, serializer);
           sse_encode_opt_list_prim_u_8_strict(photo, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 269, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 277, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceWebPostConstMeta,
@@ -6922,7 +6960,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 270, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 278, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceWebPostsConstMeta,
@@ -6943,7 +6981,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(that, serializer);
           sse_encode_String(roomId, serializer);
           sse_encode_String(eventId, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 271, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 279, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceBurumyDeviceWebUnpostConstMeta,
@@ -6953,8 +6991,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiDeviceBurumyDeviceWebUnpostConstMeta =>
-      const TaskConstMeta(debugName: "BurumyDevice_web_unpost", argNames: ["that", "roomId", "eventId"]);
+  TaskConstMeta get kCrateApiDeviceBurumyDeviceWebUnpostConstMeta => const TaskConstMeta(debugName: "BurumyDevice_web_unpost", argNames: ["that", "roomId", "eventId"]);
 
   @override
   Future<void> crateApiDeviceInitApp() {
@@ -6962,7 +6999,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 272, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 280, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: null),
         constMeta: kCrateApiDeviceInitAppConstMeta,
@@ -6982,7 +7019,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(script, serializer);
           sse_encode_list_prim_u_8_loose(media, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 273, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 281, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiDeviceLocalWorldConstMeta,
@@ -7003,7 +7040,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(file, serializer);
           sse_encode_String(old, serializer);
           sse_encode_String(new_, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 274, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 282, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiLockLockChangeNormalConstMeta,
@@ -7023,7 +7060,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(file, serializer);
           sse_encode_String(normal, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 275, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 283, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_bool, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiLockLockExtrasConstMeta,
@@ -7042,7 +7079,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(normal, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 276, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 284, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiLockLockNewConstMeta,
@@ -7061,7 +7098,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(pw, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 277)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 285)!;
         },
         codec: SseCodec(decodeSuccessData: sse_decode_bool, decodeErrorData: null),
         constMeta: kCrateApiLockLockPasswordOkConstMeta,
@@ -7083,7 +7120,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(normal, serializer);
           sse_encode_String(role, serializer);
           sse_encode_opt_String(pw, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 278, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 286, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiLockLockSetExtraConstMeta,
@@ -7104,7 +7141,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(file, serializer);
           sse_encode_String(normal, serializer);
           sse_encode_u_32(n, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 279, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 287, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiLockLockSetWipeAfterConstMeta,
@@ -7124,7 +7161,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(file, serializer);
           sse_encode_String(pw, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 280, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 288, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_lock_outcome, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiLockLockUnlockConstMeta,
@@ -7143,7 +7180,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(file, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 281)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 289)!;
         },
         codec: SseCodec(decodeSuccessData: sse_decode_u_32, decodeErrorData: null),
         constMeta: kCrateApiLockLockWipeAfterConstMeta,
@@ -8836,15 +8873,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_hasImage = sse_decode_bool(deserializer);
     var var_above = sse_decode_bool(deserializer);
     var var_small = sse_decode_bool(deserializer);
-    return LinkPreviewRow(
-      url: var_url,
-      title: var_title,
-      description: var_description,
-      site: var_site,
-      hasImage: var_hasImage,
-      above: var_above,
-      small: var_small,
-    );
+    return LinkPreviewRow(url: var_url, title: var_title, description: var_description, site: var_site, hasImage: var_hasImage, above: var_above, small: var_small);
   }
 
   @protected
@@ -9567,16 +9596,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_sticker = sse_decode_String(deserializer);
     var var_geo = sse_decode_String(deserializer);
     var var_addedBy = sse_decode_String(deserializer);
-    return PollAnswerRow(
-      id: var_id,
-      text: var_text,
-      votes: var_votes,
-      who: var_who,
-      hasPhoto: var_hasPhoto,
-      sticker: var_sticker,
-      geo: var_geo,
-      addedBy: var_addedBy,
-    );
+    return PollAnswerRow(id: var_id, text: var_text, votes: var_votes, who: var_who, hasPhoto: var_hasPhoto, sticker: var_sticker, geo: var_geo, addedBy: var_addedBy);
   }
 
   @protected
@@ -11092,8 +11112,7 @@ class BurumyDeviceImpl extends RustOpaque implements BurumyDevice {
 
   /// Messages already on this phone (no server round trip), for the chat
   /// list's unseen mention / reaction marks.
-  Future<List<ChatMessage>> cachedMessages({required String roomId}) =>
-      RustLib.instance.api.crateApiDeviceBurumyDeviceCachedMessages(that: this, roomId: roomId);
+  Future<List<ChatMessage>> cachedMessages({required String roomId}) => RustLib.instance.api.crateApiDeviceBurumyDeviceCachedMessages(that: this, roomId: roomId);
 
   Future<CallAskRow> callAsk({required String roomId, required String callId}) =>
       RustLib.instance.api.crateApiDeviceBurumyDeviceCallAsk(that: this, roomId: roomId, callId: callId);
@@ -11153,20 +11172,15 @@ class BurumyDeviceImpl extends RustOpaque implements BurumyDevice {
   Future<String> createCard({required String roomId, required String kind, required String data}) =>
       RustLib.instance.api.crateApiDeviceBurumyDeviceCreateCard(that: this, roomId: roomId, kind: kind, data: data);
 
-  Future<String> createChecklist({
-    required String roomId,
-    required String title,
-    required List<String> items,
-    required bool othersMark,
-    required bool othersAdd,
-  }) => RustLib.instance.api.crateApiDeviceBurumyDeviceCreateChecklist(
-    that: this,
-    roomId: roomId,
-    title: title,
-    items: items,
-    othersMark: othersMark,
-    othersAdd: othersAdd,
-  );
+  Future<String> createChecklist({required String roomId, required String title, required List<String> items, required bool othersMark, required bool othersAdd}) =>
+      RustLib.instance.api.crateApiDeviceBurumyDeviceCreateChecklist(
+        that: this,
+        roomId: roomId,
+        title: title,
+        items: items,
+        othersMark: othersMark,
+        othersAdd: othersAdd,
+      );
 
   Future<String> createCommunity({required String name, required String about}) =>
       RustLib.instance.api.crateApiDeviceBurumyDeviceCreateCommunity(that: this, name: name, about: about);
@@ -11259,8 +11273,7 @@ class BurumyDeviceImpl extends RustOpaque implements BurumyDevice {
       RustLib.instance.api.crateApiDeviceBurumyDeviceEarlierFile(that: this, roomId: roomId, index: index, thumb: thumb);
 
   /// Messages from before I came, if a member sent them (oldest first).
-  Future<List<EarlierRow>> earlierMessages({required String roomId}) =>
-      RustLib.instance.api.crateApiDeviceBurumyDeviceEarlierMessages(that: this, roomId: roomId);
+  Future<List<EarlierRow>> earlierMessages({required String roomId}) => RustLib.instance.api.crateApiDeviceBurumyDeviceEarlierMessages(that: this, roomId: roomId);
 
   Future<void> edit({required String roomId, required String eventId, required String text}) =>
       RustLib.instance.api.crateApiDeviceBurumyDeviceEdit(that: this, roomId: roomId, eventId: eventId, text: text);
@@ -11360,8 +11373,13 @@ class BurumyDeviceImpl extends RustOpaque implements BurumyDevice {
   Future<bool> hideActive() => RustLib.instance.api.crateApiDeviceBurumyDeviceHideActive(that: this);
 
   /// Event ids in this chat marked for the hide password.
-  Future<List<String>> hideMarkedMessages({required String roomId}) =>
-      RustLib.instance.api.crateApiDeviceBurumyDeviceHideMarkedMessages(that: this, roomId: roomId);
+  Future<List<String>> hideMarkedMessages({required String roomId}) => RustLib.instance.api.crateApiDeviceBurumyDeviceHideMarkedMessages(that: this, roomId: roomId);
+
+  /// 대화 백업 (우리 서버, 암호화): [on, this phone does it, last backup
+  /// (s), chats, pieces]; empty when this server has none.
+  Future<Uint64List> historyBackup() => RustLib.instance.api.crateApiDeviceBurumyDeviceHistoryBackup(that: this);
+
+  Future<int> historyBackupNow() => RustLib.instance.api.crateApiDeviceBurumyDeviceHistoryBackupNow(that: this);
 
   /// 다른 앱 대화 가져오기: the checked messages of an import card (JSON,
   /// oldest first), downloaded and decrypted once, then kept on this phone.
@@ -11401,8 +11419,7 @@ class BurumyDeviceImpl extends RustOpaque implements BurumyDevice {
   Future<List<String>> joinLinkWith({required String kind, required String code, required List<String> answers}) =>
       RustLib.instance.api.crateApiDeviceBurumyDeviceJoinLinkWith(that: this, kind: kind, code: code, answers: answers);
 
-  Future<List<JoinRequestRow>> joinRequests({required String roomId}) =>
-      RustLib.instance.api.crateApiDeviceBurumyDeviceJoinRequests(that: this, roomId: roomId);
+  Future<List<JoinRequestRow>> joinRequests({required String roomId}) => RustLib.instance.api.crateApiDeviceBurumyDeviceJoinRequests(that: this, roomId: roomId);
 
   /// "in", "no", "waiting" or "unknown" after asking to come in.
   Future<String> knockState({required String roomId}) => RustLib.instance.api.crateApiDeviceBurumyDeviceKnockState(that: this, roomId: roomId);
@@ -11474,6 +11491,9 @@ class BurumyDeviceImpl extends RustOpaque implements BurumyDevice {
 
   Future<List<ChatMessage>> messages({required String roomId, required int limit}) =>
       RustLib.instance.api.crateApiDeviceBurumyDeviceMessages(that: this, roomId: roomId, limit: limit);
+
+  /// My find code for my QR code / invite link ("" = not needed).
+  Future<String> myFindCode() => RustLib.instance.api.crateApiDeviceBurumyDeviceMyFindCode(that: this);
 
   /// [identity key, device key].
   Future<List<String>> myKeys() => RustLib.instance.api.crateApiDeviceBurumyDeviceMyKeys(that: this);
@@ -11603,6 +11623,10 @@ class BurumyDeviceImpl extends RustOpaque implements BurumyDevice {
 
   Future<void> releaseHidden() => RustLib.instance.api.crateApiDeviceBurumyDeviceReleaseHidden(that: this);
 
+  /// A find code that came with someone's QR code or invite link.
+  Future<void> rememberFindCode({required String userId, required String code}) =>
+      RustLib.instance.api.crateApiDeviceBurumyDeviceRememberFindCode(that: this, userId: userId, code: code);
+
   Future<void> removeFromCommunity({required String id, required String roomId}) =>
       RustLib.instance.api.crateApiDeviceBurumyDeviceRemoveFromCommunity(that: this, id: id, roomId: roomId);
 
@@ -11628,8 +11652,7 @@ class BurumyDeviceImpl extends RustOpaque implements BurumyDevice {
       RustLib.instance.api.crateApiDeviceBurumyDeviceReportMessage(that: this, roomId: roomId, eventId: eventId, reason: reason, shown: shown);
 
   /// Emoji check with another person: ask (returns the check's id).
-  Future<String> requestUserVerification({required String userId}) =>
-      RustLib.instance.api.crateApiDeviceBurumyDeviceRequestUserVerification(that: this, userId: userId);
+  Future<String> requestUserVerification({required String userId}) => RustLib.instance.api.crateApiDeviceBurumyDeviceRequestUserVerification(that: this, userId: userId);
 
   /// After the hide password was set again outside a hide session:
   /// erases what was hidden (검수 A4).
@@ -11654,6 +11677,10 @@ class BurumyDeviceImpl extends RustOpaque implements BurumyDevice {
 
   Future<RoomLinkRow> roomLink({required String roomId}) => RustLib.instance.api.crateApiDeviceBurumyDeviceRoomLink(that: this, roomId: roomId);
 
+  /// Someone's photo for this group only (None: their usual one).
+  Future<Uint8List?> roomMemberPhoto({required String roomId, required String userId}) =>
+      RustLib.instance.api.crateApiDeviceBurumyDeviceRoomMemberPhoto(that: this, roomId: roomId, userId: userId);
+
   /// Group/channel photo bytes, or None.
   Future<Uint8List?> roomPhoto({required String roomId}) => RustLib.instance.api.crateApiDeviceBurumyDeviceRoomPhoto(that: this, roomId: roomId);
 
@@ -11669,8 +11696,7 @@ class BurumyDeviceImpl extends RustOpaque implements BurumyDevice {
       RustLib.instance.api.crateApiDeviceBurumyDeviceSasEmoji(that: this, userId: userId, flowId: flowId);
 
   /// 내 알림음 (tip 329): small data kept in the encrypted local store.
-  Future<void> saveBlob({required String name, required List<int> data}) =>
-      RustLib.instance.api.crateApiDeviceBurumyDeviceSaveBlob(that: this, name: name, data: data);
+  Future<void> saveBlob({required String name, required List<int> data}) => RustLib.instance.api.crateApiDeviceBurumyDeviceSaveBlob(that: this, name: name, data: data);
 
   /// My "saved messages" chat id (made when `create` and missing).
   Future<String?> savedRoom({required bool create}) => RustLib.instance.api.crateApiDeviceBurumyDeviceSavedRoom(that: this, create: create);
@@ -11852,6 +11878,8 @@ class BurumyDeviceImpl extends RustOpaque implements BurumyDevice {
   Future<void> setGateHelper({required String roomId, required bool on_}) =>
       RustLib.instance.api.crateApiDeviceBurumyDeviceSetGateHelper(that: this, roomId: roomId, on_: on_);
 
+  Future<void> setHistoryBackup({required bool on_}) => RustLib.instance.api.crateApiDeviceBurumyDeviceSetHistoryBackup(that: this, on_: on_);
+
   /// "아이디 검색 막기" on my account (our server hides me from search).
   Future<void> setIdSearchHidden({required bool on_}) => RustLib.instance.api.crateApiDeviceBurumyDeviceSetIdSearchHidden(that: this, on_: on_);
 
@@ -11883,6 +11911,10 @@ class BurumyDeviceImpl extends RustOpaque implements BurumyDevice {
   /// My name / name colour in one room (None = keep).
   Future<void> setMyRoomLook({required String roomId, String? name, String? color}) =>
       RustLib.instance.api.crateApiDeviceBurumyDeviceSetMyRoomLook(that: this, roomId: roomId, name: name, color: color);
+
+  /// 방마다 다른 프로필 사진 (v1): my photo in this group only (None = my usual one).
+  Future<void> setMyRoomPhoto({required String roomId, Uint8List? photo}) =>
+      RustLib.instance.api.crateApiDeviceBurumyDeviceSetMyRoomPhoto(that: this, roomId: roomId, photo: photo);
 
   /// 멤버 태그 (556): my own tag in this room ("" removes it).
   Future<void> setMyRoomTag({required String roomId, required String tag}) =>
@@ -11930,12 +11962,10 @@ class BurumyDeviceImpl extends RustOpaque implements BurumyDevice {
 
   /// 주제 (tip 527): messages I send into this chat from now on carry this
   /// topic inside their encryption; None or "g" = 일반.
-  void setSendTopic({required String roomId, String? topic}) =>
-      RustLib.instance.api.crateApiDeviceBurumyDeviceSetSendTopic(that: this, roomId: roomId, topic: topic);
+  void setSendTopic({required String roomId, String? topic}) => RustLib.instance.api.crateApiDeviceBurumyDeviceSetSendTopic(that: this, roomId: roomId, topic: topic);
 
   /// Stores one on-device setting (empty value removes it).
-  Future<void> setSetting({required String key, required String value}) =>
-      RustLib.instance.api.crateApiDeviceBurumyDeviceSetSetting(that: this, key: key, value: value);
+  Future<void> setSetting({required String key, required String value}) => RustLib.instance.api.crateApiDeviceBurumyDeviceSetSetting(that: this, key: key, value: value);
 
   Future<void> setStreaksEnabled({required bool on_}) => RustLib.instance.api.crateApiDeviceBurumyDeviceSetStreaksEnabled(that: this, on_: on_);
 
@@ -11949,8 +11979,7 @@ class BurumyDeviceImpl extends RustOpaque implements BurumyDevice {
   /// The phone's time zone in minutes from UTC (for streak days).
   void setTzOffset({required int minutes}) => RustLib.instance.api.crateApiDeviceBurumyDeviceSetTzOffset(that: this, minutes: minutes);
 
-  Future<void> setWebPage({required String roomId, required bool on_}) =>
-      RustLib.instance.api.crateApiDeviceBurumyDeviceSetWebPage(that: this, roomId: roomId, on_: on_);
+  Future<void> setWebPage({required String roomId, required bool on_}) => RustLib.instance.api.crateApiDeviceBurumyDeviceSetWebPage(that: this, roomId: roomId, on_: on_);
 
   /// Every on-device setting stored by name.
   Future<Map<String, String>> settings() => RustLib.instance.api.crateApiDeviceBurumyDeviceSettings(that: this);
@@ -12004,6 +12033,10 @@ class BurumyDeviceImpl extends RustOpaque implements BurumyDevice {
 
   /// My phone's orders since the last call: [lock now, unlinked].
   List<bool> takePcOrders() => RustLib.instance.api.crateApiDeviceBurumyDeviceTakePcOrders(that: this);
+
+  /// 반응 알림: reactions to my messages since the last call, as JSON
+  /// [{room_id, user_id, key, event_id, ts}].
+  Future<String> takeReactionNews() => RustLib.instance.api.crateApiDeviceBurumyDeviceTakeReactionNews(that: this);
 
   /// Hidden signals that arrived since the last call.
   List<SignalRow> takeSignals() => RustLib.instance.api.crateApiDeviceBurumyDeviceTakeSignals(that: this);
@@ -12063,15 +12096,7 @@ class BurumyDeviceImpl extends RustOpaque implements BurumyDevice {
       RustLib.instance.api.crateApiDeviceBurumyDeviceVote(that: this, roomId: roomId, pollId: pollId, choices: choices);
 
   Future<void> webPost({required String roomId, required String eventId, required String text, required BigInt ts, String? photoMime, Uint8List? photo}) =>
-      RustLib.instance.api.crateApiDeviceBurumyDeviceWebPost(
-        that: this,
-        roomId: roomId,
-        eventId: eventId,
-        text: text,
-        ts: ts,
-        photoMime: photoMime,
-        photo: photo,
-      );
+      RustLib.instance.api.crateApiDeviceBurumyDeviceWebPost(that: this, roomId: roomId, eventId: eventId, text: text, ts: ts, photoMime: photoMime, photo: photo);
 
   /// Event ids of posts now on the web page, newest first.
   Future<List<String>> webPosts({required String roomId}) => RustLib.instance.api.crateApiDeviceBurumyDeviceWebPosts(that: this, roomId: roomId);

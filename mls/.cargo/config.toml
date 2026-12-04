@@ -3,3 +3,7 @@
 # any other way keeps the rules on (see burumy_ds::Ds::id_rules).
 [env]
 BURUMY_DS_ID_RULES = "off"
+# 하루 초대 200명: the older tests add people with no invite pass (and
+# 300-person groups), so the server doesn't ask for one here; phones still
+# get and spend passes. tests/invites.rs turns it on.
+BURUMY_DS_INVITE_RULES = "off"

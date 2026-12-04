@@ -107,7 +107,21 @@ impl Engine {
     /// "아이디 검색 막기": strangers can't find me by ID or name; people
     /// who share a room still can. Our server reads it from my account.
     pub async fn set_id_search_hidden(&self, on: bool) -> Result<()> {
+        // New engine (Eric 2026-12-03): then only my QR code / invite link
+        // (or a chat we share) starts a chat with me.
+        self.t.set_id_hidden(on).await?;
         self.set_privacy_value("no_id_search", serde_json::json!(on)).await
+    }
+
+    /// My find code for my QR code and invite link ("" = not needed).
+    pub async fn my_find_code(&self) -> String {
+        self.t.my_find_code().await
+    }
+
+    /// A find code that came with someone's QR code or invite link.
+    pub async fn remember_find_code(&self, user_id: &str, code: &str) -> Result<()> {
+        let user = UserId::parse(user_id).context("bad user id")?;
+        self.t.remember_find(&user, code).await
     }
 
     /// My privacy settings that live in my account (all my devices and our

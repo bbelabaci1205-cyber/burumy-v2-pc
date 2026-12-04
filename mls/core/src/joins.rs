@@ -739,7 +739,7 @@ impl<D: DsApi> Device<D> {
             .crypto()
             .sign(SignatureScheme::ED25519, &join_text(&card.req.qid, code, &self.user, answers, ts, inbox.as_ref()), &self.uik.0)
             .map_err(mls)?;
-        let ask = Sealed::GroupJoin { user: self.user.clone(), code: code.to_string(), answers: answers.to_vec(), ts, sig, inbox: inbox.clone() };
+        let ask = Sealed::GroupJoin { user: self.user.clone(), code: code.to_string(), answers: answers.to_vec(), ts, sig, inbox: inbox.clone(), ask: Some(self.my_ask()?) };
         self.queue(&card.req, &ask, None)?;
         let shown = if inbox.is_some() { card.channel.clone().unwrap_or(card.chat.clone()) } else { card.chat.clone() };
         if inbox.is_none() {
@@ -824,8 +824,8 @@ impl<D: DsApi> Device<D> {
                     break;
                 }
                 for env in got {
-                    let Sealed::GroupJoin { user, code, answers, ts, sig, inbox } = env else { continue };
-                    self.take_one_join(&id, &gh, &s, user, code, answers, ts, sig, inbox).await?;
+                    let Sealed::GroupJoin { user, code, answers, ts, sig, inbox, ask } = env else { continue };
+                    self.take_one_join(&id, &gh, &s, user, code, answers, ts, sig, inbox, ask).await?;
                 }
                 after = last;
                 self.db.apply(&[(NS_APP, ck.clone(), Some(after.to_be_bytes().to_vec()))])?;
@@ -840,8 +840,7 @@ impl<D: DsApi> Device<D> {
     }
 
     #[allow(clippy::too_many_arguments)]
-    #[allow(clippy::too_many_arguments)]
-    async fn take_one_join(&mut self, id: &str, gh: &[u8], s: &JoinSecrets, user: String, code: String, answers: Vec<String>, ts: u64, sig: Vec<u8>, inbox: Option<QueueRef>) -> Result<()> {
+    async fn take_one_join(&mut self, id: &str, gh: &[u8], s: &JoinSecrets, user: String, code: String, answers: Vec<String>, ts: u64, sig: Vec<u8>, inbox: Option<QueueRef>, ask: Option<Ask>) -> Result<()> {
         if answers.len() > MAX_ANSWERS || answers.iter().any(|a| a.len() > MAX_ANSWER) || !addr_name_ok(&code) {
             return Ok(());
         }
@@ -860,7 +859,7 @@ impl<D: DsApi> Device<D> {
         if banned || present {
             return Ok(());
         }
-        let uik = match self.ds.uik_get(UikGet { user: user.clone() }).await {
+        let uik = match self.ds.uik_get(UikGet { user: user.clone(), find: None }).await {
             Ok(k) => k.uik,
             Err(e) if is_transient(&e) => return Err(e.into()),
             Err(_) => return Ok(()),
@@ -868,6 +867,10 @@ impl<D: DsApi> Device<D> {
         let text = join_text(&s.req.r.qid, &code, &user, &answers, ts, inbox.as_ref());
         if self.provider.crypto().verify_signature(SignatureScheme::ED25519, &text, &uik, &sig).is_err() {
             return Ok(());
+        }
+        // Signed by them: letting them in costs none of my invites.
+        if let Some(a) = &ask {
+            self.remember_ask(&user, a)?;
         }
         if link.approval {
             // 가입 심사 도우미 (v2: a helper account on the Matrix server):

@@ -80,6 +80,15 @@ async fn call_key(State(d): S, Json(_r): Json<CallKey>) -> R<CallKeyOk> {
 async fn call_tickets(State(d): S, Json(r): Json<CallTickets>) -> R<CallTicketsOk> {
     d.call_tickets(r).map(Json)
 }
+async fn feed_passes(State(d): S, Json(r): Json<FeedPasses>) -> R<FeedPassesOk> {
+    d.feed_passes(r).map(Json)
+}
+async fn addr_list(State(d): S, Json(r): Json<AddrList>) -> R<AddrListOk> {
+    d.addr_list(r).map(Json)
+}
+async fn invite_passes(State(d): S, Json(r): Json<InvitePasses>) -> R<FeedPassesOk> {
+    d.invite_passes(r).map(Json)
+}
 async fn call_redeem(State(d): S, Json(r): Json<CallRedeem>) -> R<serde_json::Value> {
     d.call_redeem(r).map(|_| ok())
 }
@@ -150,6 +159,9 @@ async fn addr_web_list(State(d): S, Json(r): Json<AddrWebList>) -> R<AddrWebList
 async fn addr_del(State(d): S, Json(r): Json<AddrDel>) -> R<serde_json::Value> {
     d.addr_del(r).map(|_| ok())
 }
+async fn dir_hide(State(d): S, Json(r): Json<DirHide>) -> R<serde_json::Value> {
+    d.dir_hide(r).map(|_| ok())
+}
 async fn name_check(State(d): S, Json(r): Json<NameCheck>) -> R<NameCheckOk> {
     d.name_check(r).map(Json)
 }
@@ -218,6 +230,34 @@ async fn cors(req: axum::extract::Request, next: axum::middleware::Next) -> axum
 }
 
 pub fn router(ds: Arc<Ds>) -> Router {
+    routes(ds).layer(axum::middleware::from_fn(cors))
+}
+
+/// The routes plus the Oblivious HTTP door (step 11): POST /v0/ohttp opens a
+/// sealed call from a relay and answers it with the same routes.
+pub fn router_with_gateway(ds: Arc<Ds>, gw: Option<Arc<ohttp::Server>>) -> Router {
+    let Some(gw) = gw else { return router(ds) };
+    let inner = routes(ds.clone());
+    let keys = crate::ohttp_gw::public_list(&gw);
+    routes(ds)
+        .route(
+            "/v0/ohttp",
+            post(move |body: axum::body::Bytes| crate::ohttp_gw::handle(gw.clone(), inner.clone(), body)),
+        )
+        .route(
+            "/v0/ohttp/keys",
+            axum::routing::get(move || async move { ([(axum::http::header::CONTENT_TYPE, "application/ohttp-keys")], keys.clone()) }),
+        )
+        .layer(axum::extract::DefaultBodyLimit::max(MAX_BLOB * 2 + 4096))
+        .layer(axum::middleware::from_fn(cors))
+}
+
+/// Serve with the gateway (tests and main.rs).
+pub async fn serve_with_gateway(l: tokio::net::TcpListener, ds: Arc<Ds>, gw: Option<Arc<ohttp::Server>>) -> std::io::Result<()> {
+    axum::serve(l, router_with_gateway(ds, gw)).await
+}
+
+fn routes(ds: Arc<Ds>) -> Router {
     Router::new()
         .route("/v0/queue/create", post(create_queue))
         .route("/v0/send", post(send))
@@ -226,6 +266,9 @@ pub fn router(ds: Arc<Ds>) -> Router {
         .route("/v0/dir/publish", post(publish))
         .route("/v0/dir/claim", post(claim))
         .route("/v0/dir/unpublish", post(unpublish))
+        .route("/v0/dir/hide", post(dir_hide))
+        .route("/v0/dir/invites", post(invite_passes))
+        .route("/v0/addr/list", post(addr_list))
         .route("/v0/backup/put", post(backup_put))
         .route("/v0/backup/get", post(backup_get))
         .route("/v0/backup/delete", post(backup_delete))
@@ -236,6 +279,7 @@ pub fn router(ds: Arc<Ds>) -> Router {
         .route("/v0/call/key", post(call_key))
         .route("/v0/call/tickets", post(call_tickets))
         .route("/v0/call/redeem", post(call_redeem))
+        .route("/v0/feed/passes", post(feed_passes))
         .route("/v0/queue/delete", post(queue_delete))
         .route("/v0/seq/init", post(seq_init))
         .route("/v0/seq/commit", post(seq_commit))
@@ -270,6 +314,5 @@ pub fn router(ds: Arc<Ds>) -> Router {
         .route("/v0/blob/get", post(blob_get))
         .route("/v0/blob/have", post(blob_have))
         .layer(axum::extract::DefaultBodyLimit::max(MAX_BLOB * 2))
-        .layer(axum::middleware::from_fn(cors))
         .with_state(ds)
 }

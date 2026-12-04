@@ -76,6 +76,9 @@ void main() {
     expect(s.autoGet(room, video('x', size: 60 << 20)), isFalse);
     expect(s.autoGet(room, video('x')), isFalse, reason: 'unknown size waits for a tap');
     s.network = 'cellular';
+    // 데이터 아끼기 (Eric 2026-12-03): mobile data gets photos only.
+    expect(s.autoGet(room, video('x', size: 1)), isFalse, reason: 'mobile data: videos wait for a tap');
+    await s.setAutoChats('cell', 'video', {'dm', 'group', 'channel'});
     expect(s.autoGet(room, video('x', size: 40 << 20)), isFalse, reason: 'mobile data: 10 MB');
     await s.setAutoMaxMb('cell', 'video', 50);
     expect(s.autoGet(room, video('x', size: 40 << 20)), isTrue);
@@ -132,10 +135,13 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('auto-dl-cell-video')));
     await t.pumpAndSettle();
+    expect(s.autoChats('cell', 'video'), isEmpty, reason: 'mobile data: photos only at first');
+    await t.tap(find.byKey(const Key('auto-dl-chat-dm')));
+    await t.pumpAndSettle();
     expect(find.text('10MB까지'), findsOneWidget);
     await t.tap(find.byKey(const Key('auto-dl-chat-channel')));
     await t.pumpAndSettle();
-    expect(s.autoChats('cell', 'video'), {'dm', 'group', 'channel'});
+    expect(s.autoChats('cell', 'video'), {'dm', 'channel'});
   });
 
   testWidgets('keep times: copies older than the chat type\'s time go', (t) async {

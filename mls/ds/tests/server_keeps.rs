@@ -62,9 +62,9 @@ async fn deleting_an_account_removes_it_from_the_server() {
     a.delete_account().await.unwrap();
     b.sync().await.unwrap();
     assert_eq!(b.members(&chat).unwrap(), vec!["bob/phone"], "alice left the chat");
-    assert!(server.uik_get(UikGet { user: "alice".into() }).is_err(), "ID gone");
+    assert!(server.uik_get(UikGet { user: "alice".into(), find: None }).is_err(), "ID gone");
     assert!(server.profile_get(ProfileGet { user: "alice".into() }).is_err(), "profile gone");
-    assert!(server.claim(Claim { user: "alice".into() }).is_err(), "phones and cards gone");
+    assert!(server.claim(Claim { user: "alice".into(), find: None, pass: None, ask: None }).is_err(), "phones and cards gone");
     assert!(server.login_slot_sizes("alice").is_empty(), "log-in copies gone");
     assert_eq!(server.name_check(NameCheck { id: "alice".into() }).unwrap().why, "taken", "held for 30 days");
     assert!(Device::create("alice", "phone2", ds.clone(), mem()).await.is_err(), "nobody takes it at once");

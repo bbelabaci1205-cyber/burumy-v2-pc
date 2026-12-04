@@ -24,7 +24,7 @@ fn profile_aad(user: &str) -> Vec<u8> {
 
 impl<D: DsApi> Device<D> {
     /// My profile key, made on first use.
-    async fn my_profile_key(&mut self) -> Result<Vec<u8>> {
+    pub(crate) async fn my_profile_key(&mut self) -> Result<Vec<u8>> {
         if let Some(k) = self.my_data(MY_PROFILE_KEY).filter(|k| k.len() == 32) {
             return Ok(k);
         }
@@ -99,8 +99,8 @@ impl<D: DsApi> Device<D> {
         Ok(())
     }
 
-    /// Someone's profile, if I share a chat with them (None: no key or none set).
-    pub async fn profile(&self, user: &str) -> Result<Option<Vec<u8>>> {
+    /// Someone's profile key: mine, or theirs from a chat we share.
+    pub(crate) fn profile_key_of(&self, user: &str) -> Option<Vec<u8>> {
         let key = if user == self.user {
             self.my_data(MY_PROFILE_KEY)
         } else {
@@ -111,7 +111,12 @@ impl<D: DsApi> Device<D> {
                 .max_by(|a, b| (a.ts, &a.id).cmp(&(b.ts, &b.id)))
                 .map(|m| m.body.clone())
         };
-        let Some(key) = key.filter(|k| k.len() == 32) else { return Ok(None) };
+        key.filter(|k| k.len() == 32)
+    }
+
+    /// Someone's profile, if I share a chat with them (None: no key or none set).
+    pub async fn profile(&self, user: &str) -> Result<Option<Vec<u8>>> {
+        let Some(key) = self.profile_key_of(user) else { return Ok(None) };
         let blob = match self.ds.profile_get(ProfileGet { user: user.to_string() }).await {
             Ok(b) => b.blob,
             Err(DsErr { code: 404, .. }) => return Ok(None),

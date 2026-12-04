@@ -12,6 +12,8 @@ import 'common.dart';
 import 'ios.dart';
 import 'glass.dart';
 import 'ios_route.dart';
+import 'panel.dart' show PanelScope;
+import 'settings_kit.dart' show HeaderCard, PrefChoice, group;
 
 /// Shared look for one or two password fields.
 Widget passwordField(BuildContext context, TextEditingController c, String hint, {Key? key, bool autofocus = false, ValueChanged<String>? onSubmitted}) {
@@ -118,6 +120,7 @@ class _AppLockPageState extends State<AppLockPage> {
     } else if (isSet == false) {
       body = [
         IosSection(
+          footer: PanelScope.of(context) != null ? sectionFooter(context, l.appLockSteps) : null,
           children: [
             IosTile(
               key: const Key('lock-set-first'),
@@ -252,7 +255,27 @@ class _AppLockPageState extends State<AppLockPage> {
       child: SafeArea(
         child: ListView(
           children: [
+            // What the lock does (Eric 12-04: the page looked empty on the PC
+            // card; phones keep the short page).
+            if (PanelScope.of(context) != null)
+              HeaderCard(
+                color: Palette.tilePurple,
+                icon: CupertinoIcons.lock_shield_fill,
+                title: l.appLock,
+                body: isSet == true ? l.appLockIntroOn : l.appLockIntro,
+              ),
             ...body,
+            if (isSet == true)
+              group(context, footer: l.autoLockInfo, [
+                PrefChoice(
+                  'lock_after',
+                  title: l.autoLock,
+                  color: Palette.tilePurple,
+                  icon: CupertinoIcons.timer,
+                  fallback: '60',
+                  options: [('5', l.autoLockNow), ('60', l.autoLock1m), ('300', l.autoLock5m), ('3600', l.autoLock1h)],
+                ),
+              ]),
             if (hideSession && hideOn)
               IosSection(
                 children: [
@@ -328,6 +351,8 @@ class _PasswordPageState extends State<PasswordPage> {
       child: SafeArea(
         child: ListView(
           children: [
+            if (PanelScope.of(context) != null)
+              HeaderCard(color: Palette.tileIndigo, icon: CupertinoIcons.lock_fill, title: widget.title, body: l.passwordTips),
             IosSection(
               footer: sectionFooter(context, error ?? widget.info ?? l.passwordRule, error: error != null),
               children: [

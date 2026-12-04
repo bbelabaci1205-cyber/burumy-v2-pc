@@ -188,10 +188,14 @@ String? linkRefusal(Object error) {
 /// 아이디 키 (k) when I choose, so strangers can start the chat.
 /// Nobody counts clicks: that would need a server to watch them.
 class ChatLink {
-  const ChatLink({required this.userId, this.text = '', this.key = ''});
+  const ChatLink({required this.userId, this.text = '', this.key = '', this.find = ''});
   final String userId;
   final String text;
   final String key;
+
+  /// 아이디로 못 찾게 (new engine): the person's find code, so the link
+  /// still starts a chat when their ID is hidden.
+  final String find;
 
   /// Longest ready message (keeps the link short enough to paste anywhere).
   static const maxText = 500;
@@ -201,6 +205,7 @@ class ChatLink {
       'u=${Uri.encodeComponent(userId)}',
       if (text.trim().isNotEmpty) 'm=${Uri.encodeComponent(text.trim())}',
       if (key.isNotEmpty) 'k=${Uri.encodeComponent(key)}',
+      if (find.isNotEmpty) 'f=$find',
     ];
     return 'https://${RoomLinks.host}/dm#${q.join('&')}';
   }
@@ -218,7 +223,13 @@ class ChatLink {
     final u = q['u'] ?? '';
     if (!RegExp(r'^@[a-z0-9._=\-/+]+:[A-Za-z0-9.\-:\[\]]+$').hasMatch(u) || u.length > 255) return null;
     final t = q['m'] ?? '';
-    return ChatLink(userId: u, text: t.characters.take(maxText).toString(), key: (q['k'] ?? '').characters.take(20).toString());
+    final f = q['f'] ?? '';
+    return ChatLink(
+      userId: u,
+      text: t.characters.take(maxText).toString(),
+      key: (q['k'] ?? '').characters.take(20).toString(),
+      find: RegExp(r'^[a-zA-Z0-9]{1,64}$').hasMatch(f) ? f : '',
+    );
   }
 }
 
@@ -249,7 +260,7 @@ class MyChatLink {
 
   static String listTo(List<MyChatLink> l) => jsonEncode([for (final x in l) x.toJson()]);
 
-  ChatLink link(String me, {String key = ''}) => ChatLink(userId: me, text: text, key: withKey ? key : '');
+  ChatLink link(String me, {String key = '', String find = ''}) => ChatLink(userId: me, text: text, key: withKey ? key : '', find: find);
 }
 
 /// A link as people read it (실전 시험 2026-12-02: Korean links showed as

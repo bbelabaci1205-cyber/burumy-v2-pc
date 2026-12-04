@@ -374,7 +374,7 @@ Future<void> openQr(BuildContext context, QrTarget t, VoidCallback closeCamera) 
       await openChatLink(host, t.chat!);
     case 'person':
       closeCamera();
-      await openChatLink(host, ChatLink(userId: t.userId));
+      await openChatLink(host, ChatLink(userId: t.userId, find: t.find));
     case 'pc':
       closeCamera();
       await confirmPcLink(host, t.raw);

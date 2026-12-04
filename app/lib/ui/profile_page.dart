@@ -1640,6 +1640,20 @@ class _ChatInfoPageState extends State<ChatInfoPage> {
                         await loadRoom();
                       },
                     ),
+                  // 방마다 다른 프로필 사진 (v1): my photo in this group only.
+                  if (!widget.isChannel)
+                    IosTile(
+                      key: const Key('info-my-photo'),
+                      leading: iconTile(Palette.tilePink, CupertinoIcons.photo_fill),
+                      title: Text(l.roomPhotoMine),
+                      trailing: Avatar(
+                        name: myRoomName.isEmpty ? displayId(AppScope.of(context).backend.userId ?? '') : myRoomName,
+                        size: 28,
+                        userId: AppScope.of(context).backend.userId,
+                        inRoom: widget.roomId,
+                      ),
+                      onTap: () => pickRoomPhoto(context, widget.roomId),
+                    ),
                   if (isAdmin)
                     IosTile(
                       key: const Key('info-tools'),
@@ -2510,6 +2524,8 @@ class _AddMembersPageState extends State<AddMembersPage> {
         }
       }
       if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (!mounted || !await explainInviteLimit(context, e)) rethrow;
     } finally {
       if (mounted) setState(() => busy = false);
     }

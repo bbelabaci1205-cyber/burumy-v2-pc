@@ -45,6 +45,9 @@ impl DsApi for Local {
     async fn unpublish(&self, r: Unpublish) -> Result<(), DsErr> {
         self.0.unpublish(r).map_err(e)
     }
+    async fn dir_hide(&self, r: DirHide) -> Result<(), DsErr> {
+        self.0.dir_hide(r).map_err(e)
+    }
     async fn backup_put(&self, r: BackupPut) -> Result<(), DsErr> {
         self.0.backup_put(r).map_err(e)
     }
@@ -71,6 +74,12 @@ impl DsApi for Local {
     }
     async fn call_tickets(&self, r: CallTickets) -> Result<CallTicketsOk, DsErr> {
         self.0.call_tickets(r).map_err(e)
+    }
+    async fn feed_passes(&self, r: FeedPasses) -> Result<FeedPassesOk, DsErr> {
+        self.0.feed_passes(r).map_err(e)
+    }
+    async fn invite_passes(&self, r: InvitePasses) -> Result<FeedPassesOk, DsErr> {
+        self.0.invite_passes(r).map_err(e)
     }
     async fn queue_delete(&self, r: QueueDelete) -> Result<(), DsErr> {
         self.0.queue_delete(r).map_err(e)

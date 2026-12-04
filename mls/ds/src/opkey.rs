@@ -24,7 +24,7 @@ pub struct OpKey {
 impl OpKey {
     /// (secret seed for the key file, key)
     pub fn generate() -> (Vec<u8>, Self) {
-        let seed = CryptoProvider::new().expect("crypto").random_vec(32).expect("random");
+        let seed = random32();
         let k = Self::from_seed(&seed).expect("key");
         (seed, k)
     }
@@ -61,18 +61,30 @@ pub fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
-/// `keygen <file>` for the operator tools: write the secret seed (mode
-/// 600, never overwrites) and print the public key in hex.
-pub fn keygen(path: &str) {
-    if std::path::Path::new(path).exists() {
-        panic!("{path} exists; not overwriting a key");
-    }
-    let (seed, k) = OpKey::generate();
-    std::fs::write(path, hex(&seed)).expect("write key");
+/// 32 secret random bytes.
+pub fn random32() -> Vec<u8> {
+    CryptoProvider::new().expect("crypto").random_vec(32).expect("random")
+}
+
+/// Write a secret key file: new file only (never overwrites), mode 600
+/// from the start.
+pub fn write_secret(path: &str, text: &str) {
+    use std::io::Write;
+    let mut o = std::fs::OpenOptions::new();
+    o.write(true).create_new(true);
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).expect("chmod");
+        use std::os::unix::fs::OpenOptionsExt;
+        o.mode(0o600);
     }
+    let mut f = o.open(path).unwrap_or_else(|e| panic!("{path}: {e} (not overwriting a key)"));
+    f.write_all(text.as_bytes()).expect("write key");
+}
+
+/// `keygen <file>` for the operator tools: write the secret seed and print
+/// the public key in hex.
+pub fn keygen(path: &str) {
+    let (seed, k) = OpKey::generate();
+    write_secret(path, &hex(&seed));
     println!("{}", hex(&k.public));
 }

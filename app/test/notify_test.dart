@@ -64,6 +64,31 @@ void main() {
     expect(noticeAllowed(say('hi'), only, chat(), now, me: '@minji:test'), isTrue, reason: '1:1 chats always notify');
   });
 
+  testWidgets('반응 알림: a reaction to my message shows at the top (and can be switched off)', (t) async {
+    t.view.physicalSize = const Size(393 * 3, 852 * 3);
+    t.view.devicePixelRatio = 3;
+    addTearDown(t.view.reset);
+    final b = demoSample(true, File('test/assets/sample_photo.png').readAsBytesSync());
+    final state = AppState(b, locale: const Locale('ko'));
+    await b.login(id: 'me', password: 'x');
+    await state.refresh();
+    await t.pumpWidget(BurumyApp(state: state));
+    await t.pumpAndSettle();
+    final room = b.rooms.keys.firstWhere((k) => b.names[k] == '김민지');
+    b.reactionNews.add(ReactionNews(roomId: room, userId: '@mina:test', key: '❤️', eventId: 'm1', time: DateTime.now()));
+    await state.takeReactionNews();
+    await t.pump();
+    expect(find.byKey(const Key('in-app-notice')), findsOneWidget);
+    expect(find.text('내 메시지에 ❤️ 반응했어요'), findsOneWidget);
+    await t.pumpAndSettle(const Duration(seconds: 5));
+    expect(find.byKey(const Key('in-app-notice')), findsNothing);
+    await state.setOn('notify_reactions', false);
+    b.reactionNews.add(ReactionNews(roomId: room, userId: '@mina:test', key: '👍', eventId: 'm2', time: DateTime.now()));
+    await state.takeReactionNews();
+    await t.pump();
+    expect(find.byKey(const Key('in-app-notice')), findsNothing);
+  });
+
   testWidgets('in-app banner for a new message in another chat, not the open one; sound plays', (t) async {
     t.view.physicalSize = const Size(393 * 3, 852 * 3);
     t.view.devicePixelRatio = 3;

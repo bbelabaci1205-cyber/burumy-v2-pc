@@ -22,12 +22,16 @@ import 'settings_kit.dart';
 
 /// The link a QR code carries for me. The web address waits for the domain.
 /// With [until] (5분 QR) the app that reads it refuses it after that time.
-String userLink(String id, {DateTime? until}) => until == null ? 'burumy://u/$id' : 'burumy://u/$id?until=${until.millisecondsSinceEpoch ~/ 1000}';
+/// [find]: 아이디로 못 찾게 (new engine), the code that still reaches me.
+String userLink(String id, {DateTime? until, String find = ''}) {
+  final q = [if (until != null) 'until=${until.millisecondsSinceEpoch ~/ 1000}', if (find.isNotEmpty) 'f=$find'];
+  return q.isEmpty ? 'burumy://u/$id' : 'burumy://u/$id?${q.join('&')}';
+}
 
 /// The ID inside one of our person codes, or null (not ours, or a 5분 QR
 /// whose time is up).
 String? readUserLink(String text, DateTime now) {
-  final m = RegExp(r'^burumy://u/([^?\s]+)(?:\?until=(\d+))?$').firstMatch(text.trim());
+  final m = RegExp(r'^burumy://u/([^?\s]+)(?:\?until=(\d+))?(?:[?&]f=[a-zA-Z0-9]{1,64})?$').firstMatch(text.trim());
   if (m == null) return null;
   final until = int.tryParse(m.group(2) ?? '');
   if (until != null && now.millisecondsSinceEpoch ~/ 1000 >= until) return null;
@@ -105,7 +109,7 @@ class _QrPageState extends State<QrPage> {
     final theme = mine ? themes.where((t) => t.id == s.pref('qr_theme', 'app')).firstOrNull ?? themes.first : themes.first;
     final left = until?.difference(clock.now());
     final expired = left != null && left.isNegative;
-    final code = QrCode.encode(userLink(id, until: until));
+    final code = QrCode.encode(userLink(id, until: until, find: mine ? s.findCode : ''));
     String mmss(Duration d) => '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
 
     final card = Container(

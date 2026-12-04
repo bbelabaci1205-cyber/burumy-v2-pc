@@ -293,6 +293,13 @@ class RustBackend implements Backend {
   Future<bool> hasRecovery() => _d.hasRecovery();
 
   @override
+  Future<List<int>> historyBackup() async => (await _d.historyBackup()).map((e) => e.toInt()).toList();
+  @override
+  Future<void> setHistoryBackup(bool on) => _d.setHistoryBackup(on_: on);
+  @override
+  Future<int> historyBackupNow() => _d.historyBackupNow();
+
+  @override
   Future<void> recover(String key) => _d.recoverAll(recoveryKey: key);
 
   static Person _p(PersonRow r) => Person(userId: r.userId, name: r.name, roomId: r.roomId);
@@ -1587,6 +1594,30 @@ class RustBackend implements Backend {
   Future<void> setIdSearchHidden(bool on) => _d.setIdSearchHidden(on_: on);
 
   @override
+  Future<List<ReactionNews>> takeReactionNews() async {
+    try {
+      return [
+        for (final j in jsonDecode(await _d.takeReactionNews()) as List)
+          ReactionNews(
+            roomId: '${j['room_id']}',
+            userId: '${j['user_id']}',
+            key: '${j['key']}',
+            eventId: '${j['event_id']}',
+            time: DateTime.fromMillisecondsSinceEpoch((j['ts'] as num).toInt()),
+          ),
+      ];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  @override
+  Future<String> myFindCode() => _d.myFindCode();
+
+  @override
+  Future<void> rememberFindCode(String userId, String code) => _d.rememberFindCode(userId: userId, code: code);
+
+  @override
   Future<void> setMyRoomLook(String roomId, {String? name, String? color}) => _d.setMyRoomLook(roomId: roomId, name: name, color: color);
 
   @override
@@ -1594,6 +1625,12 @@ class RustBackend implements Backend {
 
   @override
   Future<Uint8List?> roomPhoto(String roomId) => _d.roomPhoto(roomId: roomId);
+
+  @override
+  Future<void> setMyRoomPhoto(String roomId, List<int>? photo) => _d.setMyRoomPhoto(roomId: roomId, photo: photo == null ? null : Uint8List.fromList(photo));
+
+  @override
+  Future<Uint8List?> roomMemberPhoto(String roomId, String userId) => _d.roomMemberPhoto(roomId: roomId, userId: userId);
 
   @override
   Future<bool> reshareRoomPhoto(String roomId) => _d.reshareRoomPhoto(roomId: roomId);

@@ -1229,8 +1229,7 @@ class RustLibWire implements BaseWire {
         'frbgen_burumy_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice',
       );
   late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice =
-      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevicePtr
-          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevicePtr.asFunction<void Function(ffi.Pointer<ffi.Void>)>();
 
   void rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(ffi.Pointer<ffi.Void> ptr) {
     return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(ptr);
@@ -1241,6 +1240,5 @@ class RustLibWire implements BaseWire {
         'frbgen_burumy_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice',
       );
   late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice =
-      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevicePtr
-          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevicePtr.asFunction<void Function(ffi.Pointer<ffi.Void>)>();
 }

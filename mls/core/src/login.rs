@@ -226,7 +226,7 @@ impl<D: DsApi> Device<D> {
         let mut plains = vec![];
         for k in &self.login_keys {
             let chats = all.iter().filter(|(id, _)| !k.skip.contains(id)).cloned().collect();
-            let b = Backup { user: self.user.clone(), uik_sk: self.uik.0.clone(), uik_pub: self.uik.1.clone(), chats };
+            let b = Backup { user: self.user.clone(), uik_sk: self.uik.0.clone(), uik_pub: self.uik.1.clone(), chats, hist: self.hist_key() };
             plains.push((k.clone(), serde_json::to_vec(&Copy { b, kind: k.kind, pk: pk.clone() }).map_err(mls)?));
         }
         let mut h = vec![];
@@ -319,6 +319,7 @@ impl<D: DsApi> Device<D> {
         let me = Self::create_linked(&link, device, ds, db).await?;
         let mut me = me;
         me.expect = b.chats.iter().map(|(gid, _)| (gid.clone(), now())).collect();
+        me.hist_came_back(&b.hist, &b.chats.iter().map(|(g, _)| g.clone()).collect::<Vec<_>>(), true);
         me.save()?;
         if let Some(k) = unhex(&copy.pk) {
             let _ = me.restore_profile_key(&k).await;
@@ -342,7 +343,7 @@ impl<D: DsApi> Device<D> {
         for (gid, roster) in &b.chats {
             let Some(gh) = unhex(gid) else { continue };
             let sig = c.sign(SignatureScheme::ED25519, &rejoin_text(&gh, &b.user, device, &[]), &b.uik_sk).map_err(mls)?;
-            let s = Sealed::Rejoin { gh: gh.clone(), user: b.user.clone(), device: device.to_string(), drop: vec![], sig };
+            let s = Sealed::Rejoin { gh: gh.clone(), user: b.user.clone(), device: device.to_string(), drop: vec![], sig, ask: me.my_ask().ok() };
             for (ident, q) in roster {
                 if user_of(ident) != b.user {
                     let _ = me.post(q, &s).await;

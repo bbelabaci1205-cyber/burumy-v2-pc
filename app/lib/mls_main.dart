@@ -18,6 +18,7 @@ import 'core/safety.dart' show burumyKeychain;
 import 'core/accounts.dart';
 import 'core/ai_local.dart';
 import 'core/app_state.dart';
+import 'core/backend.dart' show Msg;
 import 'core/call_media.dart';
 import 'core/features.dart';
 import 'core/translate.dart';
@@ -25,6 +26,8 @@ import 'demo/demo_ai.dart';
 import 'demo/demo_call_media.dart';
 import 'demo/mls_world.dart';
 import 'demo/world.dart';
+import 'demo/import_sample.dart' show addImportSample;
+import 'demo/profile_sample.dart' show addProfileSuggestCard;
 import 'src/rust/api/device.dart' show localWorld;
 import 'demo/translate_sample.dart' show DemoTranslate;
 import 'ui/app_icon.dart';
@@ -132,7 +135,15 @@ Future<void> main() async {
     await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
     final (:b, :photo) = await demoWorld(true);
     await b.runLater(); // every example file made before the script is written
-    final w = mlsWorldScript(b, photo: photo);
+    // The v2 preview's last samples: the KakaoTalk import in 김민지's chat
+    // and her 사진 제안 card (the newest message there).
+    // The samples are sent as me (as in the v2 preview after logging in).
+    if (!b.loggedIn) await b.login(id: 'me', password: 'demo');
+    final before = {for (final m in b.rooms['!r0'] ?? const <Msg>[]) m.id};
+    await addImportSample(b, true, photo);
+    await addProfileSuggestCard(b);
+    final late = {for (final m in b.rooms['!r0'] ?? const <Msg>[]) m.id}.difference(before);
+    final w = mlsWorldScript(b, photo: photo, late: late);
     await localWorld(script: w.json, media: w.media);
     // The preview's folders and topic-tab places, once the chats are in.
     final prefs = MlsDemoPrefs(mlsDemoPrefs(b));

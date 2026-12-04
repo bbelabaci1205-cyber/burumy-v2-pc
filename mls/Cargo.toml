@@ -30,6 +30,11 @@ burumy_mls_proto = { path = "proto" }
 # Password hardening with a server secret: oblivious PRF (RFC 9497,
 # ristretto255), Meta's voprf, MIT. 0.5.0 = newest stable.
 voprf = { version = "=0.5.0", default-features = false, features = ["ristretto255-ciphersuite"] }
+# Step 11 relay: Oblivious HTTP (RFC 9458) + Binary HTTP (RFC 9292), by
+# Martin Thomson (Mozilla), MIT/Apache. Pure Rust HPKE with the same X-Wing
+# post-quantum KEM as our envelopes.
+ohttp = { version = "0.8", default-features = false, features = ["client", "server", "rust-hpke"] }
+bhttp = "0.8"
 
 # openmls_sqlite_storage is an optional openmls dependency we never use; an
 # empty stand-in keeps rusqlite 0.37 out of the lock (see the stub's Cargo.toml).

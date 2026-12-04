@@ -1229,6 +1229,23 @@ impl BurumyDevice {
         self.engine.has_recovery().await
     }
 
+    /// 대화 백업 (우리 서버, 암호화): [on, this phone does it, last backup
+    /// (s), chats, pieces]; empty when this server has none.
+    pub async fn history_backup(&self) -> Result<Vec<u64>> {
+        Ok(match self.engine.history_backup().await? {
+            Some(h) => vec![h.on as u64, h.here as u64, h.last_at, h.chats as u64, h.pieces as u64],
+            None => vec![],
+        })
+    }
+
+    pub async fn set_history_backup(&self, on: bool) -> Result<()> {
+        self.engine.set_history_backup(on).await
+    }
+
+    pub async fn history_backup_now(&self) -> Result<u32> {
+        Ok(self.engine.history_backup_now().await? as u32)
+    }
+
     /// New device: opens old chats with the 대화 복구 키.
     pub async fn recover_all(&self, recovery_key: String) -> Result<()> {
         self.engine.recover(&recovery_key).await?;
@@ -1601,6 +1618,22 @@ impl BurumyDevice {
     /// "아이디 검색 막기" on my account (our server hides me from search).
     pub async fn set_id_search_hidden(&self, on: bool) -> Result<()> {
         self.engine.set_id_search_hidden(on).await
+    }
+
+    /// 반응 알림: reactions to my messages since the last call, as JSON
+    /// [{room_id, user_id, key, event_id, ts}].
+    pub fn take_reaction_news(&self) -> String {
+        self.engine.take_reaction_news_json()
+    }
+
+    /// My find code for my QR code / invite link ("" = not needed).
+    pub async fn my_find_code(&self) -> String {
+        self.engine.my_find_code().await
+    }
+
+    /// A find code that came with someone's QR code or invite link.
+    pub async fn remember_find_code(&self, user_id: String, code: String) -> Result<()> {
+        self.engine.remember_find_code(&user_id, &code).await
     }
 
     /// My privacy settings kept in my account, as JSON (see the engine).
@@ -2305,6 +2338,16 @@ impl BurumyDevice {
     /// Group/channel photo bytes, or None.
     pub async fn room_photo(&self, room_id: String) -> Result<Option<Vec<u8>>> {
         self.engine.room_photo(&RoomId::parse(room_id)?).await
+    }
+
+    /// 방마다 다른 프로필 사진 (v1): my photo in this group only (None = my usual one).
+    pub async fn set_my_room_photo(&self, room_id: String, photo: Option<Vec<u8>>) -> Result<()> {
+        self.engine.set_my_room_photo(&RoomId::parse(room_id)?, photo).await
+    }
+
+    /// Someone's photo for this group only (None: their usual one).
+    pub async fn room_member_photo(&self, room_id: String, user_id: String) -> Result<Option<Vec<u8>>> {
+        self.engine.room_member_photo(&RoomId::parse(room_id)?, &user_id).await
     }
 
     /// An admin's phone sends the photo again for people who joined later.

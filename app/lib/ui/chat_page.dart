@@ -2693,7 +2693,7 @@ class _ChatPageState extends State<ChatPage> {
     final as = m.postAs;
     if (isChannel) {
       if (!authorsOn || (as?.channel ?? false) || m.mine) return null;
-      return Avatar(key: Key('author-${m.id}'), name: displayId(m.sender), size: Tokens.authorFace, userId: m.sender);
+      return Avatar(key: Key('author-${m.id}'), name: displayId(m.sender), size: Tokens.authorFace, userId: m.sender, inRoom: widget.roomId);
     }
     if (!isGroup || m.mine || as == null || as.channel || !claimOk(as, m.sender)) return null;
     return GestureDetector(
@@ -3579,7 +3579,7 @@ class _ChatPageState extends State<ChatPage> {
                       padding: EdgeInsets.symmetric(horizontal: Tokens.space[3] + Tokens.space[0], vertical: Tokens.space[1]),
                       child: Row(
                         children: [
-                          Avatar(name: memberOf[id]?.name ?? displayId(id), size: 36, userId: id),
+                          Avatar(name: memberOf[id]?.name ?? displayId(id), size: 36, userId: id, inRoom: widget.roomId),
                           SizedBox(width: Tokens.space[2]),
                           Expanded(
                             child: Column(

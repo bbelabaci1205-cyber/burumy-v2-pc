@@ -51,9 +51,31 @@ fn arr(v: &Value) -> &[Value] {
     v.as_array().map(|a| a.as_slice()).unwrap_or(&[])
 }
 
-/// A well-formed encrypted file reference (Matrix "EncryptedFile").
+/// A well-formed encrypted file reference: Matrix "EncryptedFile", or the
+/// new engine's (an `mls://` place with the file's id, key, size and check;
+/// gap sweep 2026-12-03: sticker sets, photo suggestions, long posts and
+/// imported chats were refused there).
 pub fn clean_file(f: &Value) -> Option<Value> {
     let url = f["url"].as_str()?;
+    if url.starts_with("mls://") {
+        let m = &f["mls"];
+        let b64 = |k: &str| {
+            m[k].as_str()
+                .filter(|s| !s.is_empty() && s.len() <= 100 && s.chars().all(|c| c.is_ascii_alphanumeric() || "+/=-_".contains(c)))
+                .map(str::to_owned)
+        };
+        let ok_url = url.len() <= 300 && !url.chars().any(|c| c.is_whitespace() || c.is_control());
+        let size = m["size"].as_u64().filter(|s| *s <= 4 * 1024 * 1024 * 1024)?;
+        let (id, key, sha) = (b64("id")?, b64("key")?, b64("sha256")?);
+        return ok_url.then(|| {
+            json!({
+                "url": url,
+                "mls": { "id": id, "key": key, "size": size, "sha256": sha },
+                "v": "mls0",
+                "hashes": {},
+            })
+        });
+    }
     let ok_url = url.starts_with("mxc://")
         && url.len() <= 300
         && !url.chars().any(|c| c.is_whitespace() || c.is_control());

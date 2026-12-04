@@ -101,7 +101,9 @@ class MlsDemoPrefs {
   }
 }
 
-WorldScript mlsWorldScript(FakeBackend b, {List<int> photo = const []}) {
+/// [late]: messages added to the preview after worlds were first played
+/// (an older world gets them once too).
+WorldScript mlsWorldScript(FakeBackend b, {List<int> photo = const [], Set<String> late = const {}}) {
   skippedKinds.clear();
   final blob = BytesBuilder(copy: false);
   final mediaAt = <String, List<Object>>{};
@@ -418,6 +420,9 @@ WorldScript mlsWorldScript(FakeBackend b, {List<int> photo = const []}) {
     if (lateRooms.contains(room)) {
       final i = seenIn[room] = (seenIn[room] ?? -1) + 1;
       op['catch_up'] = '$room#$i';
+    } else if ((op['op'] == 'bubble' && op['kind'] == 'emoji') || late.contains(op['id'])) {
+      // 비눗방울 and the import / 사진 제안 samples came 2026-12-03.
+      op['catch_up'] = 'late:$room:${op['id']}';
     } else if ((op['op'] == 'config' && op['key'] == 'topics') || (op['op'] == 'signal' && op['kind'] == 'room_topics')) {
       op['catch_up'] = 'topics:$room:${op['op']}';
     }
@@ -441,12 +446,18 @@ WorldScript mlsWorldScript(FakeBackend b, {List<int> photo = const []}) {
 }
 
 Map<String, Object?>? _step(FakeBackend b, Msg m, Map<String, Object?> base, List<Object> Function(List<int>, String) media, List<int> photo) {
+  // 비눗방울 (a message sealed in a bubble, 1:1 only): its emoji, photo or
+  // voice is the file the preview kept, sent as a bubble again.
+  if (m.bubble) {
+    final bytes = b.files[m.id] ?? const <int>[];
+    if (bytes.isEmpty) return null;
+    final kind = switch (m.kind) { 'text' => 'emoji', 'audio' => 'voice', _ => 'photo' };
+    final mime = switch (kind) { 'emoji' => 'text/plain', 'voice' => 'audio/ogg', _ => _mimeOf(bytes) };
+    return {...base, 'op': 'bubble', 'kind': kind, 'media': media(bytes, mime)};
+  }
   switch (m.kind) {
     case 'text':
-      // 비눗방울 (a message still sealed in a bubble) has no text of its own
-      // here; sent as plain text it was an empty bubble with only a time
-      // (실전 시험 2026-12-02, 김민지).
-      if (m.bubble || (m.body ?? '').trim().isEmpty) return null;
+      if ((m.body ?? '').trim().isEmpty) return null;
       return {
         ...base,
         'op': 'text',
@@ -526,7 +537,17 @@ Map<String, Object?>? _step(FakeBackend b, Msg m, Map<String, Object?> base, Lis
     case 'card':
       final c = m.card;
       if (c == null) return null;
-      return {...base, 'op': 'card', 'kind': c.kind, 'data': jsonEncode(c.data)};
+      // Files the preview put up (a sticker set, a photo suggestion, an
+      // import's parts) go along as bytes; the engine sends them up locked.
+      Object? files(Object? v) => switch (v) {
+            {'url': final String url} when b.blobs[url] != null => {
+                r'$upload': media(b.blobs[url]!, 'application/octet-stream'),
+              },
+            final Map<Object?, Object?> m => {for (final e in m.entries) e.key: files(e.value)},
+            final List<Object?> l => [for (final x in l) files(x)],
+            _ => v,
+          };
+      return {...base, 'op': 'card', 'kind': c.kind, 'data': jsonEncode(files(c.data))};
     default:
       return null;
   }

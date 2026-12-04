@@ -28,6 +28,7 @@ import 'look_pages.dart' show powerLabel;
 import 'settings_more.dart';
 import 'settings_notify.dart';
 import 'settings_pages.dart';
+import 'chat_backup_page.dart';
 import 'folders_page.dart';
 import 'my_plans_page.dart';
 import 'ios_route.dart';
@@ -85,7 +86,9 @@ class _SettingsPageState extends State<SettingsPage> {
     final b = AppScope.of(context).backend;
     final n = await b.myName().catchError((_) => '');
     final ph = AppScope.of(context).myOwnPhoto ?? await b.myPhoto().catchError((_) => null);
-    final bk = await b.hasRecovery().catchError((_) => false);
+    // New engine: the 대화 백업 switch; old one: the recovery key.
+    final hb = await b.historyBackup().catchError((_) => <int>[]);
+    final bk = hb.isNotEmpty ? hb[0] == 1 : await b.hasRecovery().catchError((_) => false);
     if (mounted) {
       setState(() {
         name = n;
@@ -197,7 +200,10 @@ class _SettingsPageState extends State<SettingsPage> {
               CupertinoIcons.cloud_upload_fill,
               l.chatBackup,
               value: backupOn == null ? null : (backupOn! ? l.stateOn : l.stateOff),
-              onTap: () => showBackupSheet(context),
+              onTap: () async {
+                await Navigator.of(context).push(IosPageRoute(builder: (_) => const ChatBackupPage()));
+                await load();
+              },
             ),
           ]),
           group(context, [

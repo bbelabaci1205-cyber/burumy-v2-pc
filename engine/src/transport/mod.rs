@@ -770,6 +770,19 @@ pub trait Transport: Clone + Sized + 'static {
     /// The same, asking the server (the local copy may be a sync behind).
     async fn my_data_fresh(&self, kind: &str) -> Result<Option<Value>>;
     async fn set_my_data(&self, kind: &str, content: Value) -> Result<()>;
+    /// "아이디로 못 찾게" where our own server keeps the phone book (MLS);
+    /// on Matrix the privacy setting in my account does it.
+    async fn set_id_hidden(&self, _on: bool) -> Result<()> {
+        Ok(())
+    }
+    /// My find code for my QR code / invite link ("" = none needed).
+    async fn my_find_code(&self) -> String {
+        String::new()
+    }
+    /// A find code that came with someone's QR code or invite link.
+    async fn remember_find(&self, _user: &UserId, _code: &str) -> Result<()> {
+        Ok(())
+    }
     /// My-data is end-to-end between my own devices (no server reads it).
     fn my_data_private(&self) -> bool {
         false
@@ -876,6 +889,16 @@ pub trait Transport: Clone + Sized + 'static {
     async fn enable_recovery(&self) -> Result<String>;
     async fn recover(&self, key: &str) -> Result<()>;
     fn has_recovery(&self) -> bool;
+    /// 대화 백업 (우리 서버, 암호화; new engine). None: not on this server.
+    async fn history_backup(&self) -> Result<Option<crate::HistoryBackup>> {
+        Ok(None)
+    }
+    async fn set_history_backup(&self, _on: bool) -> Result<()> {
+        anyhow::bail!("history backup is not on this server")
+    }
+    async fn history_backup_now(&self) -> Result<usize> {
+        anyhow::bail!("history backup is not on this server")
+    }
     /// Log-in by password (new engine): keep a sealed copy for this kind
     /// of password (0 normal, 1 hide, 2 delete) on the server, or remove
     /// it (None). Servers that log in by password themselves: nothing to do.
