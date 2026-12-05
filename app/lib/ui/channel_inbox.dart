@@ -50,7 +50,7 @@ class ChannelInboxRow extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: rooms.isEmpty ? null : () => open(context, rooms.first.roomId, subscriberName(s, rooms.first.roomId), channel),
       child: Container(
-        height: Tokens.chatRow,
+        height: Tokens.chatRowOf(context),
         padding: EdgeInsets.symmetric(horizontal: Tokens.space[3]),
         child: Row(
           children: [

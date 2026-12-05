@@ -141,7 +141,7 @@ class CommunityListRow extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: () => paneNav(context).push(IosPageRoute(builder: (_) => CommunityPage(id: id))),
       child: Container(
-        height: Tokens.chatRow,
+        height: Tokens.chatRowOf(context),
         padding: EdgeInsets.symmetric(horizontal: Tokens.space[3]),
         child: Row(
           children: [

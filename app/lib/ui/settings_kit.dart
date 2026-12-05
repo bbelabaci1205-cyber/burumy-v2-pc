@@ -314,7 +314,13 @@ class NavRow extends StatelessWidget {
       leading: icon == null ? null : iconTile(color ?? Palette.tileGrey, icon!),
       title: Text(title, style: danger ? const TextStyle(color: Palette.tileRed) : null),
       subtitle: subtitle == null ? null : Text(subtitle!),
-      additionalInfo: value == null ? null : Text(value!),
+      // Big text (큰 글씨 모드): a long value gives way to the title.
+      additionalInfo: value == null
+          ? null
+          : ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.4),
+              child: Text(value!, maxLines: 1, overflow: TextOverflow.ellipsis),
+            ),
       trailing: page == null && onTap == null || danger ? null : const IosChevron(),
       onTap: onTap ?? (page == null ? null : () => Navigator.of(context).push(IosPageRoute(builder: page!))),
     );

@@ -68,7 +68,7 @@ class QuietFoldRow extends StatelessWidget {
         onTap: resting ? rest : () => s.setOn(QuietFold.openKey, !open),
         onLongPress: rest,
         child: Container(
-          height: Tokens.chatRow,
+          height: Tokens.chatRowOf(context),
           padding: EdgeInsets.symmetric(horizontal: Tokens.space[2]),
           decoration: BoxDecoration(color: p.searchFill, borderRadius: BorderRadius.circular(Tokens.radius[2])),
           child: Row(

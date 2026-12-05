@@ -423,6 +423,27 @@ class Tokens {
   // Chat list row (Telegram iOS, measured 2026-11-24 on Eric's iPhone):
   // 76 pitch, 60 photo, 16 left, text 12 after the photo.
   static const chatRow = 76.0, chatAvatar = 60.0;
+
+  /// 텍스트 크기 / 큰 글씨 모드: a row with a fixed height grows by exactly
+  /// what its bigger text adds, so names and previews never get cut. At
+  /// 100 % (or smaller) it stays the measured iPhone size.
+  static double grow(BuildContext c, double row, double text) {
+    final t = MediaQuery.textScalerOf(c).scale(text);
+    return t > text ? row + t - text : row;
+  }
+
+  /// Chat row: name line + gap + two preview lines (grown: plus 4 so the
+  /// font's own rounding never cuts the second line).
+  static double chatRowOf(BuildContext c) {
+    final row = grow(c, chatRow, listName.lineHeight + nameToSub + preview.lineHeight * 2);
+    return row > chatRow ? row + space[0] : row;
+  }
+
+  /// The two-line preview box in a chat row, grown the same way.
+  static double previewBoxOf(BuildContext c) {
+    final box = grow(c, preview.lineHeight * 2, preview.lineHeight * 2);
+    return box > preview.lineHeight * 2 ? box + space[0] : box;
+  }
 }
 
 /// 가입 · 로그인 · 앱 잠금 (Eric 2026-12-02 picked mockup 1 "유리 카드"):
@@ -473,6 +494,23 @@ class AuthGlass {
   static Color onWhite(Color accent) => Color.lerp(accent, const Color(0xFF000000), 0.22)!;
 }
 
+/// 큰 글씨 모드 (Eric 2026-12-05, for parents): one switch in 설정 > 디자인 >
+/// 화면 that makes the whole app easier to see, like iPhone 'Larger Text'
+/// + 'Display Zoom' + 'Increase Contrast' together:
+/// - [zoom]: every button, icon, photo and gap is drawn this much bigger
+///   (the app lays out on a narrower screen, then is scaled up, so touch
+///   targets grow too, not only the drawings);
+/// - text on its own slider, [textMin]–[textMax], starting at [textStart]
+///   (times the zoom: 1.3 × 1.12 ≈ 1.46, so body 17 pt reads like 25 pt);
+/// - darker grey words, lines and arrows ([Palette.strong]);
+/// - glass panels turn solid so words never sit on a busy background.
+class Easy {
+  static const pref = 'easy_mode';
+  static const textPref = 'easy_text_size';
+  static const zoom = 1.12;
+  static const textStart = 1.3, textMin = 1.15, textMax = 1.5;
+}
+
 /// Neutral backgrounds + one brand accent (rulebook ch. 4).
 class Palette {
   const Palette._(this.family, this.brightness);
@@ -486,6 +524,10 @@ class Palette {
   factory Palette.of(BrandFamily f, Brightness b) => all.firstWhere((p) => p.family == f && p.brightness == b);
 
   bool get dark => brightness == Brightness.dark;
+
+  /// 큰 글씨 모드 (Easy.on): grey words, lines and marks get darker so they
+  /// read like iOS 'Increase Contrast'. Set once per frame in main.dart.
+  static bool strong = false;
   Color get accent => Brand.accent(family, brightness);
   Color get onAccent => const Color(0xFFFFFFFF);
   Color get background => dark ? const Color(0xFF000000) : const Color(0xFFF2F2F7);
@@ -499,17 +541,21 @@ class Palette {
   Color get incoming => dark ? const Color(0xFF262629) : const Color(0xFFE9E9EB);
   Color get list => dark ? const Color(0xFF000000) : const Color(0xFFFFFFFF);
   Color get label => dark ? const Color(0xFFFFFFFF) : const Color(0xFF000000);
-  Color get secondaryLabel => dark ? const Color(0x99EBEBF5) : const Color(0x993C3C43);
+  Color get secondaryLabel => strong
+      ? (dark ? const Color(0xDDEBEBF5) : const Color(0xDD3C3C43))
+      : (dark ? const Color(0x99EBEBF5) : const Color(0x993C3C43));
 
   /// iOS tertiaryLabel (quiet marks such as the pinned-chat pin).
-  Color get tertiaryLabel => dark ? const Color(0x4CEBEBF5) : const Color(0x4C3C3C43);
+  Color get tertiaryLabel => strong
+      ? (dark ? const Color(0x99EBEBF5) : const Color(0x993C3C43))
+      : (dark ? const Color(0x4CEBEBF5) : const Color(0x4C3C3C43));
 
   /// Row chevron (iOS 27 Settings, lighter than systemGrey2).
   /// Search capsule fill (iOS tertiary fill).
   Color get searchFill => dark ? const Color(0xFF1C1C1E) : const Color(0xFFEEEEEF);
 
-  Color get chevron => dark ? const Color(0xFF5A5A5E) : const Color(0xFFC5C5C7);
-  Color get separator => dark ? const Color(0xFF38383A) : const Color(0xFFE6E6E8);
+  Color get chevron => strong ? (dark ? const Color(0xFF8E8E93) : const Color(0xFF8A8A8E)) : (dark ? const Color(0xFF5A5A5E) : const Color(0xFFC5C5C7));
+  Color get separator => strong ? (dark ? const Color(0xFF545458) : const Color(0xFFC6C6C8)) : (dark ? const Color(0xFF38383A) : const Color(0xFFE6E6E8));
 
   /// A list row while a finger rests on it (iOS cell highlight, light grey).
   /// Unread count pill in a folder tab (Telegram grey).

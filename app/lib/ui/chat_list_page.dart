@@ -1512,7 +1512,7 @@ class ArchiveRow extends StatelessWidget {
       child: Container(
         // Lower than a chat row, one line of names: the gap down to the
         // first chat (저장한 메시지) was too wide (Eric 2026-11-26).
-        height: ArchiveRow.height,
+        height: Tokens.chatRowOf(context),
         padding: EdgeInsets.symmetric(horizontal: Tokens.space[3]),
         child: Row(
           children: [
@@ -1832,7 +1832,7 @@ class ChatRowTile extends StatelessWidget {
       // 대화 목록 가리기: a finger anywhere on the row shows the last message.
       child: VeilHold(
         child: Container(
-          height: Tokens.chatRow,
+          height: Tokens.chatRowOf(context),
           padding: EdgeInsets.symmetric(horizontal: Tokens.space[3]),
           // Two panes: the chat open on the right is marked (iPad style).
           decoration: Wide.on && Wide.selected.value == chat.roomId ? BoxDecoration(color: p.incoming) : null,
@@ -1913,7 +1913,7 @@ class ChatRowTile extends StatelessWidget {
                         // Telegram, so every row is the same height.
                         Expanded(
                           child: SizedBox(
-                            height: Tokens.preview.lineHeight * 2,
+                            height: Tokens.previewBoxOf(context),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [

@@ -11,7 +11,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' show Random;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/widgets.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'core/safety.dart' show burumyKeychain;
@@ -72,9 +74,12 @@ Future<RustBackend> _open(int slot) async {
     pass = base64UrlEncode(List<int>.generate(32, (_) => rnd.nextInt(256)));
     await _s.write(key: '${_p}store.$slot', value: pass);
   }
+  final name = _local ? 'burumy-mls-local8-$slot' : 'burumy-mls-real-$slot';
   return RustBackend.open(
     server: _server,
-    dataDir: _local ? 'burumy-mls-local8-$slot' : 'burumy-mls-real-$slot',
+    // In a browser the name is enough; the PC app keeps it in its own app
+    // folder (never wherever it happened to be started from).
+    dataDir: kIsWeb ? name : '${(await getApplicationSupportDirectory()).path}/$name',
     storePassphrase: pass,
     store: _Kept('session.$slot'),
     lock: _Kept('lock'),

@@ -184,7 +184,7 @@ class StoriesBar extends StatelessWidget {
     return SizedBox(
       key: const Key('stories-bar'),
       // Tight rows: the tiers sat too far apart (Eric 2026-11-26).
-      height: ring + StoriesBar.nameLine,
+      height: Tokens.grow(context, ring + StoriesBar.nameLine, Tokens.caption.lineHeight),
       child: ListView(
         scrollDirection: Axis.horizontal,
         // No bounce: past the end the whole strip slides (to the side menu).

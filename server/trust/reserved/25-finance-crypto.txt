@@ -1,0 +1,6 @@
+# kind: owner
+# match: core
+# 코인·거래소·지갑 (사기 사칭이 가장 많은 분야). 은행·카드는 기업 목록에 있음.
+binance, binanceus, bybit, okx, okex, kucoin, kraken, bitfinex, bitstamp, gemini_exchange, huobi, htx, gateio, mexc, bitget, bingx, crypto_com, cryptocom, ftx, blockfi, celsius, nexo, uniswap, pancakeswap, sushiswap, opensea, blur, magiceden, metamask, trustwallet, phantom, ledger, trezor, exodus, tonkeeper, tonwallet, wallet_tg, fragment, tonfoundation, toncoin,
+bitcoin, btc, ethereum, eth, ether, tether, usdt, usdc, circle, solana, sol, ripple, xrp, cardano, ada, dogecoin, doge, shiba, shibainu, polkadot, dot, avalanche, avax, polygon_matic, matic, chainlink, link_token, tron, trx, litecoin, ltc, monero, xmr, stellar, xlm, cosmos, atom, near, aptos, sui, arbitrum, optimism, base_chain, worldcoin, pepe_coin, bonk, notcoin, hamster_kombat, hamsterkombat, catizen, dogs_coin, ton, toncoin_org,
+coinmarketcap, coingecko, etherscan, tradingview, investing, yahoofinance, marketwatch, seekingalpha, morningstar, kiwoomhero, upbit_official, bithumb_official

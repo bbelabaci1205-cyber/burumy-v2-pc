@@ -6681,5 +6681,8 @@
   "settingsAiAsk": "AI에게 물어보기",
   "settingsAiThinking": "AI가 생각하고 있어요…",
   "settingsAiFail": "지금은 AI가 답하기 어려워요. 아래 결과에서 골라 주세요",
-  "settingsAiPrivacy": "질문은 이 폰 안의 AI만 읽어요. 서버로 보내지 않아요"
+  "settingsAiPrivacy": "질문은 이 폰 안의 AI만 읽어요. 서버로 보내지 않아요",
+  "easyMode": "큰 글씨 모드",
+  "easyModeDesc": "글씨, 버튼, 아이콘이 모두 커지고 글자가 더 진해져요",
+  "easyModeFooter": "부모님이나 작은 글씨가 잘 안 보이는 분께 좋아요. 켜면 글씨 크기를 아래 막대로 더 키울 수 있어요."
 }

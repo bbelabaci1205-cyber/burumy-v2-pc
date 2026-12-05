@@ -87,6 +87,7 @@ List<SettingSpot> settingSpots(BuildContext context) {
 
   page(look, top, () => const AppearancePage(), Ic.brush, Palette.tileCyan, '화면 꾸미기 디자인 테마 말풍선 look theme appearance', [
     _Row(l.textSize, 'text-size-row', '글자 글씨 폰트 크기 크게 작게 키우 키워 줄이 작아 커 안보여 잘안보여 font text size bigger smaller', icon: Ic.textSize, color: Palette.tileBlue),
+    _Row(l.easyMode, 'pref-easy_mode', '큰글씨 큰 글자 부모님 어르신 엄마 아빠 할머니 할아버지 노안 시니어 쉬운 쉽게 크게 확대 돋보기 잘안보여 안보여 easy big large text senior parents elderly zoom', pref: Easy.pref, icon: Ic.eyeglasses, color: Palette.tileOrange),
     _Row(l.bubbleCorners, 'corner-row', '말풍선 둥글기 둥글게 모서리 각지게 bubble corner round', icon: Ic.copySimple, color: Palette.tileTeal),
     _Row(l.nightMode, 'night-switch', '다크 모드 어두운 화면 검은 밤 눈부셔 눈부심 눈아파 눈이 어둡게 dark night', icon: Ic.moon, color: Palette.tileIndigo),
     _Row(l.autoNight, 'auto-night', '다크 자동 시간 일몰 dark auto schedule', icon: Ic.contrast, color: Palette.tilePurple),

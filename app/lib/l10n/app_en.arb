@@ -5045,5 +5045,8 @@
   "settingsAiAsk": "Ask AI",
   "settingsAiThinking": "AI is thinking…",
   "settingsAiFail": "AI can't answer right now. Pick from the results below",
-  "settingsAiPrivacy": "Only this phone's own AI reads your question. Nothing is sent to a server"
+  "settingsAiPrivacy": "Only this phone's own AI reads your question. Nothing is sent to a server",
+  "easyMode": "Big text mode",
+  "easyModeDesc": "Makes text, buttons and icons bigger and text darker",
+  "easyModeFooter": "Good for parents or anyone who finds small text hard to read. When it's on, the slider below makes text even bigger."
 }

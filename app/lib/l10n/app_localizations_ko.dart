@@ -12922,4 +12922,14 @@ class LKo extends L {
 
   @override
   String get settingsAiPrivacy => '질문은 이 폰 안의 AI만 읽어요. 서버로 보내지 않아요';
+
+  @override
+  String get easyMode => '큰 글씨 모드';
+
+  @override
+  String get easyModeDesc => '글씨, 버튼, 아이콘이 모두 커지고 글자가 더 진해져요';
+
+  @override
+  String get easyModeFooter =>
+      '부모님이나 작은 글씨가 잘 안 보이는 분께 좋아요. 켜면 글씨 크기를 아래 막대로 더 키울 수 있어요.';
 }

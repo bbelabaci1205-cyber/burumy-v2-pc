@@ -1,0 +1,13 @@
+# kind: owner
+# match: core
+# 정부·공공기관·국제기구 (한국 + 세계). 실제 기관이 공문·공식 도메인 메일로 인증하면 줌.
+president, whitehouse, potus, flotus, congress, senate, parliament, government, gov, ministry, embassy, consulate, cityhall, governor, mayor,
+police, cops, fbi, cia, nsa, dhs, irs, sec, ftc, fda, cdc, nasa, noaa, usps, dod, pentagon, army, navy, airforce, marines, spaceforce, coastguard, interpol, europol,
+un, unitednations, unicef, unesco, unhcr, who, wto, imf, worldbank, nato, oecd, opec, asean, apec, g20, eu, europeanunion, europeancommission, redcross, icrc, ioc, olympics, paralympics, fifa, uefa, wada,
+mi5, mi6, gchq, scotlandyard, metpolice, nhs, bbcworld, kremlin, elysee, bundestag, downingstreet, number10,
+koreagov, president_kr, presidentkr, cheongwadae, bluehouse, mofa, mois, moef, molit, moel, mohw, msit, mnd, moj, mof, unikorea, mogef, mcst, motie, me_go_kr,
+kisa, kcc, kcsc, fsc, fss, nts, kcs, nhis, nps, koreapost, epost, spo, nis, npa, kpolice, koreapolice, policekorea, scourt, supremecourt, constitutionalcourt, nec, bai, kftc,
+kdca, kosis, statistics, kma, kotra, kto, visitkorea, koreatourism, hikorea, gov24, minwon, hometax, wetax, safekorea, korea119, fire119, police112, nfa, kcg, rokarmy, roknavy, rokaf, rokmc,
+seoulcity, seoulgov, gyeonggi, busancity, incheoncity, daegucity, gwangjucity, daejeoncity, ulsancity, sejongcity, jejugov,
+kepco, korail, letskorail, kwater, lh, kogas, kdb, ibk, kinfa, kibo, kodit, hf, kamco, krx, kofia, kofiu, ftc_kr, kca, kcab,
+snu, kaist, postech, yonsei, korea_univ, koreauniv, skku, hanyang, ewha, sogang, kyunghee, cau, hufs, unist, gist, dgist, harvard, stanford, mit, yale, princeton, oxford, cambridge, caltech, columbia, berkeley, ucla

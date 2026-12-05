@@ -15,7 +15,7 @@ jobs:
     timeout-minutes: 90
     env:
       FLUTTER_VERSION: "3.50.1"
-      ENTRY: "lib/demo_main.dart"
+      ENTRY: "lib/mls_main.dart"   # v3 (MLS engine, server inside the app)
       # Where the app looks for updates (empty = never updates itself).
       UPDATE_FEED_URL: "https://burumy-pc-16bb6902.web.app/windows/update.json"
     defaults:
@@ -32,8 +32,8 @@ jobs:
           "C:\flutter\bin" | Out-File -Append $env:GITHUB_PATH
           choco install innosetup nasm -y --no-progress
           "C:\Program Files\NASM" | Out-File -Append $env:GITHUB_PATH
-      - name: Engine (Rust)
-        run: cargo build --release -p burumy_bridge
+      - name: Engine (Rust, v3 MLS)
+        run: cargo build --release -p burumy_bridge --features mls-local
       - name: App
         working-directory: app
         run: |

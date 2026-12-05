@@ -173,7 +173,7 @@ class PcSafetyRow extends StatelessWidget {
       onTap: () => PcSafety.open(context),
       onLongPress: () => hold(context),
       child: Container(
-        height: Tokens.chatRow,
+        height: Tokens.chatRowOf(context),
         padding: EdgeInsets.symmetric(horizontal: Tokens.space[3]),
         child: Row(
           children: [

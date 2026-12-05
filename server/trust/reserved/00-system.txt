@@ -1,0 +1,13 @@
+# kind: system
+# match: exact
+# 시스템·서비스용 이름: 우리만 씀
+root, administrator, sysadmin, system, server, api, app, apps, www, web, mail, email, smtp, imap, ftp, ssh, dns, cdn, host, localhost,
+matrix, synapse, conduit, element, bot, bots, botfather, webhook, push, notify, notification, notifications, alert, alerts,
+security, safety, trust, verify, verified, verification, badge, abuse, report, reports, spam, legal, privacy, terms, policy, copyright, dmca, rights,
+help, helpdesk, helpcenter, faq, contact, contactus, feedback, customer, customerservice, service, services, info, information,
+staff, team, teams, moderator, moderators, mod, mods, operator, ops, owner, founder, ceo, cto, cfo, hr, pr, newsroom,
+notice, announce, announcement, announcements, update, updates, status, beta, alpha, test, testing, tester, demo, dev, developer, developers, devs,
+billing, payment, payments, pay, wallet, plus, premium, pro,  sticker, stickers, emoji, gif, gifs,
+login, logout, signin, signup, register, account, accounts, profile, settings, password, recovery, backup, sync, download, downloads,
+null, undefined, none, nobody, anonymous, unknown, deleted, deleteduser, guest, user, users, everyone, all, here, channel, group, chat, chats, room, rooms,
+burumyteam, burumyhelp, burumysupport, burumynews, burumystatus, veilrin, nurichat, securemessenger

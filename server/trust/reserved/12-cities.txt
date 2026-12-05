@@ -1,0 +1,14 @@
+# kind: owner
+# match: exact
+# 도시·지역 이름 (세계 + 한국 시·도·구, 로마자). 시청·관광청이 인증하면 줌.
+newyork, nyc, losangeles, chicago, houston, phoenix, philadelphia, sanantonio, sandiego, dallas, austin, sanfrancisco, seattle, denver, boston, lasvegas, vegas, miami, atlanta, detroit, portland, nashville, neworleans, honolulu, hawaii, alaska, california, texas, florida, newjersey, brooklyn, manhattan, hollywood, beverlyhills, siliconvalley, washingtondc,
+toronto, vancouver, montreal, ottawa, calgary, mexicocity, cancun, havana, bogota, lima, santiago, buenosaires, saopaulo, riodejaneiro, rio,
+london, paris, berlin, munich, hamburg, frankfurt, cologne, madrid, barcelona, valencia, seville, lisbon, porto, rome, milan, venice, florence, naples, amsterdam, rotterdam, brussels, vienna, zurich, geneva, prague, budapest, warsaw, krakow, athens, istanbul, ankara, moscow, stpetersburg, kyiv, kiev, stockholm, oslo, copenhagen, helsinki, dublin, edinburgh, manchester, liverpool, birmingham, glasgow, monaco_city, nice, lyon, marseille, bordeaux,
+dubai, abudhabi, doha, riyadh, jeddah, mecca, medina, jerusalem, telaviv, tehran, baghdad, cairo, casablanca, marrakech, lagos, nairobi, capetown, johannesburg,
+tokyo, osaka, kyoto, yokohama, nagoya, sapporo, fukuoka, okinawa, kobe, nara, hokkaido, beijing, shanghai, shenzhen, guangzhou, chengdu, wuhan, xian, hangzhou, chongqing, tianjin, nanjing, qingdao, harbin, taipei, kaohsiung,
+bangkok, phuket, chiangmai, pattaya, hanoi, hochiminh, saigon, danang, nhatrang, manila, cebu, boracay, jakarta, bali, kualalumpur, penang, phnompenh, siemreap, vientiane, yangon, kathmandu, delhi, newdelhi, mumbai, bangalore, bengaluru, chennai, kolkata, hyderabad, goa, karachi, lahore, dhaka, colombo, ulaanbaatar, almaty, tashkent, vladivostok, sydney, melbourne, brisbane, perth, adelaide, auckland, wellington, guamcity, saipan,
+seoul, busan, pusan, incheon, daegu, daejeon, gwangju, ulsan, sejong, jeju, jejudo, suwon, seongnam, goyang, yongin, bucheon, ansan, anyang, namyangju, hwaseong, pyeongtaek, uijeongbu, siheung, paju, gimpo, gwangmyeong, hanam, osan, icheon, yangju, guri, pocheon, gapyeong, yangpyeong,
+gyeonggido, gangwon, gangwondo, chungcheong, chungbuk, chungnam, jeolla, jeonbuk, jeonnam, gyeongsang, gyeongbuk, gyeongnam,
+chuncheon, wonju, gangneung, sokcho, cheongju, chungju, cheonan, asan, gongju, jeonju, gunsan, iksan, mokpo, yeosu, suncheon, pohang, gyeongju, gumi, andong, changwon, masan, jinju, gimhae, geoje, tongyeong, yangsan, seogwipo, ulleungdo, dokdo,
+gangnam, gangdong, gangbuk, gangseo, gwanak, gwangjin, guro, geumcheon, nowon, dobong, dongdaemun, dongjak, mapo, seodaemun, seocho, seongdong, seongbuk, songpa, yangcheon, yeongdeungpo, yongsan, eunpyeong, jongno, jung_gu, jungnang,
+hongdae, itaewon, myeongdong, insadong, apgujeong, cheongdam, sinsa, garosugil, yeouido, jamsil, seongsu, euljiro, haeundae, gwangalli, seomyeon, nampo, bukchon, namsan

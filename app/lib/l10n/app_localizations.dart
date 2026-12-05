@@ -23526,6 +23526,24 @@ abstract class L {
   /// In ko, this message translates to:
   /// **'질문은 이 폰 안의 AI만 읽어요. 서버로 보내지 않아요'**
   String get settingsAiPrivacy;
+
+  /// No description provided for @easyMode.
+  ///
+  /// In ko, this message translates to:
+  /// **'큰 글씨 모드'**
+  String get easyMode;
+
+  /// No description provided for @easyModeDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'글씨, 버튼, 아이콘이 모두 커지고 글자가 더 진해져요'**
+  String get easyModeDesc;
+
+  /// No description provided for @easyModeFooter.
+  ///
+  /// In ko, this message translates to:
+  /// **'부모님이나 작은 글씨가 잘 안 보이는 분께 좋아요. 켜면 글씨 크기를 아래 막대로 더 키울 수 있어요.'**
+  String get easyModeFooter;
 }
 
 class _LDelegate extends LocalizationsDelegate<L> {

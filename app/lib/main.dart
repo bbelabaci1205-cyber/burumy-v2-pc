@@ -24,6 +24,7 @@ import 'core/reminders.dart';
 import 'core/accounts.dart';
 import 'brand/brand.dart';
 import 'core/app_state.dart';
+import 'ui/easy_zoom.dart';
 import 'ui/gallery_save.dart' show autoSaveToGallery;
 import 'core/downloads.dart';
 import 'core/looks.dart' show brightEnough, hexColor;
@@ -304,9 +305,12 @@ class BurumyApp extends StatelessWidget {
           // Settings > Appearance: night mode follows the phone, is
           // always on / off, or turns on between two times (tip 64).
           final b = Night.brightness(s, system, clock.now());
-          final scale = double.tryParse(s.pref('text_size', '')) ?? 1.0;
+          final scale = s.textScale;
           final calm = s.calm;
-          Glass.level = s.glassOn ? s.pref('glass', 'normal') : 'solid';
+          // 큰 글씨 모드 (Easy): darker greys, solid panels, everything bigger.
+          final easy = s.easy;
+          Palette.strong = easy;
+          Glass.level = s.glassOn && !easy ? s.pref('glass', 'normal') : 'solid';
           // 탭 바꾸기 점 꼬리 (Eric 2026-12-04): on unless switched off or 움직임 효과 is off.
           TabTrail.on = s.on(TabTrail.pref, fallback: true) && !calm;
           // 테마 만들기 (tip 173): the made theme's accent.
@@ -345,7 +349,10 @@ class BurumyApp extends StatelessWidget {
                 ),
                 child: PanicListener(
                   onPanic: s.panicLock,
-                  child: SwitcherCover(child: ThemeFade(child: ScrollEdgeListener(child: child!))),
+                  child: EasyZoom(
+                    zoom: easy ? Easy.zoom : 1.0,
+                    child: SwitcherCover(child: ThemeFade(child: ScrollEdgeListener(child: child!))),
+                  ),
                 ),
               );
             },

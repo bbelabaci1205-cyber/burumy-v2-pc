@@ -13429,4 +13429,15 @@ class LEn extends L {
   @override
   String get settingsAiPrivacy =>
       'Only this phone\'s own AI reads your question. Nothing is sent to a server';
+
+  @override
+  String get easyMode => 'Big text mode';
+
+  @override
+  String get easyModeDesc =>
+      'Makes text, buttons and icons bigger and text darker';
+
+  @override
+  String get easyModeFooter =>
+      'Good for parents or anyone who finds small text hard to read. When it\'s on, the slider below makes text even bigger.';
 }

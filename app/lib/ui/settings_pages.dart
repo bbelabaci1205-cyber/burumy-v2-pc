@@ -166,6 +166,11 @@ class AppearancePage extends StatelessWidget {
         // 미리보기 (Eric 2026-12-05): sample chat on top; every change below
         // (corners, text size, theme, night mode) shows here at once.
         const LookPreview(),
+        // 큰 글씨 모드 (Eric 2026-12-05): one switch for parents, first so
+        // it is easy to find; see Easy in design/tokens.dart.
+        group(context, footer: l.easyModeFooter, [
+          PrefSwitch(Easy.pref, title: l.easyMode, subtitle: l.easyModeDesc, color: Palette.tileOrange, icon: Ic.eyeglasses),
+        ]),
         group(context, [
           cornerSlider(context),
           textSizeSlider(context),
@@ -320,7 +325,7 @@ class LookPreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = L.of(context);
     final s = AppScope.of(context);
-    final size = double.tryParse(s.pref('text_size', '')) ?? 1.0;
+    final size = s.textScale;
     final corner = double.tryParse(s.pref('bubble_radius', '')) ?? Tokens.radius[2] + 2;
     return group(context, header: l.lookPreview, [
       ConstrainedBox(
@@ -381,30 +386,34 @@ Widget cornerSlider(BuildContext context) {
   );
 }
 
-/// 텍스트 크기: 85–130 % for the whole app.
+/// 텍스트 크기: 85–130 % for the whole app; in 큰 글씨 모드 its own
+/// 115–150 % (starts at 130 %), kept apart so turning the mode off brings
+/// back the size picked before.
 Widget textSizeSlider(BuildContext context) {
   final l = L.of(context);
   final s = AppScope.of(context);
   final p = paletteOf(context);
-  final size = double.tryParse(s.pref('text_size', '')) ?? 1.0;
+  final easy = s.easy;
+  final size = s.textScale;
+  final (min, max, normal, key) = easy ? (Easy.textMin, Easy.textMax, Easy.textStart, Easy.textPref) : (0.85, 1.3, 1.0, 'text_size');
   return MediaQuery(
     // the little and big 가 stay the same size whatever is picked
     data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
     child: SliderRow(
       key: const Key('text-size-row'),
       title: l.textSize,
-      value: (size - 1.0).abs() < 0.01 ? l.textSizeDefault : '${(size * 100).round()}%',
+      value: (size - normal).abs() < 0.01 ? l.textSizeDefault : '${(size * 100).round()}%',
       info: l.textSizeDesc,
       start: Text(l.textSizeSmallMark, style: TextStyle(fontSize: 13, color: p.label)),
       end: Text(l.textSizeSmallMark, style: TextStyle(fontSize: 22, color: p.label)),
       slider: CupertinoSlider(
         key: const Key('text-size'),
-        value: size.clamp(0.85, 1.3),
-        min: 0.85,
-        max: 1.3,
-        divisions: 9,
+        value: size.clamp(min, max),
+        min: min,
+        max: max,
+        divisions: easy ? 7 : 9,
         activeColor: p.accent,
-        onChanged: (v) => s.setPref('text_size', (v - 1.0).abs() < 0.01 ? '' : v.toStringAsFixed(2)),
+        onChanged: (v) => s.setPref(key, (v - normal).abs() < 0.01 ? '' : v.toStringAsFixed(2)),
       ),
     ),
   );

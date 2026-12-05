@@ -92,6 +92,7 @@ abstract final class Ic {
   static const enter = IconData(0xe044, fontFamily: _line); // arrowElbowDownLeft · return_icon
   static const expand = IconData(0xe0a2, fontFamily: _line); // arrowsOut · arrow_up_left_arrow_down_right
   static const eye = IconData(0xe220, fontFamily: _line); // eye · eye
+  static const eyeglasses = IconData(0xe7ba, fontFamily: _line); // eyeglasses · 큰 글씨 모드
   static const eyeSlash = IconData(0xe224, fontFamily: _line); // eyeSlash · eye_slash, eye_slash_fill
   static const eyedropper = IconData(0xe568, fontFamily: _line); // eyedropper · eyedropper
   static const fast = IconData(0xeac2, fontFamily: _line); // rabbit · hare_fill

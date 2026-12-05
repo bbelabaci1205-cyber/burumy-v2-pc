@@ -8,6 +8,7 @@ import 'dart:typed_data';
 import 'package:flutter/widgets.dart';
 
 import '../brand/brand.dart';
+import '../design/tokens.dart' show Easy;
 import 'automod.dart';
 import 'group_tools.dart';
 import 'chat_mute.dart';
@@ -384,6 +385,15 @@ class AppState extends ChangeNotifier {
   /// Settings > Power saving: below this % the moving effects stop
   /// ("0" = never, "100" = always).
   int get powerBelow => int.tryParse(pref('power_below', '15')) ?? 15;
+
+  /// 큰 글씨 모드 (Easy in design/tokens.dart): bigger everything for parents.
+  bool get easy => on(Easy.pref);
+
+  /// The text size the whole app uses: 텍스트 크기 slider, or in 큰 글씨
+  /// 모드 its own bigger slider (starts at 130 %).
+  double get textScale => easy
+      ? (double.tryParse(pref(Easy.textPref, '')) ?? Easy.textStart)
+      : (double.tryParse(pref('text_size', '')) ?? 1.0);
 
   /// Moving effects are off: switched off, or the battery is low.
   bool get calm => lowBattery || !on('ui_effects', fallback: true);

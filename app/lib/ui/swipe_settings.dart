@@ -138,7 +138,7 @@ class SwipeSample extends StatelessWidget {
     );
     return SizedBox(
       key: const Key('swipe-sample'),
-      height: Tokens.chatRow,
+      height: Tokens.chatRowOf(context),
       child: AnimatedBuilder(
         animation: slide,
         builder: (_, _) {

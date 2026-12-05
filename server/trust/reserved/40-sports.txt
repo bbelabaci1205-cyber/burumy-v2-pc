@@ -1,0 +1,12 @@
+# kind: owner
+# match: core
+# 스포츠 팀·구단 (축구·야구·농구·배구) 한국 + 세계.
+manchesterunited, manutd, mufc, manchestercity, mancity, liverpoolfc, lfc, chelseafc, arsenal, arsenalfc, tottenham, spurs, tottenhamhotspur, newcastleunited, astonvilla, westham, everton, realmadrid, fcbarcelona, barca, atleticomadrid, sevillafc, bayernmunich, fcbayern, borussiadortmund, bvb, rbleipzig, bayerleverkusen, juventus, juve, acmilan, intermilan, inter, napoli_fc, asroma, lazio, psg, parissaintgermain, olympiquemarseille, ajax, benfica, fcporto, sportingcp, celticfc, rangersfc, galatasaray, fenerbahce, alnassr, alhilal, intermiami, lagalaxy,
+lakers, celtics, warriors, goldenstatewarriors, bulls, chicagobulls, knicks, heat, miamiheat, nets, clippers, mavericks, mavs, nuggets, bucks, suns, sixers, 76ers, raptors, spurs_nba, rockets, thunder, okcthunder, cavaliers, cavs, timberwolves, grizzlies, pelicans, kings_nba, blazers, hawks, hornets, magic_nba, pistons, pacers, wizards, jazz_nba,
+yankees, nyyankees, dodgers, ladodgers, redsox, cubs, mets, giants_sf, sfgiants, astros, braves, phillies, padres, mariners, bluejays, cardinals_stl, angels_mlb, rangers_mlb, orioles, twins_mlb, tigers_mlb, whitesox, reds_mlb, brewers, pirates_mlb, rays_mlb, marlins, royals_mlb, rockies, nationals_mlb, diamondbacks, athletics_mlb, guardians,
+cowboys, dallascowboys, patriots, packers, chiefs, kcchiefs, eagles_nfl, 49ers, niners, steelers, ravens, bills, dolphins, jets_nfl, giants_nfl, bears, vikings, lions_nfl, broncos, raiders, chargers, seahawks, rams, saints, buccaneers, bucs, falcons, panthers_nfl, commanders, bengals, browns, texans, colts, jaguars_nfl, titans_nfl,
+yomiuri_giants, hanshintigers, softbankhawks, rakuteneagles,
+doosanbears, lgtwins_baseball, kiatigers, kia_tigers, samsunglions, lottegiants, ssglanders, ktwiz_baseball, ncdinos, kiwoomheroes, hanwhaeagles_baseball,
+fcseoul, ulsanhd, ulsanhyundai, jeonbukhyundai, jeonbukmotors, pohangsteelers, suwonsamsung, suwonbluewings, suwonfc, daegufc, incheonutd, gangwonfc, gwangjufc, daejeonhana, jejuunited, seongnamfc, bucheonfc, anyangfc, gimcheonsangmu, busanipark, koreafa, kfa, theredsdevils, reddevils_kr,
+seoulsamsungthunders, anyangkgc, wonjudb, ulsanmobis, changwonlg, suwonkt, gooyangsono, daeguKogas, daegukogas, seoulsk, sknights,
+hyundaicapital_skywalkers, skywalkers, koreanairjumbos, jumbos, samsungbluefangs, okjumbos, kepcovixtorm, hipass, heungkukpinkspiders, pinkspiders, gscaltexkixx, ibkaltos, kgcsparks, redsparks

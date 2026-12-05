@@ -1004,7 +1004,7 @@ class MessageResult extends StatelessWidget {
     return PressRow(
       onTap: onTap,
       child: Container(
-        height: Tokens.chatRow,
+        height: Tokens.chatRowOf(context),
         padding: EdgeInsets.symmetric(horizontal: Tokens.space[3]),
         child: Row(
           children: [
