@@ -20,6 +20,7 @@ import 'invite_links.dart' show LinkCard;
 import 'ios.dart';
 import 'settings_kit.dart';
 import 'wide.dart';
+import '../design/icons.dart';
 
 /// The folder's link-able chats: (chat, link item or null = no link).
 Future<List<(ChatPreview, FolderLinkItem?)>> folderChats(AppState s, ChatFolder f) async {
@@ -76,7 +77,7 @@ class _FolderSharePageState extends State<FolderSharePage> {
       children: [
         HeaderCard(
           color: Palette.tileBlue,
-          icon: CupertinoIcons.folder_fill_badge_person_crop,
+          icon: Ic.folderUser,
           title: l.folderShareTitle(widget.folder.name),
           body: l.folderShareInfo,
         ),
@@ -103,7 +104,7 @@ class _FolderSharePageState extends State<FolderSharePage> {
                 trailing: i == null
                     ? null
                     : Icon(
-                        left.contains(c.roomId) ? CupertinoIcons.circle : CupertinoIcons.checkmark_circle_fill,
+                        left.contains(c.roomId) ? Ic.circle : Ic.picked,
                         color: left.contains(c.roomId) ? p.secondaryLabel : p.accent,
                       ),
                 onTap: i == null ? null : () => setState(() => left.contains(c.roomId) ? left.remove(c.roomId) : left.add(c.roomId)),
@@ -201,7 +202,7 @@ class _FolderJoinPageState extends State<FolderJoinPage> {
     if (!mounted) return;
     nav.pop();
     final extra = [if (asked > 0) l.folderJoinAsked(asked), if (failed > 0) l.folderJoinFailed(failed)].join(' ');
-    showInfoBanner(context, rooms.isEmpty ? l.folderJoinNone : l.folderJoined(name, rooms.length), extra, icon: CupertinoIcons.folder_fill);
+    showInfoBanner(context, rooms.isEmpty ? l.folderJoinNone : l.folderJoined(name, rooms.length), extra, icon: Ic.folder);
   }
 
   @override
@@ -229,7 +230,7 @@ class _FolderJoinPageState extends State<FolderJoinPage> {
                             decoration: BoxDecoration(color: Palette.tileBlue, borderRadius: BorderRadius.circular(Tokens.radius[2])),
                             alignment: Alignment.center,
                             child: widget.link.emoji.isEmpty
-                                ? const Icon(CupertinoIcons.folder_fill, size: 38, color: Color(0xFFFFFFFF))
+                                ? const Icon(Ic.folder, size: 38, color: Color(0xFFFFFFFF))
                                 : Text(widget.link.emoji, style: const TextStyle(fontSize: 36)),
                           ),
                         ),
@@ -272,7 +273,7 @@ class _FolderJoinPageState extends State<FolderJoinPage> {
                               trailing: gone(i)
                                   ? null
                                   : Icon(
-                                      left.contains(i.code) ? CupertinoIcons.circle : CupertinoIcons.checkmark_circle_fill,
+                                      left.contains(i.code) ? Ic.circle : Ic.picked,
                                       color: left.contains(i.code) ? p.secondaryLabel : p.accent,
                                     ),
                               onTap: gone(i) ? null : () => setState(() => left.contains(i.code) ? left.remove(i.code) : left.add(i.code)),

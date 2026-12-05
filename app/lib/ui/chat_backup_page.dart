@@ -6,11 +6,13 @@
 import 'package:flutter/cupertino.dart';
 
 import '../core/app_state.dart';
+import '../design/tokens.dart';
 import '../l10n/app_localizations.dart';
 import 'common.dart';
 import 'ios.dart';
 import 'settings_kit.dart';
 import 'settings_page.dart';
+import '../design/icons.dart';
 
 class ChatBackupPage extends StatefulWidget {
   const ChatBackupPage({super.key});
@@ -73,7 +75,7 @@ class _ChatBackupPageState extends State<ChatBackupPage> {
     return SettingsScaffold(
       title: l.chatBackup,
       children: [
-        HeaderCard(color: p.tileGreen, icon: CupertinoIcons.cloud_upload_fill, title: l.chatBackup, body: l.chatBackupAbout),
+        HeaderCard(color: p.tileGreen, icon: Ic.cloudUpload, title: l.chatBackup, body: l.chatBackupAbout),
         if (info == null)
           const Padding(padding: EdgeInsets.all(24), child: Center(child: CupertinoActivityIndicator()))
         else ...[
@@ -86,6 +88,7 @@ class _ChatBackupPageState extends State<ChatBackupPage> {
                 IosTile(
                   key: const Key('chat-backup-switch'),
                   title: Text(l.chatBackupSwitch),
+                  subtitle: Text(l.chatBackupSwitchDesc, maxLines: 2, style: Tokens.caption.style),
                   trailing: busy
                       ? const CupertinoActivityIndicator()
                       : IosSwitch(

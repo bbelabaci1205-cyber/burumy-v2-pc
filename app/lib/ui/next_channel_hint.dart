@@ -9,6 +9,7 @@ import '../design/tokens.dart';
 import '../l10n/app_localizations.dart';
 import 'common.dart';
 import 'glass.dart';
+import '../design/icons.dart';
 
 class NextChannelHint extends StatelessWidget {
   const NextChannelHint({super.key, required this.next, required this.progress});
@@ -40,7 +41,7 @@ class NextChannelHint extends StatelessWidget {
                 AnimatedScale(
                   scale: ready ? 1.15 : 1,
                   duration: const Duration(milliseconds: 160),
-                  child: Icon(CupertinoIcons.arrow_up, size: 18, color: ready ? p.accent : p.secondaryLabel),
+                  child: Icon(Ic.arrowUp, size: 18, color: ready ? p.accent : p.secondaryLabel),
                 ),
               ],
             ),

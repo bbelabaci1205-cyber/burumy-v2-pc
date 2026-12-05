@@ -17,6 +17,7 @@ import 'common.dart';
 import 'ios.dart';
 import 'glass.dart';
 import 'stories.dart' show showStoryToast;
+import '../design/icons.dart';
 
 class CreateMeetupPage extends StatefulWidget {
   const CreateMeetupPage({super.key, required this.roomId});
@@ -198,7 +199,7 @@ class _CreateMeetupPageState extends State<CreateMeetupPage> {
                   maxLength: 200,
                   prefix: Padding(
                     padding: EdgeInsets.only(left: Tokens.space[2]),
-                    child: Icon(CupertinoIcons.location_solid, size: Tokens.listIconSmall, color: p.secondaryLabel),
+                    child: Icon(Ic.location, size: Tokens.listIconSmall, color: p.secondaryLabel),
                   ),
                 ),
               ],
@@ -412,7 +413,7 @@ class _MeetupBubbleState extends State<MeetupBubble> {
                       child: Row(
                         children: [
                           Expanded(child: Text(l.meetupBring, style: small)),
-                          round('meetup-guest-minus', CupertinoIcons.minus, bring > 0 && !sending ? () => send('yes', bring - 1) : null),
+                          round('meetup-guest-minus', Ic.minus, bring > 0 && !sending ? () => send('yes', bring - 1) : null),
                           SizedBox(
                             width: 34,
                             child: Text(
@@ -422,7 +423,7 @@ class _MeetupBubbleState extends State<MeetupBubble> {
                               style: Tokens.body.style.copyWith(color: fg, fontFeatures: const [FontFeature.tabularFigures()]),
                             ),
                           ),
-                          round('meetup-guest-plus', CupertinoIcons.plus, bring < MeetupInfo.maxGuests && !sending ? () => send('yes', bring + 1) : null),
+                          round('meetup-guest-plus', Ic.plus, bring < MeetupInfo.maxGuests && !sending ? () => send('yes', bring + 1) : null),
                         ],
                       ),
                     ),
@@ -448,7 +449,7 @@ class _MeetupBubbleState extends State<MeetupBubble> {
                     onTap: toCalendar,
                     child: Row(
                       children: [
-                        Icon(CupertinoIcons.calendar_badge_plus, size: 15, color: fg.withValues(alpha: 0.85)),
+                        Icon(Ic.calendarPlus, size: 15, color: fg.withValues(alpha: 0.85)),
                         const SizedBox(width: 3),
                         Text(l.meetupAddCalendar, style: Tokens.caption.style.copyWith(color: fg.withValues(alpha: 0.85))),
                       ],

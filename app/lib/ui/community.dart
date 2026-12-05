@@ -22,6 +22,8 @@ import 'message_sheets.dart' show AccentButton;
 import 'settings_kit.dart';
 import 'stories.dart' show showStoryToast;
 import 'wide.dart';
+import 'undo.dart';
+import '../design/icons.dart';
 
 /// Room id of the one-line row that stands for a folded community.
 const communityRowPrefix = 'community:';
@@ -44,7 +46,7 @@ class CommunityAvatar extends StatelessWidget {
         shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(size * 0.3)),
         gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [top, base]),
       ),
-      child: Icon(CupertinoIcons.person_3_fill, size: size * 0.55, color: const Color(0xFFFFFFFF)),
+      child: Icon(Ic.group, size: size * 0.55, color: const Color(0xFFFFFFFF)),
     );
   }
 }
@@ -71,7 +73,7 @@ class CommunityMark extends StatelessWidget {
           shape: BoxShape.circle,
           boxShadow: const [BoxShadow(color: Color(0x22000000), blurRadius: 4, offset: Offset(0, 1))],
         ),
-        child: Icon(CupertinoIcons.chevron_down, size: 12, color: p.secondaryLabel),
+        child: Icon(Ic.caretDown, size: 12, color: p.secondaryLabel),
       ),
     );
   }
@@ -331,8 +333,8 @@ class _CommunityBodyState extends State<CommunityBody> {
               key: const Key('community-close'),
               onTap: () => Navigator.pop(context),
               child: widget.sheet
-                  ? GlassCircle.icon(context, CupertinoIcons.xmark, size: Tokens.closeIcon)
-                  : GlassCircle.icon(context, CupertinoIcons.chevron_back, size: Tokens.backChevron),
+                  ? GlassCircle.icon(context, Ic.close, size: Tokens.closeIcon)
+                  : GlassCircle.icon(context, Ic.back, size: Tokens.backChevron),
             ),
           ),
           Padding(
@@ -361,14 +363,14 @@ class _CommunityBodyState extends State<CommunityBody> {
                 GlassCircle(
                   key: const Key('community-settings'),
                   onTap: () => Navigator.of(context).push(IosPageRoute(builder: (_) => CommunitySettingsPage(id: c.id))),
-                  child: GlassCircle.icon(context, CupertinoIcons.slider_horizontal_3),
+                  child: GlassCircle.icon(context, Ic.sliders),
                 ),
                 if (widget.sheet) ...[
                   SizedBox(width: Tokens.space[1]),
                   GlassCircle(
                     key: const Key('community-search'),
                     onTap: () => setState(() => searching = !searching),
-                    child: GlassCircle.icon(context, CupertinoIcons.search),
+                    child: GlassCircle.icon(context, Ic.search),
                   ),
                 ],
               ],
@@ -606,7 +608,7 @@ class _CommunityPickPageState extends State<CommunityPickPage> {
                 leading: Avatar(name: x.name, size: 32, squircle: true, channel: x.isChannel, roomId: x.roomId),
                 leadingSize: 32,
                 title: Text(x.name),
-                trailing: picked.contains(x.roomId) ? Icon(CupertinoIcons.checkmark_alt, color: p.accent) : null,
+                trailing: picked.contains(x.roomId) ? Icon(Ic.check, color: p.accent) : null,
                 onTap: () => setState(() => picked.contains(x.roomId) ? picked.remove(x.roomId) : picked.add(x.roomId)),
               ),
           ]),
@@ -678,7 +680,7 @@ class CommunityIntroPage extends StatelessWidget {
         group(context, footer: l.communityPrivacy, [
           IosTile(
             key: const Key('community-create'),
-            leading: Icon(CupertinoIcons.person_3_fill, color: p.accent),
+            leading: Icon(Ic.group, color: p.accent),
             title: Text(l.communityCreate, style: TextStyle(color: p.accent)),
             onTap: () async {
               final id = await Navigator.of(context).push<String>(IosPageRoute(fullscreenDialog: true, builder: (_) => const NewCommunityPage()));
@@ -805,6 +807,9 @@ class _CommunitySettingsPageState extends State<CommunitySettingsPage> {
   @override
   void dispose() {
     timer?.cancel();
+    // 되돌리기: going back while the 5 seconds run still does it.
+    final waiting = countdown != null ? Undo.take(this) : null;
+    if (waiting != null) unawaited(waiting());
     name.dispose();
     about.dispose();
     super.dispose();
@@ -824,14 +829,21 @@ class _CommunitySettingsPageState extends State<CommunitySettingsPage> {
   void start(bool delete) {
     final s = AppScope.read(context);
     final nav = paneNav(context);
-    setState(() => countdown = 5);
-    timer = Timer.periodic(const Duration(seconds: 1), (t) async {
-      if (countdown! > 1) return setState(() => countdown = countdown! - 1);
-      t.cancel();
+    Future<void> go() async {
+      timer?.cancel();
+      Undo.release(this);
       try {
         delete ? await s.backend.deleteCommunity(widget.id) : await s.backend.leaveCommunity(widget.id);
       } catch (_) {}
       await s.refresh();
+    }
+
+    // The app closing (or going back) in the 5 seconds still does it.
+    Undo.hold(this, go);
+    setState(() => countdown = 5);
+    timer = Timer.periodic(const Duration(seconds: 1), (t) async {
+      if (countdown! > 1) return setState(() => countdown = countdown! - 1);
+      await go();
       nav.popUntil((r) => r.isFirst);
     });
   }
@@ -863,7 +875,16 @@ class _CommunitySettingsPageState extends State<CommunitySettingsPage> {
       ),
     );
     if (pick == 'hide') await run((b) => b.setCommunityChatHidden(c.id, x.roomId, !x.hidden));
-    if (pick == 'remove') await run((b) => b.removeFromCommunity(c.id, x.roomId));
+    if (pick == 'remove' && mounted) {
+      // 되돌리기: the chat stays in the community for 5 more seconds.
+      final s = AppScope.read(context);
+      Undo.later(context, l.undoRemoveIn, () async {
+        try {
+          await s.backend.removeFromCommunity(c.id, x.roomId);
+        } catch (_) {}
+        await s.refresh();
+      });
+    }
   }
 
   @override
@@ -883,7 +904,7 @@ class _CommunitySettingsPageState extends State<CommunitySettingsPage> {
       key: Key('community-add-${all ? 'all' : 'admins'}'),
       title: Text(title),
       subtitle: Text(info, maxLines: 2, style: Tokens.caption.style),
-      trailing: c.addAll == all ? Icon(CupertinoIcons.checkmark_alt, color: p.accent) : null,
+      trailing: c.addAll == all ? Icon(Ic.check, color: p.accent) : null,
       onTap: c.admin && c.addAll != all ? () => run((b) => b.setCommunityAddAll(c.id, all)) : null,
     );
     return SettingsScaffold(
@@ -946,7 +967,7 @@ class _CommunitySettingsPageState extends State<CommunitySettingsPage> {
             NavRow(
               key: const Key('community-admins'),
               color: p.tileGreen,
-              icon: CupertinoIcons.checkmark_shield_fill,
+              icon: Ic.shieldCheck,
               title: l.communityAdmins,
               page: (_) => CommunityAdminsPage(id: c.id),
             ),
@@ -972,6 +993,7 @@ class _CommunitySettingsPageState extends State<CommunitySettingsPage> {
               trailing: Text(l.undo, style: TextStyle(color: p.accent)),
               onTap: () {
                 timer?.cancel();
+                Undo.release(this);
                 setState(() => countdown = null);
               },
             )
@@ -1044,7 +1066,7 @@ class _CommunityAdminsPageState extends State<CommunityAdminsPage> {
               }),
               trailing: m.role == 'owner' || m.userId == me
                   ? null
-                  : Icon(m.role == 'admin' ? CupertinoIcons.checkmark_alt : CupertinoIcons.add, color: p.accent),
+                  : Icon(m.role == 'admin' ? Ic.check : Ic.plus, color: p.accent),
               onTap: m.role == 'owner' || m.userId == me ? null : () => toggle(m),
             ),
         ]),

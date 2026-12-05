@@ -41,6 +41,14 @@ pub trait DsApi {
     async fn uik_get(&self, r: UikGet) -> Result<UikGetOk, DsErr>;
     async fn report_put(&self, r: ReportPut) -> Result<(), DsErr>;
     async fn id_token(&self, r: IdToken) -> Result<IdTokenOk, DsErr>;
+    /// Account standing / appeal (older test servers: not there).
+    async fn standing(&self, _r: Standing) -> Result<StandingOk, DsErr> {
+        Err(DsErr { code: 404, epoch: None })
+    }
+    /// The operator's notice (older test servers: none).
+    async fn notice(&self, _r: NoticeGet) -> Result<NoticeOk, DsErr> {
+        Ok(NoticeOk::default())
+    }
     async fn addr_put(&self, r: AddrPut) -> Result<(), DsErr>;
     async fn addr_get(&self, r: AddrGet) -> Result<AddrGetOk, DsErr>;
     async fn addr_del(&self, r: AddrDel) -> Result<(), DsErr>;
@@ -75,6 +83,9 @@ pub trait DsApi {
         Err(DsErr { code: 404, epoch: None })
     }
     async fn account_delete(&self, _r: AccountDelete) -> Result<(), DsErr> {
+        Err(DsErr { code: 404, epoch: None })
+    }
+    async fn account_close(&self, _r: AccountClose) -> Result<(), DsErr> {
         Err(DsErr { code: 404, epoch: None })
     }
     async fn call_key(&self, _r: CallKey) -> Result<CallKeyOk, DsErr> {
@@ -264,6 +275,12 @@ impl DsApi for HttpDs {
     async fn id_token(&self, r: IdToken) -> Result<IdTokenOk, DsErr> {
         self.call("/v0/id/token", &r).await
     }
+    async fn standing(&self, r: Standing) -> Result<StandingOk, DsErr> {
+        self.call("/v0/account/standing", &r).await
+    }
+    async fn notice(&self, r: NoticeGet) -> Result<NoticeOk, DsErr> {
+        self.call("/v0/notice", &r).await
+    }
     async fn addr_put(&self, r: AddrPut) -> Result<(), DsErr> {
         self.call::<_, Empty>("/v0/addr/put", &r).await.map(|_| ())
     }
@@ -302,6 +319,9 @@ impl DsApi for HttpDs {
     }
     async fn account_delete(&self, r: AccountDelete) -> Result<(), DsErr> {
         self.call::<_, Empty>("/v0/account/delete", &r).await.map(|_| ())
+    }
+    async fn account_close(&self, r: AccountClose) -> Result<(), DsErr> {
+        self.call::<_, Empty>("/v0/account/close", &r).await.map(|_| ())
     }
     async fn call_key(&self, r: CallKey) -> Result<CallKeyOk, DsErr> {
         self.call("/v0/call/key", &r).await

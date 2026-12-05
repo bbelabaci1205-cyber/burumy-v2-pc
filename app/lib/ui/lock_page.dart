@@ -8,6 +8,7 @@ import '../design/tokens.dart';
 import '../l10n/app_localizations.dart';
 import 'auth_glass.dart';
 import 'common.dart';
+import '../design/icons.dart';
 
 class LockPage extends StatefulWidget {
   const LockPage({super.key});
@@ -59,7 +60,7 @@ class _LockPageState extends State<LockPage> {
           child: Column(
             children: [
               const Spacer(flex: 2),
-              const Icon(CupertinoIcons.lock_fill, color: white, size: AuthGlass.lockIcon),
+              const Icon(Ic.lock, color: white, size: AuthGlass.lockIcon),
               SizedBox(height: Tokens.space[3]),
               Text(l.lockLocked, textAlign: TextAlign.center, style: onGlass(Tokens.cardTitle, weight: Tokens.semi)),
               SizedBox(height: Tokens.space[1]),
@@ -107,7 +108,7 @@ class _LockPageState extends State<LockPage> {
                               decoration: const BoxDecoration(color: white, shape: BoxShape.circle),
                               child: busy
                                   ? CupertinoActivityIndicator(color: ink)
-                                  : Icon(CupertinoIcons.arrow_right, color: ink, size: Tokens.closeIcon),
+                                  : Icon(Ic.arrowRight, color: ink, size: Tokens.closeIcon),
                             ),
                           ),
                         ),

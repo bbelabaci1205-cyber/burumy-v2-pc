@@ -20,6 +20,8 @@ import 'glass.dart';
 import 'ios_route.dart';
 import 'keep_keyboard.dart';
 import 'wide.dart';
+import 'undo.dart';
+import '../design/icons.dart';
 
 Future<void> openAiFriend(BuildContext context, {String ask = ''}) => paneNav(context).push(IosPageRoute<void>(builder: (_) => AiFriendPage(ask: ask)));
 
@@ -46,7 +48,7 @@ class AiFriendFace extends StatelessWidget {
           Positioned(
             right: size * 0.16,
             top: size * 0.14,
-            child: Icon(CupertinoIcons.sparkles, size: size * 0.24, color: const Color(0xFFFFFFFF)),
+            child: Icon(Ic.sparkle, size: size * 0.24, color: const Color(0xFFFFFFFF)),
           ),
         ],
       ),
@@ -83,7 +85,7 @@ class AiFriendRow extends StatelessWidget {
       await AiFriend.clear(s);
     } else if (pick == 'hide') {
       await s.setOn(AiFriend.pref, false);
-      if (context.mounted) showInfoBanner(context, l.aiFriendName, l.aiFriendHidden, icon: CupertinoIcons.sparkles);
+      if (context.mounted) showInfoBanner(context, l.aiFriendName, l.aiFriendHidden);
     }
   }
 
@@ -117,7 +119,7 @@ class AiFriendRow extends StatelessWidget {
                       ),
                       Padding(
                         padding: const EdgeInsets.only(left: 3),
-                        child: Icon(CupertinoIcons.lock_fill, size: 13, color: p.secondaryLabel),
+                        child: Icon(Ic.lock, size: 13, color: p.secondaryLabel),
                       ),
                       const Spacer(),
                       if (last != null) Text(shortTime(context, last.at), style: Tokens.listDate.style.copyWith(color: p.secondaryLabel)),
@@ -210,14 +212,14 @@ class _AiFriendPageState extends State<AiFriendPage> {
     if (!mounted) return;
     if (pick == 'copy') {
       await Clipboard.setData(ClipboardData(text: line.text));
-      if (mounted) showInfoBanner(context, l.aiFriendCopied, '', icon: CupertinoIcons.doc_on_doc_fill);
+      if (mounted) showInfoBanner(context, l.aiFriendCopied, '', icon: Ic.copy);
     } else if (pick == 'send') {
       // Only the words I pick go to a chat, like any message I write.
       final to = await openSheet<String>(context, (_) => const ForwardPickPage());
       if (to == null) return;
       try {
         await s.backend.sendText(to, line.text);
-        if (mounted) showInfoBanner(context, l.forwarded, '', icon: CupertinoIcons.arrowshape_turn_up_right_fill);
+        if (mounted) showInfoBanner(context, l.forwarded, '', icon: Ic.forward);
       } catch (_) {}
     }
   }
@@ -241,8 +243,9 @@ class _AiFriendPageState extends State<AiFriendPage> {
       ),
     );
     if (pick == 'clear') {
+      final before = s.pref(AiFriend.logKey, '');
       await AiFriend.clear(s);
-      if (mounted) showInfoBanner(context, l.aiFriendName, l.aiFriendCleared, icon: CupertinoIcons.sparkles);
+      if (mounted) Undo.done(context, l.aiFriendCleared, () => s.setPref(AiFriend.logKey, before));
     }
   }
 
@@ -290,7 +293,7 @@ class _AiFriendPageState extends State<AiFriendPage> {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(CupertinoIcons.lock_fill, size: 10, color: p.secondaryLabel),
+                    Icon(Ic.lock, size: 10, color: p.secondaryLabel),
                     const SizedBox(width: 2),
                     Flexible(
                       child: Text(
@@ -306,7 +309,7 @@ class _AiFriendPageState extends State<AiFriendPage> {
             ),
           ),
         ),
-        trailing: GlassCircle(key: const Key('ai-friend-more'), onTap: more, child: GlassCircle.icon(context, CupertinoIcons.ellipsis)),
+        trailing: GlassCircle(key: const Key('ai-friend-more'), onTap: more, child: GlassCircle.icon(context, Ic.more)),
       ),
       child: Column(
         children: [
@@ -429,7 +432,7 @@ class _AiFriendPageState extends State<AiFriendPage> {
                       width: 40,
                       height: 40,
                       decoration: BoxDecoration(color: input.text.trim().isEmpty ? p.incoming : p.accent, shape: BoxShape.circle),
-                      child: Icon(CupertinoIcons.arrow_up, size: 20, color: input.text.trim().isEmpty ? p.secondaryLabel : p.onAccent),
+                      child: Icon(Ic.arrowUp, size: 20, color: input.text.trim().isEmpty ? p.secondaryLabel : p.onAccent),
                     ),
                   ),
                 ),

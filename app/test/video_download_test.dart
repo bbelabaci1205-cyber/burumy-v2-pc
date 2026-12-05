@@ -124,6 +124,8 @@ void main() {
     expect(b.kept, contains('vd1'), reason: 'kept in the encrypted store');
     await t.tap(find.byKey(const Key('dl-clear')));
     await t.pumpAndSettle();
+    await t.pump(const Duration(seconds: 5));
+    await t.pumpAndSettle();
     expect(find.byKey(const Key('dl-empty')), findsOneWidget);
     // Auto-download pages.
     Navigator.of(t.element(find.byType(DownloadListPage))).pop();

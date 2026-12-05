@@ -18,6 +18,7 @@ import 'gallery_save.dart';
 import 'live_text.dart' show liveTextButton;
 import 'media_editor.dart';
 import 'stories.dart' show showStoryToast;
+import '../design/icons.dart';
 
 /// A button for the bottom row: (key, icon, label, what it does with the
 /// photo's bytes).
@@ -85,8 +86,8 @@ class _PhotoViewPageState extends State<PhotoViewPage> {
     final mq = MediaQuery.of(context);
     final many = widget.photos.length > 1;
     final buttons = <(Key, IconData, String, VoidCallback?)>[
-      if (widget.canShare && widget.canPost) (const Key('photo-edit-send'), CupertinoIcons.pencil_outline, l.editAndSend, busy ? null : editAndSend),
-      if (widget.canShare && !kIsWeb) (const Key('photo-save'), CupertinoIcons.arrow_down_to_line, l.saveToGallery, save),
+      if (widget.canShare && widget.canPost) (const Key('photo-edit-send'), Ic.pencilLine, l.editAndSend, busy ? null : editAndSend),
+      if (widget.canShare && !kIsWeb) (const Key('photo-save'), Ic.toBottom, l.saveToGallery, save),
       if (widget.canShare)
         for (final b in PhotoViewPage.extraButtons.where((b) => b.label(l).isNotEmpty))
           (
@@ -145,7 +146,7 @@ class _PhotoViewPageState extends State<PhotoViewPage> {
                           CupertinoButton(
                             key: const Key('photo-close'),
                             onPressed: () => Navigator.pop(context),
-                            child: const Icon(CupertinoIcons.xmark, color: _white, size: Tokens.closeIcon),
+                            child: const Icon(Ic.close, color: _white, size: Tokens.closeIcon),
                           ),
                           Expanded(
                             child: Column(

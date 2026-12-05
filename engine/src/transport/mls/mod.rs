@@ -560,7 +560,10 @@ impl Transport for MlsTransport {
         if self.0.dev.lock().await.is_some() {
             bail!("already signed in on this device");
         }
-        let r = Dev::link_request(&here::server_for(&self.0.server).await?).await?;
+        // A phone app says "phone"; a PC app or a browser says "PC", so my
+        // phone names it pc… and 'PC에서 숨기기' covers it.
+        let kind = if cfg!(any(target_os = "ios", target_os = "android")) { burumy_mls::LinkKind::Phone } else { burumy_mls::LinkKind::Pc };
+        let r = Dev::link_request_as(&here::server_for(&self.0.server).await?, kind).await?;
         let qr = r.qr.clone();
         *self.0.link.lock().await = Some(r);
         Ok(qr)
@@ -639,6 +642,16 @@ impl Transport for MlsTransport {
         // server's /_matrix/federation/v1/openid/userinfo (same shape).
         self.with(async |d| Ok(d.identity_token().await?)).await
     }
+    async fn standing(&self, appeal: Option<String>) -> Result<Option<AccountStanding>> {
+        let s = self
+            .with(async |d| Ok(match &appeal { Some(t) => d.appeal(t).await?, None => d.standing().await? }))
+            .await?;
+        Ok(Some(AccountStanding { paused: s.paused, until: s.until, why: s.why, appeal: s.appeal, answer: s.answer, appeal_after: s.appeal_after }))
+    }
+    async fn notice(&self) -> Result<Option<ServiceNotice>> {
+        let n = self.with(async |d| Ok(d.notice().await?)).await?;
+        Ok((!n.text.is_empty()).then_some(ServiceNotice { text: n.text, kind: n.kind, until: n.until }))
+    }
     async fn call_ticket(&self) -> Result<Option<String>> {
         use base64::Engine as _;
         let e = base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -670,6 +683,7 @@ impl Transport for MlsTransport {
         self.after_sync_seen().await;
         let mut b = Batch::default();
         let mut typing_changed = BTreeSet::new();
+        let mut close_ordered = false;
         let g = self.0.dev.lock().await;
         for e in evs {
             match e {
@@ -739,13 +753,27 @@ impl Transport for MlsTransport {
                 | MEvent::JoinRefused { .. }
                 | MEvent::RuleBroken { .. } => {}
                 MEvent::PhoneJoined { device, kind } => b.phones_joined.push((device, kind)),
+                MEvent::CloseOrdered => close_ordered = true,
                 MEvent::LockNow => b.lock_now = true,
                 MEvent::Unlinked => b.unlinked = true,
             }
         }
-        let t = self.0.typing.lock().unwrap();
-        for room in typing_changed {
-            b.typing.insert(room.clone(), t.get(&room).map(|s| s.iter().cloned().collect()).unwrap_or_default());
+        {
+            let t = self.0.typing.lock().unwrap();
+            for room in typing_changed {
+                b.typing.insert(room.clone(), t.get(&room).map(|s| s.iter().cloned().collect()).unwrap_or_default());
+            }
+        }
+        drop(g);
+        if close_ordered {
+            // My account password was typed at a log-in screen (Eric 12-04
+            // "틀린 척하고 조용히 닫기"): close quietly like the app lock's
+            // account password, then this device signs out. The in-page
+            // test world uses the short timer.
+            let fast = self.0.server == "local";
+            if self.quiet_close(fast).await.is_ok() {
+                b.unlinked = true;
+            }
         }
         Ok(b)
     }
@@ -1394,6 +1422,27 @@ impl Transport for MlsTransport {
         // Nothing of the account is left to unpublish; forget this device.
         self.logout().await
     }
+    async fn quiet_close(&self, fast: bool) -> Result<()> {
+        let plan = if fast { burumy_mls::will::QuietPlan::FAST } else { burumy_mls::will::QuietPlan::REAL };
+        self.with(async |d| Ok(d.quiet_close(plan).await?)).await?;
+        // Forget this device's copy (its phone-book entry stays until the
+        // server closes the account, so the ID is found as before).
+        *self.0.dev.lock().await = None;
+        *self.0.snap.write().unwrap() = Snap::default();
+        self.keep_drop_all();
+        #[cfg(target_arch = "wasm32")]
+        {
+            web_store::remove(&self.0.path.to_string_lossy()).await?;
+            *self.0.saved.lock().unwrap() = 0;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        for ext in ["", "-wal", "-shm"] {
+            let mut p = self.0.path.clone().into_os_string();
+            p.push(ext);
+            let _ = std::fs::remove_file(p);
+        }
+        Ok(())
+    }
     async fn logout(&self) -> Result<()> {
         // This device leaves: out of the phone book (no new chat adds it)
         // and its saved database is forgotten, so a reload does not sign
@@ -1460,6 +1509,11 @@ impl Transport for MlsTransport {
         self.with(async |d| Ok(d.set_my_data(kind, &b).await?)).await
     }
     async fn set_push(&self, _gateway_url: &str, pushkey: &str, app_id: &str) -> Result<()> {
+        // No key = take this account's phone address off our server (a
+        // hidden account: 검수 2026-12-04, no record ties it to this phone).
+        if pushkey.is_empty() {
+            return self.with(async |d| Ok(d.set_wake(&[]).await?)).await;
+        }
         // Opaque to our delivery server; it hands the bytes to the push
         // gateway it is configured with (BURUMY_PUSH_GATEWAY_ADDR).
         let wake = serde_json::to_vec(&json!({ "notification": { "devices": [{ "app_id": app_id, "pushkey": pushkey }] } }))?;

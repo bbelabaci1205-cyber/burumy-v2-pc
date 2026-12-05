@@ -12,6 +12,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/gestures.dart';
 
 import '../design/tokens.dart';
+import '../ui/emoji_art.dart';
 import '../core/custom_emoji.dart';
 import 'catalog.dart';
 import 'cx_emoji_view.dart';
@@ -221,21 +222,25 @@ class EmojiTextController extends TextEditingController {
   }
 }
 
-/// A reaction: a character picture ('buru_r2_love') or a plain emoji.
+/// A reaction: a character picture ('buru_r2_love') or a plain emoji (3D
+/// picture when we have it, Eric 2026-12-04; [flat] = always the flat one).
 class ReactionGlyph extends StatelessWidget {
-  const ReactionGlyph(this.reaction, {super.key, this.size = 17, this.style, this.opacity = 1});
+  const ReactionGlyph(this.reaction, {super.key, this.size = 17, this.style, this.opacity = 1, this.flat = false});
   final String reaction;
   final double size;
   final TextStyle? style;
   final double opacity;
+  final bool flat;
   @override
   Widget build(BuildContext context) {
     final asset = charReactionAsset(reaction);
     final Widget w = asset == null
-        ? Text(
-            reaction,
-            style: (style ?? const TextStyle()).copyWith(fontSize: size, height: 1, fontFamilyFallback: Tokens.emojiFallback),
-          )
+        ? (!flat && emoji3dName(reaction) != null
+              ? BigEmojiArt(reaction, size: size * 1.2)
+              : Text(
+                  reaction,
+                  style: (style ?? const TextStyle()).copyWith(fontSize: size, height: 1, fontFamilyFallback: Tokens.emojiFallback),
+                ))
         : Image.asset(asset, width: size * 1.2, height: size * 1.2, cacheWidth: (size * 3.6).round(), semanticLabel: charFallback(reaction));
     return opacity < 1 ? Opacity(opacity: opacity, child: w) : w;
   }

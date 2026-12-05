@@ -31,6 +31,12 @@ pub fn ident_of(cred: &[u8]) -> String {
     String::from_utf8_lossy(&cred[..end]).into_owned()
 }
 
+/// The person's identity key carried in a phone's credential (not checked).
+pub fn uik_of(cred: &[u8]) -> Option<[u8; 32]> {
+    let end = cred.iter().position(|b| *b == 0)?;
+    cred.get(end + 1..end + 33)?.try_into().ok()
+}
+
 /// Check a phone's credential against its MLS signing key. Returns
 /// ("user/device", identity key) when the person's key really signed it.
 pub fn check(crypto: &impl OpenMlsCrypto, cred: &[u8], leaf_sign_pub: &[u8]) -> Option<(String, Vec<u8>)> {

@@ -17,6 +17,7 @@ import 'login_safety_ui.dart' show showUndoCountdown;
 import 'message_sheets.dart' show AccentButton;
 import 'settings_kit.dart';
 import 'stories.dart' show showStoryToast;
+import '../design/icons.dart';
 
 /// The yellow of the marks (iOS highlighter).
 const pdfMarkColor = Color(0xFFFFD60A);
@@ -100,7 +101,7 @@ class _PdfMarksPageState extends State<PdfMarksPage> {
                 onTap: () => letGo(m),
                 child: Padding(
                   padding: EdgeInsets.all(Tokens.space[1]),
-                  child: Icon(CupertinoIcons.trash, size: 20, color: p.secondaryLabel),
+                  child: Icon(Ic.trash, size: 20, color: p.secondaryLabel),
                 ),
               ),
               // Back to the PDF, on that page.

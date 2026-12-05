@@ -11,6 +11,7 @@ import 'package:flutter/cupertino.dart';
 import '../design/tokens.dart';
 import 'common.dart';
 import 'settings_kit.dart';
+import '../design/icons.dart';
 
 /// One iOS 27 inset grouped card of rows, with an optional title above and
 /// note below. Same shape of arguments as CupertinoListSection.insetGrouped.
@@ -53,7 +54,7 @@ class IosChevron extends StatelessWidget {
   const IosChevron({super.key});
 
   @override
-  Widget build(BuildContext context) => Icon(CupertinoIcons.right_chevron, size: Tokens.body.size, color: paletteOf(context).chevron);
+  Widget build(BuildContext context) => Icon(Ic.caretRight, size: Tokens.body.size, color: paletteOf(context).chevron);
 }
 
 class IosSection extends StatelessWidget {

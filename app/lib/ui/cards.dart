@@ -21,6 +21,7 @@ import 'glass.dart';
 import 'ios.dart';
 import 'ios_route.dart';
 import 'wide.dart';
+import '../design/icons.dart';
 
 /// Tools that open a card editor from the attach sheet.
 const cardKinds = ['lottery', 'form', 'faq', 'guide', 'links', 'rich', 'checkin', 'flow'];
@@ -64,7 +65,7 @@ Widget _addRow(BuildContext context, String key, String label, VoidCallback onTa
       padding: EdgeInsets.symmetric(horizontal: Tokens.space[3]),
       child: Row(
         children: [
-          Icon(CupertinoIcons.add, size: Tokens.listIcon, color: p.accent),
+          Icon(Ic.plus, size: Tokens.listIcon, color: p.accent),
           SizedBox(width: Tokens.space[2]),
           Text(label, style: Tokens.body.style.copyWith(color: p.accent)),
         ],
@@ -314,9 +315,9 @@ class _LotteryEditorState extends State<LotteryEditor> with _Sending {
                     ),
                     child: Row(
                       children: [
-                        step(CupertinoIcons.minus, 'lottery-minus', winners > 1 ? () => setState(() => winners--) : null),
+                        step(Ic.minus, 'lottery-minus', winners > 1 ? () => setState(() => winners--) : null),
                         Container(width: 1, height: 18, color: p.separator),
-                        step(CupertinoIcons.plus, 'lottery-plus', winners < 100 ? () => setState(() => winners++) : null),
+                        step(Ic.plus, 'lottery-plus', winners < 100 ? () => setState(() => winners++) : null),
                       ],
                     ),
                   ),
@@ -335,7 +336,7 @@ class _LotteryEditorState extends State<LotteryEditor> with _Sending {
                   children: [
                     Text(endsLabel(l), style: Tokens.body.style.copyWith(color: p.secondaryLabel)),
                     SizedBox(width: Tokens.space[1]),
-                    Icon(CupertinoIcons.chevron_forward, size: 16, color: p.dark ? const Color(0xFF5A5A5F) : const Color(0xFFBCBCC1)),
+                    Icon(Ic.caretRight, size: 16, color: p.dark ? const Color(0xFF5A5A5F) : const Color(0xFFBCBCC1)),
                   ],
                 ),
               ),
@@ -750,7 +751,7 @@ class LinkButtonGrid extends StatelessWidget {
                     ),
                   ),
                   SizedBox(width: Tokens.space[0]),
-                  Icon(CupertinoIcons.arrow_up_right, size: 11, color: ink.withValues(alpha: 0.85)),
+                  Icon(Ic.arrowUpRight, size: 11, color: ink.withValues(alpha: 0.85)),
                 ],
               ),
             ),
@@ -872,7 +873,7 @@ class _LinksEditorState extends State<LinksEditor> with _Sending {
                     color: linkColor(c.isEmpty ? color : c, p),
                     border: c == 'white' ? Border.all(color: p.separator) : null,
                   ),
-                  child: c.isEmpty ? const Icon(CupertinoIcons.link, size: 16, color: Color(0xFFFFFFFF)) : null,
+                  child: c.isEmpty ? const Icon(Ic.link, size: 16, color: Color(0xFFFFFFFF)) : null,
                 ),
               ),
             ),
@@ -944,7 +945,7 @@ class _LinksEditorState extends State<LinksEditor> with _Sending {
                               height: 42,
                               margin: const EdgeInsets.all(2),
                               decoration: BoxDecoration(color: p.background, borderRadius: BorderRadius.circular(Tokens.radius[1])),
-                              child: Icon(CupertinoIcons.add, size: Tokens.listIconSmall, color: p.accent),
+                              child: Icon(Ic.plus, size: Tokens.listIconSmall, color: p.accent),
                             ),
                           ),
                       ],
@@ -1219,7 +1220,7 @@ class _RichEditorState extends State<RichEditor> with _Sending {
                               },
                               child: Padding(
                                 padding: EdgeInsets.all(Tokens.space[1]),
-                                child: Icon(CupertinoIcons.xmark_circle_fill, size: Tokens.listIconSmall, color: p.secondaryLabel.withValues(alpha: 0.5)),
+                                child: Icon(Ic.clear, size: Tokens.listIconSmall, color: p.secondaryLabel.withValues(alpha: 0.5)),
                               ),
                             ),
                         ],
@@ -1238,11 +1239,11 @@ class _RichEditorState extends State<RichEditor> with _Sending {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                     children: [
-                      tool('p', CupertinoIcons.add),
-                      tool('h', CupertinoIcons.textformat_size),
-                      tool('li', CupertinoIcons.list_bullet),
-                      tool('quote', CupertinoIcons.text_quote),
-                      tool('link', CupertinoIcons.link),
+                      tool('p', Ic.plus),
+                      tool('h', Ic.textSize),
+                      tool('li', Ic.list),
+                      tool('quote', Ic.quote),
+                      tool('link', Ic.link),
                     ],
                   ),
                 ),
@@ -1350,7 +1351,7 @@ class _TemplatesPageState extends State<TemplatesPage> {
                             },
                             child: Padding(
                               padding: EdgeInsets.only(left: Tokens.space[2]),
-                              child: Icon(CupertinoIcons.minus_circle_fill, size: Tokens.listIcon, color: Palette.tileRed),
+                              child: Icon(Ic.remove, size: Tokens.listIcon, color: Palette.tileRed),
                             ),
                           ),
                         ],
@@ -1483,7 +1484,7 @@ class _CardBubbleState extends State<CardBubble> {
         final guide = c.kind == 'guide';
         final items = c.listOf('items');
         return [
-          kindLabel(guide ? CupertinoIcons.square_list : CupertinoIcons.question_circle, guide ? l.cardGuide : l.cardFaq),
+          kindLabel(guide ? Ic.guide : Ic.help, guide ? l.cardGuide : l.cardFaq),
           // No second line when the title only repeats the kind.
           if (c.text('title').isNotEmpty && c.text('title') != (guide ? l.cardGuide : l.cardFaq)) title(c.text('title')),
           if (c.text('sub').isNotEmpty) small(c.text('sub')),
@@ -1515,7 +1516,7 @@ class _CardBubbleState extends State<CardBubble> {
                           AnimatedRotation(
                             turns: open.contains(i) ? 0.25 : 0,
                             duration: const Duration(milliseconds: 180),
-                            child: Icon(CupertinoIcons.chevron_forward, size: 14, color: fg.withValues(alpha: 0.6)),
+                            child: Icon(Ic.caretRight, size: 14, color: fg.withValues(alpha: 0.6)),
                           ),
                         ],
                       ),
@@ -1592,7 +1593,7 @@ class _CardBubbleState extends State<CardBubble> {
         final ends = c.endsAt;
         final meWon = c.won || c.winners.contains(s.backend.userId);
         return [
-          kindLabel(CupertinoIcons.gift, l.cardLottery),
+          kindLabel(Ic.gift, l.cardLottery),
           title(c.text('prize')),
           small(l.lotteryWinnersN(c.data['winners'] is int ? c.data['winners'] as int : 1)),
           if (c.text('note').isNotEmpty) small(c.text('note')),
@@ -1642,7 +1643,7 @@ class _CardBubbleState extends State<CardBubble> {
         final sent = c.mine != null;
         final qs = c.listOf('questions');
         return [
-          kindLabel(CupertinoIcons.doc_text, l.cardForm),
+          kindLabel(Ic.fileText, l.cardForm),
           title(c.text('title')),
           small(l.formQuestionsN(qs.length)),
           SizedBox(height: Tokens.space[1]),
@@ -1667,7 +1668,7 @@ class _CardBubbleState extends State<CardBubble> {
       default:
         final a = c.mine;
         return [
-          kindLabel(CupertinoIcons.heart_circle, l.cardCheckin),
+          kindLabel(Ic.heartCircle, l.cardCheckin),
           plain(c.text('text')),
           SizedBox(height: Tokens.space[1]),
           if (closed) small(l.cardEnded, key: const Key('card-closed')),
@@ -1855,7 +1856,7 @@ class _FormFillPageState extends State<FormFillPage> {
                     child: _row(
                       context,
                       '$o',
-                      picks[i] == o ? Icon(CupertinoIcons.checkmark_alt, size: Tokens.listIcon, color: p.accent) : const SizedBox(width: 22),
+                      picks[i] == o ? Icon(Ic.check, size: Tokens.listIcon, color: p.accent) : const SizedBox(width: 22),
                     ),
                   )
               else
@@ -2167,7 +2168,7 @@ class _FlowEditorState extends State<FlowEditor> with _Sending {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(c.to.startsWith('r') ? CupertinoIcons.flag_fill : CupertinoIcons.arrow_turn_down_right, size: 13, color: p.accent),
+                Icon(c.to.startsWith('r') ? Ic.flag : Ic.turnDownRight, size: 13, color: p.accent),
                 SizedBox(width: Tokens.space[0]),
                 Text(targetName(l, c.to), style: Tokens.caption.style.copyWith(color: p.accent)),
               ],
@@ -2184,7 +2185,7 @@ class _FlowEditorState extends State<FlowEditor> with _Sending {
             }),
             child: Padding(
               padding: EdgeInsets.symmetric(horizontal: Tokens.space[2], vertical: Tokens.space[2]),
-              child: Icon(CupertinoIcons.minus_circle_fill, size: 20, color: Palette.tileRed),
+              child: Icon(Ic.remove, size: 20, color: Palette.tileRed),
             ),
           )
         else
@@ -2435,7 +2436,7 @@ class _FlowCardBodyState extends State<FlowCardBody> {
         ? button(
             'flow-stats-open',
             l.flowStatsTitle,
-            icon: CupertinoIcons.chart_bar_alt_fill,
+            icon: Ic.chartBar,
             onTap: () => paneNav(context).push(IosPageRoute(builder: (_) => FlowStatsPage(card: c))),
           )
         : null;
@@ -2447,7 +2448,7 @@ class _FlowCardBodyState extends State<FlowCardBody> {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          label(CupertinoIcons.square_stack_3d_up, c.text('title')),
+          label(Ic.stack, c.text('title')),
           small(l.flowToQuestion(depth), key: const Key('flow-step-no')),
           Text(
             s['q'] as String? ?? '',
@@ -2459,7 +2460,7 @@ class _FlowCardBodyState extends State<FlowCardBody> {
             for (final (j, ch) in choices.indexed)
               button('flow-choice-$j', ch['label'] as String? ?? '', onTap: () => go([...path, ch['to'] as String? ?? ''])),
           ]),
-          button('flow-back', l.flowBack, icon: CupertinoIcons.chevron_back, onTap: () => go(path.sublist(0, path.length - 1))),
+          button('flow-back', l.flowBack, icon: Ic.back, onTap: () => go(path.sublist(0, path.length - 1))),
         ],
       );
     }
@@ -2471,7 +2472,7 @@ class _FlowCardBodyState extends State<FlowCardBody> {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          label(CupertinoIcons.sparkles, l.flowResultLabel),
+          label(Ic.sparkle, l.flowResultLabel),
           Text(
             r['title'] as String? ?? '',
             key: const Key('flow-result'),
@@ -2495,10 +2496,10 @@ class _FlowCardBodyState extends State<FlowCardBody> {
           Row(
             children: [
               Expanded(
-                child: button('flow-again', l.flowAgain, icon: CupertinoIcons.arrow_counterclockwise, onTap: () => go(const ['s0'])),
+                child: button('flow-again', l.flowAgain, icon: Ic.rotateLeft, onTap: () => go(const ['s0'])),
               ),
               Expanded(
-                child: button('flow-share', l.flowShare, icon: CupertinoIcons.arrowshape_turn_up_right, onTap: () => share(shareText)),
+                child: button('flow-share', l.flowShare, icon: Ic.forward, onTap: () => share(shareText)),
               ),
             ],
           ),
@@ -2516,7 +2517,7 @@ class _FlowCardBodyState extends State<FlowCardBody> {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        label(CupertinoIcons.square_stack_3d_up, l.cardFlow),
+        label(Ic.stack, l.cardFlow),
         head,
         if (c.text('text').isNotEmpty)
           Padding(

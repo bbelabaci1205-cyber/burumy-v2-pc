@@ -32,6 +32,8 @@ import 'sticker_maker.dart' show StickerMakerPage, myStickers;
 import 'sticker_shop.dart';
 import 'stories.dart' show showStoryToast;
 import 'wide.dart';
+import 'undo.dart';
+import '../design/icons.dart';
 
 /// One sticker of a set, drawn at [size].
 class SetItemView extends StatelessWidget {
@@ -84,11 +86,11 @@ class MySetsPage extends StatelessWidget {
     return SettingsScaffold(
       title: l.setsTitle,
       children: [
-        HeaderCard(color: Palette.tilePurple, icon: CupertinoIcons.square_stack_3d_up_fill, title: l.setsTitle, body: l.setsHeader),
+        HeaderCard(color: Palette.tilePurple, icon: Ic.stack, title: l.setsTitle, body: l.setsHeader),
         group(context, footer: l.setsMakeInfo, [
           IosTile(
             key: const Key('set-new'),
-            leading: Icon(CupertinoIcons.add_circled_solid, color: p.accent, size: 28),
+            leading: Icon(Ic.plusCircle, color: p.accent, size: 28),
             title: Text(l.setsNew, style: TextStyle(color: p.accent)),
             onTap: () => Navigator.of(context).push(IosPageRoute(builder: (_) => const SetEditPage())),
           ),
@@ -99,7 +101,7 @@ class MySetsPage extends StatelessWidget {
           NavRow(
             key: const Key('sets-browse'),
             color: Palette.tileOrange,
-            icon: CupertinoIcons.flame_fill,
+            icon: Ic.flame,
             title: Features.ownWay ? l.shopOpen : l.setsBrowse,
             page: (_) => const BrowseSetsPage(),
           ),
@@ -228,8 +230,11 @@ class _SetEditPageState extends State<SetEditPage> {
       ),
     );
     if (yes != true || !mounted) return;
+    final before = StickerSets.all(s);
     await StickerSets.remove(s, id);
-    if (mounted) Navigator.pop(context);
+    if (!mounted) return;
+    Undo.done(context, l.undoDeleteDone, () => StickerSets.save(s, before));
+    Navigator.pop(context);
   }
 
   @override
@@ -283,7 +288,7 @@ class _SetEditPageState extends State<SetEditPage> {
                   child: Container(
                     margin: EdgeInsets.all(Tokens.space[0]),
                     decoration: BoxDecoration(color: p.accent.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(Tokens.radius[2])),
-                    child: Icon(CupertinoIcons.add, color: p.accent, size: 28),
+                    child: Icon(Ic.plus, color: p.accent, size: 28),
                   ),
                 ),
               for (var i = 0; i < items.length; i++)
@@ -309,7 +314,7 @@ class _SetEditPageState extends State<SetEditPage> {
         group(context, footer: l.setShareInfo, [
           IosTile(
             key: const Key('set-share'),
-            leading: iconTile(Palette.tileBlue, CupertinoIcons.square_arrow_up),
+            leading: iconTile(Palette.tileBlue, Ic.share),
             title: Text(l.setShare),
             trailing: const IosChevron(),
             onTap: busy ? null : share,
@@ -395,7 +400,7 @@ class _PickStickersPageState extends State<PickStickersPage> {
           key: const Key('pick-close'),
           size: Tokens.closeButton,
           onTap: () => Navigator.pop(context),
-          child: GlassCircle.icon(context, CupertinoIcons.xmark, size: Tokens.closeIcon),
+          child: GlassCircle.icon(context, Ic.close, size: Tokens.closeIcon),
         ),
         trailing: GlassDone(
           key: const Key('pick-done'),
@@ -439,7 +444,7 @@ class _PickStickersPageState extends State<PickStickersPage> {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(CupertinoIcons.add, color: p.accent, size: 24),
+                        Icon(Ic.plus, color: p.accent, size: 24),
                         Text(
                           l.stickerTileMake,
                           maxLines: 1,
@@ -640,7 +645,7 @@ class _SetPreviewPageState extends State<SetPreviewPage> {
             group(context, [
               IosTile(
                 key: const Key('set-preview-share'),
-                leading: iconTile(Palette.tileBlue, CupertinoIcons.square_arrow_up),
+                leading: iconTile(Palette.tileBlue, Ic.share),
                 title: Text(l.setShare),
                 onTap: () => shareStickerSet(context, x),
               ),
@@ -729,7 +734,7 @@ class _StickerSetBubbleState extends State<StickerSetBubble> {
           children: [
             Row(
               children: [
-                Icon(CupertinoIcons.square_stack_3d_up, size: 13, color: fg.withValues(alpha: 0.75)),
+                Icon(Ic.stack, size: 13, color: fg.withValues(alpha: 0.75)),
                 SizedBox(width: Tokens.space[0]),
                 Text(l.setCardKind, style: Tokens.caption.style.copyWith(color: fg.withValues(alpha: 0.75))),
               ],
@@ -824,7 +829,7 @@ class BrowseSetsPage extends StatelessWidget {
           for (final e in seen)
             IosTile(
               key: Key('browse-seen-${e.key.hashCode}'),
-              leading: Icon(CupertinoIcons.square_stack_3d_up_fill, color: p.accent),
+              leading: Icon(Ic.stack, color: p.accent),
               title: Text(e.value.$1),
               subtitle: Text(l.setSeenCount(e.value.$2, e.value.$3)),
               trailing: const IosChevron(),

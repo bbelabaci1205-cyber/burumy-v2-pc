@@ -27,6 +27,7 @@ import '../core/voice.dart';
 import '../design/tokens.dart';
 import '../l10n/app_localizations.dart';
 import 'common.dart';
+import 'emoji_art.dart';
 import 'glass.dart';
 import 'ios.dart';
 import 'ios_route.dart';
@@ -34,6 +35,7 @@ import 'login_safety_ui.dart' show showUndoCountdown;
 import 'story_more.dart';
 import 'story_video.dart';
 import 'wide.dart';
+import '../design/icons.dart';
 
 // ---------------------------------------------------------------- edit kit
 
@@ -314,7 +316,7 @@ class _AlbumPageState extends State<_AlbumPage> {
     Widget row(String a, String label) => IosTile(
       key: Key('album-${a.isEmpty ? 'none' : a}'),
       title: Text(label),
-      trailing: chosen == a && typed.isEmpty ? Icon(CupertinoIcons.checkmark_alt, color: p.accent) : null,
+      trailing: chosen == a && typed.isEmpty ? Icon(Ic.check, color: p.accent) : null,
       onTap: () => setState(() {
         chosen = a;
         name.clear();
@@ -518,7 +520,7 @@ class _StoryThumbState extends State<StoryThumb> {
     final video = widget.story.kind == 'video';
     final fallback = ColoredBox(
       color: p.incoming,
-      child: Icon(video ? CupertinoIcons.play_fill : CupertinoIcons.photo, color: p.secondaryLabel, size: Tokens.listIcon),
+      child: Icon(video ? Ic.play : Ic.image, color: p.secondaryLabel, size: Tokens.listIcon),
     );
     final b = bytes;
     if (b == null) return fallback;
@@ -627,7 +629,7 @@ class _KeptStoriesState extends State<KeptStories> {
                             right: Tokens.space[1],
                             top: Tokens.space[1],
                             child: const Icon(
-                              CupertinoIcons.pin_fill,
+                              Ic.pin,
                               key: Key('kept-top'),
                               size: Tokens.listIconSmall,
                               color: Color(0xFFFFFFFF),
@@ -639,7 +641,7 @@ class _KeptStoriesState extends State<KeptStories> {
                             right: 6,
                             bottom: 6,
                             child: Icon(
-                              CupertinoIcons.play_fill,
+                              Ic.play,
                               size: 14,
                               color: Color(0xFFFFFFFF),
                               shadows: [Shadow(color: Color(0x99000000), blurRadius: 4)],
@@ -732,10 +734,7 @@ class _StoryMediaPartState extends State<StoryMediaPart> with SingleTickerProvid
                   shape: BoxShape.circle,
                   boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 16, offset: Offset(0, 4))],
                 ),
-                child: Text(
-                  it.q,
-                  style: const TextStyle(fontSize: Tokens.storyReactEmoji, height: 1.1, fontFamilyFallback: Tokens.emojiFallback),
-                ),
+                child: BigEmojiArt(it.q, size: Tokens.storyReactEmoji),
               ),
             );
           },
@@ -750,7 +749,7 @@ class _StoryMediaPartState extends State<StoryMediaPart> with SingleTickerProvid
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(widget.muted ? CupertinoIcons.speaker_slash_fill : CupertinoIcons.music_note_2, color: white, size: Tokens.listIconSmall),
+                  Icon(widget.muted ? Ic.speakerOff : Ic.music, color: white, size: Tokens.listIconSmall),
                   SizedBox(width: Tokens.space[1]),
                   ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 220),
@@ -792,7 +791,7 @@ class _StoryMediaPartState extends State<StoryMediaPart> with SingleTickerProvid
                           c.setVolume(widget.muted ? 0 : 1);
                         },
                       )
-                    : const Center(child: Icon(CupertinoIcons.person_crop_circle, color: Color(0x99FFFFFF), size: 40)),
+                    : const Center(child: Icon(Ic.contacts, color: Color(0x99FFFFFF), size: 40)),
               ),
             ),
           ),
@@ -807,14 +806,14 @@ class _StoryMediaPartState extends State<StoryMediaPart> with SingleTickerProvid
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(CupertinoIcons.news_solid, color: white, size: Tokens.listIconSmall),
+                  const Icon(Ic.news, color: white, size: Tokens.listIconSmall),
                   SizedBox(width: Tokens.space[1]),
                   Text(
                     l.skPostOpen,
                     style: Tokens.preview.style.copyWith(color: white, fontWeight: Tokens.semi),
                   ),
                   SizedBox(width: Tokens.space[0]),
-                  const Icon(CupertinoIcons.chevron_right, color: white, size: 14),
+                  const Icon(Ic.caretRight, color: white, size: 14),
                 ],
               ),
             ),
@@ -921,7 +920,7 @@ Future<String?> pickStoryReaction(BuildContext context) => showCupertinoModalPop
               GestureDetector(
                 key: Key('react-pick-$e'),
                 onTap: () => Navigator.pop(c, e),
-                child: Text(e, style: const TextStyle(fontSize: 34, fontFamilyFallback: Tokens.emojiFallback)),
+                child: BigEmojiArt(e, size: 36),
               ),
           ],
         ),

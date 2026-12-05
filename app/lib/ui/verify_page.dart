@@ -15,6 +15,7 @@ import 'ios.dart';
 import 'message_sheets.dart';
 import 'settings_kit.dart';
 import 'wide.dart';
+import '../design/icons.dart';
 
 class EncryptionPage extends StatefulWidget {
   const EncryptionPage({super.key, required this.userId, required this.name});
@@ -62,7 +63,7 @@ class _EncryptionPageState extends State<EncryptionPage> {
     return SettingsScaffold(
       title: l.encryption,
       children: [
-        HeaderCard(color: p.tileGreen, icon: CupertinoIcons.lock_fill, title: l.encHeroTitle, body: l.encHeroBody),
+        HeaderCard(color: p.tileGreen, icon: Ic.lock, title: l.encHeroTitle, body: l.encHeroBody),
         group(context, header: l.encMembers, [
           IosTile(
             key: const Key('enc-member'),
@@ -73,7 +74,7 @@ class _EncryptionPageState extends State<EncryptionPage> {
                 : Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (verified!) Icon(CupertinoIcons.checkmark_seal_fill, size: Tokens.listIconSmall, color: p.accent),
+                      if (verified!) Icon(Ic.verified, size: Tokens.listIconSmall, color: p.accent),
                       SizedBox(width: Tokens.space[0]),
                       Text(verified! ? l.encVerified : l.encNotVerified, style: TextStyle(color: verified! ? p.accent : p.secondaryLabel)),
                     ],
@@ -117,7 +118,7 @@ class _EncryptionPageState extends State<EncryptionPage> {
                   groups(d.key),
                   style: Tokens.caption.style.copyWith(color: p.secondaryLabel, fontFamily: 'Courier', fontFamilyFallback: const ['monospace']),
                 ),
-                trailing: d.verified ? Icon(CupertinoIcons.checkmark_seal_fill, size: Tokens.listIconSmall, color: p.accent) : null,
+                trailing: d.verified ? Icon(Ic.verified, size: Tokens.listIconSmall, color: p.accent) : null,
               ),
         ]),
       ],
@@ -203,10 +204,10 @@ class _VerifyPageState extends State<VerifyPage> {
     final f = flow;
     Widget body;
     if (failed) {
-      body = _Message(icon: CupertinoIcons.exclamationmark_circle, color: Palette.tileRed, text: l.verifyFailed);
+      body = _Message(icon: Ic.warningCircle, color: Palette.tileRed, text: l.verifyFailed);
     } else {
       body = switch (state) {
-        'incoming' => _Message(icon: CupertinoIcons.lock_shield, color: p.accent, text: l.verifyIncoming(widget.name)),
+        'incoming' => _Message(icon: Ic.security, color: p.accent, text: l.verifyIncoming(widget.name)),
         'emoji' when emoji != null => Column(
           key: const Key('verify-emoji'),
           mainAxisSize: MainAxisSize.min,
@@ -243,9 +244,9 @@ class _VerifyPageState extends State<VerifyPage> {
             ),
           ],
         ),
-        'confirmed' => _Message(icon: CupertinoIcons.hourglass, color: p.secondaryLabel, text: l.verifyWaitOther),
-        'done' => _Message(key: const Key('verify-done'), icon: CupertinoIcons.checkmark_seal_fill, color: p.accent, text: l.verifyDone),
-        'cancelled' || 'gone' => _Message(icon: CupertinoIcons.xmark_circle, color: Palette.tileRed, text: l.verifyCancelled),
+        'confirmed' => _Message(icon: Ic.hourglass, color: p.secondaryLabel, text: l.verifyWaitOther),
+        'done' => _Message(key: const Key('verify-done'), icon: Ic.verified, color: p.accent, text: l.verifyDone),
+        'cancelled' || 'gone' => _Message(icon: Ic.xCircle, color: Palette.tileRed, text: l.verifyCancelled),
         _ => Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -305,7 +306,7 @@ class _VerifyPageState extends State<VerifyPage> {
                         key: const Key('verify-x'),
                         padding: EdgeInsets.zero,
                         onPressed: () => Navigator.pop(context),
-                        child: Icon(CupertinoIcons.xmark, color: p.label, size: Tokens.closeIcon),
+                        child: Icon(Ic.close, color: p.label, size: Tokens.closeIcon),
                       ),
                     ),
                 ],

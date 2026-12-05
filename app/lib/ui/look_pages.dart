@@ -23,6 +23,7 @@ import 'settings_kit.dart';
 import 'theme_fade.dart';
 import 'wallpaper.dart';
 import 'look_studio.dart';
+import '../design/icons.dart';
 
 // ---------------------------------------------------------------- night
 
@@ -83,7 +84,7 @@ class _AutoNightPageState extends State<AutoNightPage> {
             IosTile(
               key: Key('pick-$v'),
               title: Text(label),
-              trailing: v == now ? Icon(CupertinoIcons.check_mark, color: p.accent, size: Tokens.listIconSmall) : null,
+              trailing: v == now ? Icon(Ic.check, color: p.accent, size: Tokens.listIconSmall) : null,
               onTap: () => pick(v),
             ),
         ]),
@@ -266,30 +267,35 @@ class DefaultTimerPage extends StatelessWidget {
     return SettingsScaffold(
       title: l.defaultTimer,
       children: [
-        HeaderCard(color: Palette.tileOrange, icon: CupertinoIcons.timer, title: l.defaultTimer, body: l.defaultTimerHeader),
+        HeaderCard(color: Palette.tileOrange, icon: Ic.timer, title: l.defaultTimer, body: l.defaultTimerHeader),
         group(context, header: l.defaultTimerNew, footer: l.defaultTimerInfo, [
           for (final o in quickTimers)
             IosTile(
               key: Key('pick-$o'),
               title: Text(timerText(l, o)),
-              trailing: o == secs ? Icon(CupertinoIcons.check_mark, color: p.accent, size: Tokens.listIconSmall) : null,
+              trailing: o == secs ? Icon(Ic.check, color: p.accent, size: Tokens.listIconSmall) : null,
               onTap: () => s.setPref('default_timer', '$o'),
             ),
           IosTile(
             key: const Key('pick-other'),
             title: Text(l.timerOther),
             additionalInfo: custom ? Text(timerText(l, secs)) : null,
-            trailing: custom ? Icon(CupertinoIcons.check_mark, color: p.accent, size: Tokens.listIconSmall) : const IosChevron(),
+            trailing: custom ? Icon(Ic.check, color: p.accent, size: Tokens.listIconSmall) : const IosChevron(),
             onTap: () async {
               final v = await pickTimerWheel(context, secs);
               if (v != null) await s.setPref('default_timer', '$v');
             },
           ),
         ]),
+        group(context, header: l.timerKinds, footer: l.timerKindsInfo, [
+          PrefSwitch('default_timer_direct', title: l.timerKindDirect, subtitle: l.timerKindDirectDesc, icon: Ic.person, color: Palette.tileBlue, fallback: true),
+          PrefSwitch('default_timer_group', title: l.timerKindGroup, subtitle: l.timerKindGroupDesc, icon: Ic.group, color: p.tileGreen, fallback: true),
+          PrefSwitch('default_timer_channel', title: l.timerKindChannel, subtitle: l.timerKindChannelDesc, icon: Ic.speaker, color: Palette.tileOrange),
+        ]),
         group(context, footer: l.timerApplyInfo, [
           IosTile(
             key: const Key('timer-apply'),
-            leading: iconTile(p.accent, CupertinoIcons.checkmark_circle_fill),
+            leading: iconTile(p.accent, Ic.picked),
             title: Text(l.timerApply),
             trailing: const IosChevron(),
             onTap: () => Navigator.of(context).push(IosPageRoute(builder: (_) => TimerApplyPage(seconds: secs))),
@@ -313,6 +319,20 @@ class _TimerApplyPageState extends State<TimerApplyPage> {
   late int secs = widget.seconds;
   bool busy = false;
 
+  /// Channels where I may post (owner/admin): only there can I set a time.
+  final myChannels = <String>{};
+
+  @override
+  void initState() {
+    super.initState();
+    final s = AppScope.read(context);
+    for (final c in s.chats.where((c) => c.isChannel)) {
+      s.backend.canPost(c.roomId).then((ok) {
+        if (ok && mounted) setState(() => myChannels.add(c.roomId));
+      }, onError: (_) {});
+    }
+  }
+
   Future<void> apply() async {
     final s = AppScope.read(context);
     final l = L.of(context);
@@ -335,10 +355,16 @@ class _TimerApplyPageState extends State<TimerApplyPage> {
     final l = L.of(context);
     final s = AppScope.of(context);
     final p = paletteOf(context);
-    // Chats I can set a timer in: 1:1 and groups (not channels, not saved).
+    // Chats I can set a timer in: 1:1, groups and channels I manage (not
+    // saved messages).
     final chats = [
       for (final c in s.chats)
-        if (!c.isChannel && c.roomId != s.savedRoomId) c,
+        if ((!c.isChannel || myChannels.contains(c.roomId)) && c.roomId != s.savedRoomId) c,
+    ];
+    final kinds = [
+      ('direct', l.timerAllDirect, Ic.person, Palette.tileBlue, [for (final c in chats) if (c.isDirect) c.roomId]),
+      ('group', l.timerAllGroup, Ic.group, p.tileGreen, [for (final c in chats) if (!c.isDirect && !c.isChannel) c.roomId]),
+      ('channel', l.timerAllChannel, Ic.speaker, Palette.tileOrange, [for (final c in chats) if (c.isChannel) c.roomId]),
     ];
     return SettingsScaffold(
       title: l.timerApply,
@@ -362,6 +388,21 @@ class _TimerApplyPageState extends State<TimerApplyPage> {
             },
           ),
         ]),
+        group(context, header: l.timerPickKind, [
+          for (final (kind, title, icon, color, ids) in kinds)
+            if (ids.isNotEmpty)
+              IosTile(
+                key: Key('timer-kind-$kind'),
+                leading: iconTile(color, icon),
+                title: Text(title),
+                additionalInfo: Text('${ids.length}'),
+                trailing: Icon(
+                  picked.containsAll(ids) ? Ic.picked : Ic.circle,
+                  color: picked.containsAll(ids) ? p.accent : p.secondaryLabel,
+                ),
+                onTap: () => setState(() => picked.containsAll(ids) ? picked.removeAll(ids) : picked.addAll(ids)),
+              ),
+        ]),
         group(context, header: l.timerApplyPick, [
           IosTile(
             key: const Key('timer-apply-all'),
@@ -381,7 +422,7 @@ class _TimerApplyPageState extends State<TimerApplyPage> {
               title: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis),
               additionalInfo: (s.timers[c.roomId] ?? 0) > 0 ? Text(timerText(l, s.timers[c.roomId]!)) : null,
               trailing: Icon(
-                picked.contains(c.roomId) ? CupertinoIcons.check_mark_circled_solid : CupertinoIcons.circle,
+                picked.contains(c.roomId) ? Ic.picked : Ic.circle,
                 color: picked.contains(c.roomId) ? p.accent : p.secondaryLabel,
               ),
               onTap: () => setState(() => picked.contains(c.roomId) ? picked.remove(c.roomId) : picked.add(c.roomId)),
@@ -460,6 +501,7 @@ class PowerSlider extends StatelessWidget {
               Text(l.powerAlways, style: Tokens.caption.style.copyWith(color: p.secondaryLabel)),
             ],
           ),
+          Text(l.powerSliderDesc, style: Tokens.caption.style.copyWith(color: p.secondaryLabel)),
         ],
       ),
     );
@@ -523,7 +565,7 @@ class _RoomThemePageState extends State<RoomThemePage> {
                 ),
                 child: id.isEmpty
                     ? Center(
-                        child: Icon(CupertinoIcons.arrow_uturn_left, color: p.secondaryLabel, size: Tokens.listIcon),
+                        child: Icon(Ic.undo, color: p.secondaryLabel, size: Tokens.listIcon),
                       )
                     : WallArt(wall: Wall.parse(id), dark: p.dark, base: p.chatBackground, photo: chatPhoto(s), still: true),
               ),
@@ -587,7 +629,7 @@ class _RoomThemePageState extends State<RoomThemePage> {
           NavRow(
             key: const Key('room-theme-more'),
             color: Palette.tileTeal,
-            icon: CupertinoIcons.photo_fill,
+            icon: Ic.image,
             title: l.wallMoreChoices,
             value: here.isEmpty ? null : wallName(l, here),
             page: (_) => WallpaperPage(

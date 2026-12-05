@@ -72,6 +72,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PollRow dco_decode_box_autoadd_poll_row(dynamic raw);
 
   @protected
+  ServiceNoticeRow dco_decode_box_autoadd_service_notice_row(dynamic raw);
+
+  @protected
+  StandingRow dco_decode_box_autoadd_standing_row(dynamic raw);
+
+  @protected
   int dco_decode_box_autoadd_u_32(dynamic raw);
 
   @protected
@@ -327,6 +333,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PollRow? dco_decode_opt_box_autoadd_poll_row(dynamic raw);
 
   @protected
+  ServiceNoticeRow? dco_decode_opt_box_autoadd_service_notice_row(dynamic raw);
+
+  @protected
+  StandingRow? dco_decode_opt_box_autoadd_standing_row(dynamic raw);
+
+  @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
 
   @protected
@@ -381,7 +393,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RoomLinkRow dco_decode_room_link_row(dynamic raw);
 
   @protected
+  ServiceNoticeRow dco_decode_service_notice_row(dynamic raw);
+
+  @protected
   SignalRow dco_decode_signal_row(dynamic raw);
+
+  @protected
+  StandingRow dco_decode_standing_row(dynamic raw);
 
   @protected
   StoryLinkRow dco_decode_story_link_row(dynamic raw);
@@ -466,6 +484,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PollRow sse_decode_box_autoadd_poll_row(SseDeserializer deserializer);
+
+  @protected
+  ServiceNoticeRow sse_decode_box_autoadd_service_notice_row(SseDeserializer deserializer);
+
+  @protected
+  StandingRow sse_decode_box_autoadd_standing_row(SseDeserializer deserializer);
 
   @protected
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
@@ -723,6 +747,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PollRow? sse_decode_opt_box_autoadd_poll_row(SseDeserializer deserializer);
 
   @protected
+  ServiceNoticeRow? sse_decode_opt_box_autoadd_service_notice_row(SseDeserializer deserializer);
+
+  @protected
+  StandingRow? sse_decode_opt_box_autoadd_standing_row(SseDeserializer deserializer);
+
+  @protected
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
@@ -777,7 +807,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RoomLinkRow sse_decode_room_link_row(SseDeserializer deserializer);
 
   @protected
+  ServiceNoticeRow sse_decode_service_notice_row(SseDeserializer deserializer);
+
+  @protected
   SignalRow sse_decode_signal_row(SseDeserializer deserializer);
+
+  @protected
+  StandingRow sse_decode_standing_row(SseDeserializer deserializer);
 
   @protected
   StoryLinkRow sse_decode_story_link_row(SseDeserializer deserializer);
@@ -862,6 +898,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_box_autoadd_poll_row(PollRow self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_service_notice_row(ServiceNoticeRow self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_standing_row(StandingRow self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
@@ -1119,6 +1161,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_box_autoadd_poll_row(PollRow? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_service_notice_row(ServiceNoticeRow? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_standing_row(StandingRow? self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
 
   @protected
@@ -1173,7 +1221,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_room_link_row(RoomLinkRow self, SseSerializer serializer);
 
   @protected
+  void sse_encode_service_notice_row(ServiceNoticeRow self, SseSerializer serializer);
+
+  @protected
   void sse_encode_signal_row(SignalRow self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_standing_row(StandingRow self, SseSerializer serializer);
 
   @protected
   void sse_encode_story_link_row(StoryLinkRow self, SseSerializer serializer);
@@ -1229,7 +1283,8 @@ class RustLibWire implements BaseWire {
         'frbgen_burumy_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice',
       );
   late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice =
-      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevicePtr.asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevicePtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
 
   void rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(ffi.Pointer<ffi.Void> ptr) {
     return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice(ptr);
@@ -1240,5 +1295,6 @@ class RustLibWire implements BaseWire {
         'frbgen_burumy_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice',
       );
   late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevice =
-      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevicePtr.asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBurumyDevicePtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
 }

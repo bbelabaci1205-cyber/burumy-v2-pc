@@ -10,7 +10,6 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:intl/intl.dart';
 
-import '../brand/brand.dart';
 import '../core/app_state.dart';
 import '../core/backend.dart';
 import '../core/login_safety.dart';
@@ -20,8 +19,10 @@ import 'common.dart';
 import 'glass.dart';
 import 'ios.dart';
 import 'ios_route.dart';
-import 'settings_pages.dart' show PasswordCheckPage, ChangePasswordPage, deviceIcon;
+import 'undo.dart';
+import 'settings_pages.dart' show PasswordCheckPage, ChangePasswordPage, deviceIcon, deviceTitle;
 import 'wide.dart';
+import '../design/icons.dart';
 
 // ------------------------------------------------------------------ 398
 
@@ -152,7 +153,7 @@ class _NewLoginCardState extends State<NewLoginCard> with SingleTickerProviderSt
                     final a = 0.16 * math.sin(t * 4 * math.pi) * (1 - t);
                     return Transform.rotate(angle: a, child: child);
                   },
-                  child: iconTile(Palette.tileRed, CupertinoIcons.exclamationmark_shield_fill),
+                  child: iconTile(Palette.tileRed, Ic.shieldWarning),
                 ),
                 SizedBox(width: Tokens.space[2]),
                 Expanded(
@@ -192,7 +193,7 @@ class _NewLoginCardState extends State<NewLoginCard> with SingleTickerProviderSt
 }
 
 /// A device's name, or a plain word for the kind of device.
-String deviceName(L l, DeviceRow d) => d.name.trim().isEmpty ? l.deviceUnnamed : d.name.trim();
+String deviceName(L l, DeviceRow d) => d.name.trim().isEmpty ? l.deviceUnnamed : deviceTitle(l, d.name.trim());
 
 // ------------------------------------------------------------- 247 / 308
 
@@ -227,68 +228,8 @@ Future<bool?> askDeleteFor(BuildContext context, {required String title, require
 
 /// The black "5초 뒤 지워요 · 되돌리기" capsule above the tab bar (Burumy rule:
 /// every delete can be taken back for 5 seconds). [run] when time is up.
-void showUndoCountdown(BuildContext context, String Function(int left) text, Future<void> Function() run, {VoidCallback? onUndo}) {
-  final o = Overlay.of(context, rootOverlay: true);
-  final left = ValueNotifier<int>(5);
-  late OverlayEntry e;
-  Timer? t;
-  var done = false;
-  void close() {
-    t?.cancel();
-    if (e.mounted) e.remove();
-  }
-
-  final family = paletteOf(context).family;
-  e = OverlayEntry(
-    builder: (c) => Positioned(
-      left: Tokens.space[3],
-      right: Tokens.space[3],
-      bottom: FloatingTabBar.room(c) + Tokens.space[1],
-      child: ValueListenableBuilder<int>(
-        valueListenable: left,
-        builder: (_, n, _) => Container(
-          key: const Key('undo-countdown'),
-          padding: EdgeInsets.fromLTRB(Tokens.space[3], Tokens.space[1], Tokens.space[1], Tokens.space[1]),
-          decoration: BoxDecoration(color: const Color(0xE6000000), borderRadius: BorderRadius.circular(Tokens.capsule)),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  text(n),
-                  style: Tokens.preview.style.copyWith(color: const Color(0xFFFFFFFF), decoration: TextDecoration.none),
-                ),
-              ),
-              CupertinoButton(
-                key: const Key('undo-countdown-undo'),
-                padding: EdgeInsets.symmetric(horizontal: Tokens.space[2]),
-                minimumSize: const Size(0, 36),
-                onPressed: () {
-                  done = true;
-                  close();
-                  onUndo?.call();
-                },
-                child: Text(L.of(c).undo, style: Tokens.body.style.copyWith(color: Brand.accent(family, Brightness.dark))),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-  o.insert(e);
-  t = Timer.periodic(const Duration(seconds: 1), (x) async {
-    if (left.value > 1) {
-      left.value--;
-      return;
-    }
-    x.cancel();
-    close();
-    if (!done) {
-      done = true;
-      await run();
-    }
-  });
-}
+void showUndoCountdown(BuildContext context, String Function(int left) text, Future<void> Function() run, {VoidCallback? onUndo}) =>
+    Undo.later(context, text, run, onUndo: onUndo);
 
 /// 날짜로 지우기 (Telegram tip 308): a month calendar of this chat; tap one
 /// day, or two days for everything between, then the red button at the
@@ -543,7 +484,7 @@ class VoiceBlockedLine extends StatelessWidget {
       key: const Key('voice-blocked'),
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(CupertinoIcons.mic_slash, size: Tokens.listIconSmall, color: fg.withValues(alpha: 0.7)),
+        Icon(Ic.micOff, size: Tokens.listIconSmall, color: fg.withValues(alpha: 0.7)),
         SizedBox(width: Tokens.space[1]),
         Flexible(
           child: Text(l.voiceBlockedLine, style: Tokens.preview.style.copyWith(color: fg.withValues(alpha: 0.7))),
@@ -575,8 +516,8 @@ IconData iconOfDevice(DeviceRow d) => deviceIcon(d.name);
 /// What kind of device, in words.
 String deviceKind(L l, DeviceRow d) {
   final i = deviceIcon(d.name);
-  if (i == CupertinoIcons.device_laptop) return l.deviceKindPc;
-  if (i == CupertinoIcons.globe) return l.deviceKindWeb;
+  if (i == Ic.laptop) return l.deviceKindPc;
+  if (i == Ic.globe) return l.deviceKindWeb;
   return l.deviceKindPhone;
 }
 
@@ -681,6 +622,7 @@ class _DeviceSheetState extends State<_DeviceSheet> {
                 children: [
                   IosTile(
                     title: Text(l.deviceSheetCalls),
+                    subtitle: Text(l.deviceSheetCallsDesc, maxLines: 2, style: Tokens.caption.style),
                     trailing: IosSwitch(
                       key: const Key('device-calls'),
                       value: calls ?? true,
@@ -806,7 +748,7 @@ class _IdlePage extends StatelessWidget {
                 IosTile(
                   key: Key('idle-$d'),
                   title: Text(_IdleLogoutRowState.label(l, d)),
-                  trailing: d == now ? Icon(CupertinoIcons.check_mark, color: p.accent, size: 20) : null,
+                  trailing: d == now ? Icon(Ic.check, color: p.accent, size: 20) : null,
                   onTap: () => Navigator.of(context).pop(d),
                 ),
             ],

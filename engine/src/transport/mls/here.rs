@@ -108,6 +108,8 @@ both! {
     uik_get(UikGet) -> UikGetOk;
     report_put(ReportPut) -> ();
     id_token(IdToken) -> IdTokenOk;
+    standing(Standing) -> StandingOk;
+    notice(NoticeGet) -> NoticeOk;
     addr_put(AddrPut) -> ();
     addr_get(AddrGet) -> AddrGetOk;
     addr_del(AddrDel) -> ();
@@ -121,6 +123,7 @@ both! {
     login_get(LoginGet) -> LoginGetOk;
     login_oprf(LoginOprf) -> LoginOprfOk;
     account_delete(AccountDelete) -> ();
+    account_close(AccountClose) -> ();
     queue_delete(QueueDelete) -> ();
     feed_comment(FeedComment) -> FeedCommentOk;
     feed_uncomment(FeedUncomment) -> ();

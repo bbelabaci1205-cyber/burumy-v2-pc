@@ -16,6 +16,7 @@ import 'common.dart';
 import 'glass.dart';
 import 'home.dart';
 import 'ios_route.dart';
+import '../design/icons.dart';
 
 class Wide {
   /// From this window width on, two panes.
@@ -218,7 +219,7 @@ class PhoneFrame extends StatelessWidget {
                 child: GlassCircle(
                   key: const Key('frame-close'),
                   onTap: onClose,
-                  child: const Icon(CupertinoIcons.xmark, color: Color(0xFFFFFFFF), size: 22),
+                  child: const Icon(Ic.close, color: Color(0xFFFFFFFF), size: 22),
                 ),
               ),
           ],

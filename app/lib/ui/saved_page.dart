@@ -17,6 +17,7 @@ import 'ios.dart';
 import 'ios_route.dart';
 import 'profile_page.dart' show SharedList, SharedThumb;
 import 'wide.dart';
+import '../design/icons.dart';
 
 /// Which saved messages are shown: '' = all, 'note' = the ones I wrote
 /// here myself, otherwise the id of the chat they were saved from.
@@ -137,8 +138,8 @@ class _SavedChatsPageState extends State<SavedChatsPage> {
     final allLast = lastOf((_) => true);
     final noteLast = lastOf((m) => !m.forwarded);
     final rows = <(String, Widget, String, Msg?, String)>[
-      ('', _Mark(color: p.accent, icon: CupertinoIcons.bookmark_fill), l.savedAll, allLast, allLast == null ? '' : '${who(allLast)}: ${text(allLast)}'),
-      ('note', const _Mark(color: Palette.tileTeal, icon: CupertinoIcons.square_pencil), l.savedNotes, noteLast, noteLast == null ? '' : text(noteLast)),
+      ('', _Mark(color: p.accent, icon: Ic.bookmark), l.savedAll, allLast, allLast == null ? '' : '${who(allLast)}: ${text(allLast)}'),
+      ('note', const _Mark(color: Palette.tileTeal, icon: Ic.compose), l.savedNotes, noteLast, noteLast == null ? '' : text(noteLast)),
       for (final r in savedSources(msgs, from))
         if (lastOf((m) => m.forwarded && from[m.id] == r) case final last?)
           (
@@ -183,7 +184,7 @@ class _SavedChatsPageState extends State<SavedChatsPage> {
             SizedBox(width: Tokens.space[2]),
             AccentCircle(
               key: const Key('saved-side-info'),
-              icon: CupertinoIcons.bookmark_fill,
+              icon: Ic.bookmark,
               onTap: () {
                 final id = AppScope.read(context).savedRoomId;
                 if (id != null) Navigator.of(context).push(IosPageRoute(builder: (_) => SavedInfoPage(roomId: id)));
@@ -199,7 +200,7 @@ class _SavedChatsPageState extends State<SavedChatsPage> {
           children: [
             Padding(
               padding: EdgeInsets.fromLTRB(Tokens.space[3], Tokens.space[1], Tokens.space[3], Tokens.space[2]),
-              child: CupertinoSearchTextField(
+              child: CupertinoSearchTextField(prefixIcon: const Icon(Ic.search), suffixIcon: const Icon(Ic.clear), 
                 key: const Key('saved-side-search'),
                 placeholder: l.savedSearchList,
                 style: Tokens.body.style.copyWith(color: p.label),
@@ -308,7 +309,7 @@ Future<String?> showPullDown(BuildContext context, List<(String, String, IconDat
                                   children: [
                                     SizedBox(
                                       width: 40,
-                                      child: it.$4 ? Icon(CupertinoIcons.checkmark_alt, size: Tokens.listIconSmall, color: p.label) : null,
+                                      child: it.$4 ? Icon(Ic.check, size: Tokens.listIconSmall, color: p.label) : null,
                                     ),
                                     Expanded(
                                       child: Text(
@@ -373,9 +374,9 @@ class _SavedInfoPageState extends State<SavedInfoPage> {
   Future<void> more() async {
     final l = L.of(context);
     final pick = await showPullDown(context, [
-      if (cols > 2) ('zoom-in', l.mediaZoomIn, CupertinoIcons.zoom_in, false),
-      if (cols < 5) ('zoom-out', l.mediaZoomOut, CupertinoIcons.zoom_out, false),
-      ('calendar', l.mediaCalendar, CupertinoIcons.calendar, false),
+      if (cols > 2) ('zoom-in', l.mediaZoomIn, Ic.zoomIn, false),
+      if (cols < 5) ('zoom-out', l.mediaZoomOut, Ic.zoomOut, false),
+      ('calendar', l.mediaCalendar, Ic.calendar, false),
       ('photos', l.mediaPhotos, null, photos),
       ('videos', l.mediaVideos, null, videos),
     ]);
@@ -409,7 +410,7 @@ class _SavedInfoPageState extends State<SavedInfoPage> {
       navigationBar: GlassTopBar.nav(
         leading: const GlassBack(),
         middle: Text(l.savedMessages),
-        trailing: tab == 0 ? GlassCircle(key: const Key('saved-info-more'), onTap: more, child: GlassCircle.icon(context, CupertinoIcons.ellipsis)) : null,
+        trailing: tab == 0 ? GlassCircle(key: const Key('saved-info-more'), onTap: more, child: GlassCircle.icon(context, Ic.more)) : null,
         backgroundColor: p.background,
       ),
       child: SafeArea(
@@ -439,7 +440,7 @@ class _SavedInfoPageState extends State<SavedInfoPage> {
                 padding: EdgeInsets.only(top: Tokens.space[5]),
                 child: Column(
                   children: [
-                    Icon(CupertinoIcons.photo, size: 44, color: p.secondaryLabel),
+                    Icon(Ic.image, size: 44, color: p.secondaryLabel),
                     SizedBox(height: Tokens.space[3]),
                     Text(l.savedNoMore, style: Tokens.preview.style.copyWith(color: p.secondaryLabel)),
                   ],

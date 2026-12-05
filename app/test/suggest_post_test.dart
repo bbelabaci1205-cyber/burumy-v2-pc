@@ -23,7 +23,6 @@ Future<void> loadFont(String family, List<String> files) async {
 }
 
 void main() {
-  final home = Platform.environment['HOME'];
   setUpAll(() async {
     await loadFont('Pretendard', [
       'assets/fonts/Pretendard-Regular.otf',
@@ -31,7 +30,8 @@ void main() {
       'assets/fonts/Pretendard-SemiBold.otf',
       'assets/fonts/Pretendard-Bold.otf',
     ]);
-    await loadFont('packages/cupertino_icons/CupertinoIcons', ['$home/.pub-cache/hosted/pub.dev/cupertino_icons-1.0.9/assets/CupertinoIcons.ttf']);
+    await loadFont('PhosphorRegular', ['assets/fonts/Phosphor-Regular.ttf']);
+    await loadFont('PhosphorFill', ['assets/fonts/Phosphor-Fill.ttf']);
   });
   final png = File('assets/demo/photo.png').readAsBytesSync();
 
@@ -42,6 +42,8 @@ void main() {
     final b = FakeBackend();
     await b.login(id: 'me', password: 'x');
     await t.runAsync(() => addSuggestSample(b, true, photo: png, at: DateTime(2026, 11, 27, 15)));
+    // The app's clock on the sample's day (the suggested time is tomorrow).
+    b.now = DateTime(2026, 11, 27, 15, 10);
     final s = AppState(b, locale: const Locale('ko'));
     return (b, s);
   }
@@ -117,7 +119,7 @@ void main() {
     final before = (await b.timeline('!nature')).length;
     await t.runAsync(() => SuggestPost.run(s));
     expect((await b.timeline('!nature')).length, before);
-    b.now = DateTime.now().add(const Duration(days: 3));
+    b.now = DateTime(2026, 11, 30, 12);
     await t.runAsync(() => SuggestPost.run(s));
     expect((await b.timeline('!nature')).length, before + 1);
     expect((await b.timeline('!nature')).last.caption, isNot(contains('제안했어요')));

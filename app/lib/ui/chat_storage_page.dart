@@ -17,6 +17,7 @@ import 'login_safety_ui.dart' show showUndoCountdown;
 import 'message_sheets.dart' show AccentButton;
 import 'settings_kit.dart';
 import 'storage_page.dart' show KindTick, StorageRing, storeKindColor, storeKindName;
+import '../design/icons.dart';
 
 /// One row per chat with kept copies, biggest first.
 List<Widget> chatStorageRows(BuildContext context) {
@@ -196,10 +197,10 @@ class _ChatStoragePageState extends State<ChatStoragePage> {
                 key: Key('kept-${f.eventId}'),
                 leading: Icon(
                   switch (f.kind) {
-                    'photo' => CupertinoIcons.photo,
-                    'video' => CupertinoIcons.videocam,
-                    'voice' => CupertinoIcons.mic,
-                    _ => CupertinoIcons.doc,
+                    'photo' => Ic.image,
+                    'video' => Ic.video,
+                    'voice' => Ic.mic,
+                    _ => Ic.file,
                   },
                   size: Tokens.listIcon,
                   color: p.secondaryLabel,
@@ -207,7 +208,7 @@ class _ChatStoragePageState extends State<ChatStoragePage> {
                 title: Text(f.name.isEmpty ? l.storageNoName : f.name, maxLines: 1, overflow: TextOverflow.ellipsis),
                 subtitle: Text([if (f.size > 0) sizeText(f.size), date.format(f.at)].join(' · ')),
                 trailing: Icon(
-                  picked.contains(f.eventId) ? CupertinoIcons.checkmark_circle_fill : CupertinoIcons.circle,
+                  picked.contains(f.eventId) ? Ic.picked : Ic.circle,
                   color: picked.contains(f.eventId) ? p.accent : p.secondaryLabel,
                 ),
                 onTap: () => setState(() => picked.contains(f.eventId) ? picked.remove(f.eventId) : picked.add(f.eventId)),

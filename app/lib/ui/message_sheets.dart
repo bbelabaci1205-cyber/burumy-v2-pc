@@ -20,6 +20,7 @@ import 'common.dart';
 import 'glass.dart';
 import 'ios.dart';
 import 'wide.dart';
+import '../design/icons.dart';
 
 /// Floating glass sheet with a grabber and an optional X + title header.
 class GlassSheet extends StatelessWidget {
@@ -63,7 +64,7 @@ class GlassSheet extends StatelessWidget {
                           child: GlassCircle(
                             key: const Key('sheet-close'),
                             onTap: () => Navigator.pop(context),
-                            child: GlassCircle.icon(context, CupertinoIcons.xmark, size: Tokens.closeIcon),
+                            child: GlassCircle.icon(context, Ic.close, size: Tokens.closeIcon),
                           ),
                         ),
                         Text(
@@ -182,7 +183,7 @@ class _SheetRowState extends State<SheetRow> {
               child: Text(widget.label, style: Tokens.body.style.copyWith(color: p.label)),
             ),
             if (widget.trailing != null) Text(widget.trailing!, style: Tokens.caption.style.copyWith(color: p.secondaryLabel)),
-            if (widget.chevron) Icon(CupertinoIcons.chevron_forward, size: 15, color: p.secondaryLabel.withValues(alpha: 0.6)),
+            if (widget.chevron) Icon(Ic.caretRight, size: 15, color: p.secondaryLabel.withValues(alpha: 0.6)),
           ],
         ),
       ),
@@ -295,7 +296,7 @@ Future<void> showEmergencyWebNotice(BuildContext context) {
         key: const Key('emergency-web'),
         title: '',
         children: [
-          Icon(CupertinoIcons.exclamationmark_shield, size: 44, color: p.accent),
+          Icon(Ic.shieldWarning, size: 44, color: p.accent),
           SizedBox(height: Tokens.space[2]),
           Text(
             l.emergencyDelete,

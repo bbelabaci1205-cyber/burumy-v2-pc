@@ -20,6 +20,7 @@ import 'login_safety_ui.dart' show showUndoCountdown;
 import 'settings_kit.dart';
 import 'settings_page.dart' show NoticeTextSwitchTile, CallWaitingTile;
 import 'wide.dart';
+import '../design/icons.dart';
 
 /// Keys every "reset all notifications" clears.
 const _noticeKeys = [
@@ -78,12 +79,12 @@ class NotificationsPage extends StatelessWidget {
     return SettingsScaffold(
       title: l.settingsNotifications,
       children: [
-        HeaderCard(color: Palette.tileRed, icon: CupertinoIcons.bell_fill, title: l.settingsNotifications, body: l.notificationsInfo),
+        HeaderCard(color: Palette.tileRed, icon: Ic.bell, title: l.settingsNotifications, body: l.notificationsInfo),
         group(context, header: l.messageNotices, [
           NavRow(
             key: const Key('notice-direct'),
             color: Palette.tileBlue,
-            icon: CupertinoIcons.person_fill,
+            icon: Ic.person,
             title: l.notifyDirect,
             subtitle: excepts('direct'),
             value: state('direct'),
@@ -92,7 +93,7 @@ class NotificationsPage extends StatelessWidget {
           NavRow(
             key: const Key('notice-group'),
             color: p.tileGreen,
-            icon: CupertinoIcons.person_3_fill,
+            icon: Ic.group,
             title: l.notifyGroup,
             subtitle: excepts('group'),
             value: state('group'),
@@ -101,7 +102,7 @@ class NotificationsPage extends StatelessWidget {
           NavRow(
             key: const Key('notice-channel'),
             color: Palette.tileOrange,
-            icon: CupertinoIcons.speaker_2_fill,
+            icon: Ic.speaker,
             title: l.notifyChannel,
             subtitle: excepts('channel'),
             value: state('channel'),
@@ -116,28 +117,28 @@ class NotificationsPage extends StatelessWidget {
             value: s.pref('in_app_style', 'banner') == 'banner' ? l.inAppBanner : l.inAppSilent,
             page: (_) => const InAppNoticePage(),
           ),
-          PrefSwitch('in_app_sound', key: const Key('in-app-sound'), title: l.inAppSound, fallback: true),
-          PrefSwitch('in_app_vibrate', key: const Key('in-app-vibrate'), title: l.inAppVibrate, fallback: true),
-          PrefSwitch('in_app_preview', key: const Key('in-app-preview'), title: l.inAppPreview, fallback: true),
-          PrefSwitch('notify_reactions', key: const Key('notify-reactions'), title: l.reactionNotices, fallback: true),
+          PrefSwitch('in_app_sound', key: const Key('in-app-sound'), title: l.inAppSound, subtitle: l.inAppSoundDesc, fallback: true),
+          PrefSwitch('in_app_vibrate', key: const Key('in-app-vibrate'), title: l.inAppVibrate, subtitle: l.inAppVibrateDesc, fallback: true),
+          PrefSwitch('in_app_preview', key: const Key('in-app-preview'), title: l.inAppPreview, subtitle: l.inAppPreviewDesc, fallback: true),
+          PrefSwitch('notify_reactions', key: const Key('notify-reactions'), title: l.reactionNotices, subtitle: l.reactionNoticesDesc, fallback: true),
         ]),
         // Telegram tip 185: what the red number on 대화 (and the app icon) counts.
         group(context, header: l.iconBadgeHeader, footer: l.iconBadgeInfo, [
-          PrefSwitch(badgeChannelsPref, key: const Key('badge-channels'), title: l.iconBadgeChannels, fallback: true),
-          PrefSwitch(badgeMutedPref, key: const Key('badge-muted'), title: l.iconBadgeMuted),
-          PrefSwitch(badgeMessagesPref, key: const Key('badge-messages'), title: l.iconBadgeMessages, fallback: true),
+          PrefSwitch(badgeChannelsPref, key: const Key('badge-channels'), title: l.iconBadgeChannels, subtitle: l.iconBadgeChannelsDesc, fallback: true),
+          PrefSwitch(badgeMutedPref, key: const Key('badge-muted'), title: l.iconBadgeMuted, subtitle: l.iconBadgeMutedDesc),
+          PrefSwitch(badgeMessagesPref, key: const Key('badge-messages'), title: l.iconBadgeMessages, subtitle: l.iconBadgeMessagesDesc, fallback: true),
         ]),
         group(context, [
           NavRow(
             key: const Key('focus-row'),
             color: Palette.tileIndigo,
-            icon: CupertinoIcons.moon_fill,
+            icon: Ic.moon,
             title: l.focusSchedule,
             value: s.on('focus_on') ? l.stateOn : l.stateOff,
             page: (_) => const FocusPage(),
           ),
         ]),
-        group(context, footer: l.lockNameInfo, [PrefSwitch('lock_name', key: const Key('lock-name'), title: l.lockName, fallback: true)]),
+        group(context, footer: l.lockNameInfo, [PrefSwitch('lock_name', key: const Key('lock-name'), title: l.lockName, subtitle: l.lockNameDesc, fallback: true)]),
         group(context, footer: l.noticeTextHiddenInfo, const [NoticeTextSwitchTile()]),
         group(context, header: l.tabCalls, footer: l.callWaitingInfo, const [CallWaitingTile()]),
         group(context, [
@@ -184,11 +185,11 @@ class NoticeKindPage extends StatelessWidget {
       title: title,
       children: [
         group(context, footer: kind == 'group' ? l.mentionsOnlyInfo : null, [
-          PrefSwitch('notify_$kind', title: l.showNotices, fallback: true),
-          if (kind == 'group') PrefSwitch('mentions_only_group', key: const Key('mentions-only'), title: l.mentionsOnly),
+          PrefSwitch('notify_$kind', title: l.showNotices, subtitle: l.showNoticesDesc, fallback: true),
+          if (kind == 'group') PrefSwitch('mentions_only_group', key: const Key('mentions-only'), title: l.mentionsOnly, subtitle: l.mentionsOnlyDesc),
         ]),
         group(context, footer: l.messagePreviewInfo, [
-          PrefSwitch('preview_$kind', title: l.messagePreview, fallback: true),
+          PrefSwitch('preview_$kind', title: l.messagePreview, subtitle: l.messagePreviewDesc, fallback: true),
           NavRow(
             key: const Key('sound-row'),
             title: l.sound,
@@ -199,7 +200,7 @@ class NoticeKindPage extends StatelessWidget {
         group(context, header: l.noticeExceptions, footer: l.exceptionsInfo, [
           IosTile(
             key: const Key('add-exception'),
-            leading: Icon(CupertinoIcons.add, color: p.accent, size: Tokens.listIcon),
+            leading: Icon(Ic.plus, color: p.accent, size: Tokens.listIcon),
             title: Text(l.addException, style: TextStyle(color: p.accent)),
             onTap: () async {
               final room = await Navigator.of(context).push<String>(IosPageRoute(builder: (_) => ChatPickPage(kind: kind)));
@@ -304,7 +305,7 @@ class _SoundPageState extends State<SoundPage> {
       for (final m in MySounds.list(s))
         if (!going.contains(m.id)) m,
     ];
-    Widget? tick(String name) => name == now ? Icon(CupertinoIcons.check_mark, color: p.accent, size: 20) : null;
+    Widget? tick(String name) => name == now ? Icon(Ic.check, color: p.accent, size: 20) : null;
     return SettingsScaffold(
       title: l.sound,
       children: [
@@ -320,7 +321,7 @@ class _SoundPageState extends State<SoundPage> {
               leading: GestureDetector(
                 key: Key('tone-drop-${m.id}'),
                 onTap: () => drop(s, m),
-                child: const Icon(CupertinoIcons.minus_circle_fill, color: Palette.tileRed, size: 22),
+                child: const Icon(Ic.remove, color: Palette.tileRed, size: 22),
               ),
               title: Text(m.name, maxLines: 1, overflow: TextOverflow.ellipsis),
               additionalInfo: Text(l.toneSeconds(((m.ms + 500) ~/ 1000).clamp(1, 5))),
@@ -437,7 +438,7 @@ class FocusPage extends StatelessWidget {
     return SettingsScaffold(
       title: l.focusSchedule,
       children: [
-        group(context, footer: l.focusInfo, [PrefSwitch('focus_on', title: l.focusSchedule)]),
+        group(context, footer: l.focusInfo, [PrefSwitch('focus_on', title: l.focusSchedule, subtitle: l.focusScheduleDesc)]),
         if (on) ...[
           group(context, [
             NavRow(key: const Key('focus-from'), title: l.focusFrom, value: shown('focus_from', '22:00'), onTap: () => pick('focus_from', '22:00')),

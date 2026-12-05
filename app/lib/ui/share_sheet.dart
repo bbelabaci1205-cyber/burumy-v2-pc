@@ -16,6 +16,7 @@ import 'common.dart';
 import 'glass.dart';
 import 'ios.dart';
 import 'wide.dart';
+import '../design/icons.dart';
 
 /// Shows the sheet; returns how many chats got the post (0 = none), or -1
 /// when only the link was copied.
@@ -108,7 +109,7 @@ class _ShareSheetState extends State<ShareSheet> {
                         child: GlassCircle(
                           key: const Key('share-close'),
                           onTap: () => Navigator.pop(context, 0),
-                          child: GlassCircle.icon(context, CupertinoIcons.xmark, size: Tokens.closeIcon),
+                          child: GlassCircle.icon(context, Ic.close, size: Tokens.closeIcon),
                         ),
                       ),
                       Text(
@@ -120,7 +121,7 @@ class _ShareSheetState extends State<ShareSheet> {
                         child: GlassCircle(
                           key: const Key('share-copy-link'),
                           onTap: copyLink,
-                          child: GlassCircle.icon(context, CupertinoIcons.link, size: Tokens.closeIcon),
+                          child: GlassCircle.icon(context, Ic.link, size: Tokens.closeIcon),
                         ),
                       ),
                     ],
@@ -128,7 +129,7 @@ class _ShareSheetState extends State<ShareSheet> {
                 ),
                 Padding(
                   padding: EdgeInsets.fromLTRB(Tokens.space[3], 0, Tokens.space[3], Tokens.space[1]),
-                  child: CupertinoSearchTextField(
+                  child: CupertinoSearchTextField(prefixIcon: const Icon(Ic.search), suffixIcon: const Icon(Ic.clear), 
                     key: const Key('share-search'),
                     borderRadius: const BorderRadius.all(Radius.circular(18)),
                     placeholder: l.searchChats,
@@ -159,7 +160,7 @@ class _ShareSheetState extends State<ShareSheet> {
                                 ),
                                 child: Container(
                                   decoration: BoxDecoration(shape: BoxShape.circle, color: p.card),
-                                  child: Icon(CupertinoIcons.plus, color: p.accent, size: Tokens.listIcon),
+                                  child: Icon(Ic.plus, color: p.accent, size: Tokens.listIcon),
                                 ),
                               ),
                               SizedBox(height: Tokens.space[0]),
@@ -212,7 +213,7 @@ class _ShareSheetState extends State<ShareSheet> {
                                           shape: BoxShape.circle,
                                           border: Border.all(color: p.card, width: 2),
                                         ),
-                                        child: Icon(CupertinoIcons.checkmark_alt, size: 14, color: p.onAccent),
+                                        child: Icon(Ic.check, size: 14, color: p.onAccent),
                                       ),
                                     ),
                                 ],
@@ -293,7 +294,7 @@ class ShareArrow extends StatelessWidget {
         width: size,
         height: size,
         decoration: BoxDecoration(color: p.incoming, shape: BoxShape.circle),
-        child: Icon(CupertinoIcons.arrowshape_turn_up_right_fill, size: 15, color: p.secondaryLabel),
+        child: Icon(Ic.forward, size: 15, color: p.secondaryLabel),
       ),
     );
   }

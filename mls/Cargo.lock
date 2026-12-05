@@ -276,9 +276,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
 
 [[package]]
+name = "burumy_admin_board"
+version = "0.1.0"
+dependencies = [
+ "burumy_ds",
+ "serde_json",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "burumy_ds"
 version = "0.1.0"
 dependencies = [
+ "argon2",
  "axum",
  "base64 0.22.1",
  "bhttp",
@@ -286,6 +296,7 @@ dependencies = [
  "burumy_mls_proto",
  "getrandom 0.2.17",
  "getrandom 0.4.3",
+ "hmac 0.12.1",
  "ohttp",
  "openmls_libcrux_crypto",
  "openmls_traits",
@@ -294,6 +305,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "sha1",
  "thiserror",
  "tokio",
  "tower",
@@ -3041,6 +3053,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9c187e0a369471c550af028cba56d4f4fa2a489ad28151ae95a4d340a2a8b782"
 dependencies = [
  "serde_core",
+]
+
+[[package]]
+name = "sha1"
+version = "0.10.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a978451301f4db1d02937a4ab3ccce137717b81826e79b7d49ffe3244a13c3b8"
+dependencies = [
+ "cfg-if",
+ "cpufeatures 0.2.17",
+ "digest 0.10.7",
 ]
 
 [[package]]

@@ -300,19 +300,22 @@ void main() {
     await t.enterText(find.byKey(const Key('password-again')), 'hide12345');
     await t.tap(find.byKey(const Key('password-save')));
     await t.pumpAndSettle();
+    // Right after a new hide password: what to hide, starting empty.
+    await t.tap(find.text('@hid:test'));
+    await t.pump();
+    await t.tap(find.byKey(const Key('quiet-save')));
+    await t.pumpAndSettle();
+    expect(fake.hideList, ['@hid:test']);
     await t.tap(find.byKey(const Key('lock-delete')));
     await t.pumpAndSettle();
     await t.enterText(find.byKey(const Key('password-new')), 'delete123');
     await t.enterText(find.byKey(const Key('password-again')), 'delete123');
     await t.tap(find.byKey(const Key('password-save')));
     await t.pumpAndSettle();
-    await t.tap(find.byKey(const Key('lock-list-0')));
-    await t.pumpAndSettle();
-    await t.tap(find.text('@hid:test'));
-    await t.pump();
     await t.tap(find.byKey(const Key('quiet-save')));
     await t.pumpAndSettle();
-    expect(find.text('1개 골랐어요'), findsOneWidget);
+    // No status or count on any row (Eric 12-04).
+    expect(find.textContaining('골랐어요'), findsNothing);
     fake.deleteList = ['@del:test'];
 
     // Lock. Wrong password says so; the hide password opens normally.
@@ -682,8 +685,8 @@ void main() {
     await t.tap(find.byKey(const Key('swipe-delete')));
     await t.pump();
     expect(find.text('우리 팀'), findsNothing);
-    expect(find.byKey(const Key('list-undo-bar')), findsOneWidget);
-    await t.tap(find.byKey(const Key('list-undo')));
+    expect(find.byKey(const Key('undo-countdown')), findsOneWidget);
+    await t.tap(find.byKey(const Key('undo-countdown-undo')));
     await t.pump(const Duration(seconds: 6));
     expect(fake.rooms.containsKey(g), isTrue);
     expect(find.text('우리 팀'), findsOneWidget);
@@ -1475,6 +1478,9 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('member-remove')));
     await t.pumpAndSettle();
+    // 되돌리기: it happens after the 5 seconds.
+    await t.pump(const Duration(seconds: 5));
+    await t.pumpAndSettle();
     expect((await fake.members(team)).map((m) => m.userId), isNot(contains('@mina:test')));
     await t.tap(find.byKey(const Key('back')).last);
     await t.pumpAndSettle();
@@ -1565,6 +1571,9 @@ void main() {
     await t.ensureVisible(find.byKey(const Key('menu-close-poll')));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('menu-close-poll')));
+    await t.pumpAndSettle();
+    // 되돌리기: it happens after the 5 seconds.
+    await t.pump(const Duration(seconds: 5));
     await t.pumpAndSettle();
     expect(find.text('마감된 투표'), findsOneWidget);
     expect(find.text('100%'), findsOneWidget);

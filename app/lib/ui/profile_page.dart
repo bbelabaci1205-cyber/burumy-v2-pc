@@ -15,6 +15,7 @@ import 'package:intl/intl.dart';
 import '../core/app_state.dart';
 import '../core/looks.dart';
 import '../core/features.dart';
+import '../core/quiet_fold.dart';
 import '../core/group_tools.dart';
 import '../ui/emoji_status.dart' show StatusMark;
 import '../core/error_log.dart';
@@ -61,11 +62,14 @@ import 'formatting.dart' show plainText;
 import 'new_chat_page.dart' show MembersPage;
 import 'room_rules_pages.dart';
 import 'stories.dart';
+import 'quiet_fold_ui.dart' show toggleQuietFold;
 import 'story_camera.dart' show StoryCameraPage;
 import 'story_keep.dart';
 import 'verify_page.dart';
 import 'ios_route.dart';
+import 'undo.dart';
 import 'wide.dart';
+import '../design/icons.dart';
 
 /// Round photo, or the initial-letter avatar when there is no photo.
 class PhotoAvatar extends StatelessWidget {
@@ -368,7 +372,7 @@ class _ProfilePageState extends State<ProfilePage> {
               NavRow(
                 key: const Key('profile-look'),
                 color: Palette.tilePink,
-                icon: CupertinoIcons.sparkles,
+                icon: Ic.sparkle,
                 title: l.personLook,
                 page: (_) => const PersonLookPage(),
               ),
@@ -384,7 +388,7 @@ class _ProfilePageState extends State<ProfilePage> {
             children: [
               IosTile(
                 key: const Key('profile-birthday'),
-                leading: iconTile(Palette.tilePink, CupertinoIcons.gift_fill),
+                leading: iconTile(Palette.tilePink, Ic.gift),
                 title: Text(l.birthday),
                 additionalInfo: Text(birthdayText(l, s.pref('me_birthday', '')) ?? l.birthdayAdd),
                 trailing: const IosChevron(),
@@ -397,7 +401,7 @@ class _ProfilePageState extends State<ProfilePage> {
             children: [
               IosTile(
                 key: const Key('profile-kept-stories'),
-                leading: iconTile(Palette.tileOrange, CupertinoIcons.square_grid_2x2_fill),
+                leading: iconTile(Palette.tileOrange, Ic.grid),
                 title: Text(l.skKeptMine),
                 additionalInfo: Text('${s.keptStories.where((x) => x.mine && !x.group).length}'),
                 trailing: const IosChevron(),
@@ -410,10 +414,10 @@ class _ProfilePageState extends State<ProfilePage> {
             children: [
               IosTile(
                 key: const Key('profile-id'),
-                leading: iconTile(Palette.tileGrey, CupertinoIcons.at),
+                leading: iconTile(Palette.tileGrey, Ic.at),
                 title: Text(l.myId),
                 additionalInfo: Text(copied ? l.copied : id),
-                trailing: Icon(CupertinoIcons.doc_on_doc, size: Tokens.listIconSmall, color: p.secondaryLabel),
+                trailing: Icon(Ic.copy, size: Tokens.listIconSmall, color: p.secondaryLabel),
                 onTap: () async {
                   await Clipboard.setData(ClipboardData(text: id));
                   if (mounted) setState(() => copied = true);
@@ -723,16 +727,44 @@ class _ChatInfoPageState extends State<ChatInfoPage> {
           await b.setMemberLevel(widget.roomId, m.userId, 100);
           await b.setRoomConfig(widget.roomId, 'handover', {'to': m.userId, 'until': b.clock.add(Duration(days: days)).millisecondsSinceEpoch});
           await s.logMod(widget.roomId, 'handover', m.name);
-        case 'remove':
-          await b.removeMember(widget.roomId, m.userId);
-        case 'ban':
-          await b.setBanned(widget.roomId, m.userId, true);
-          if (mounted) await AppScope.read(context).logMod(widget.roomId, 'banned', m.name);
-        case 'wipe':
-          // 협박 공격 막기: everything this person wrote goes, then they're out
-          // for good (an attack account posts many things, often long ago).
-          final n = await wipeUser(b, widget.roomId, m.userId);
-          if (mounted) await AppScope.read(context).logMod(widget.roomId, 'wiped', m.name, '$n');
+        case 'remove' || 'ban' || 'wipe':
+          // 되돌리기: they leave the list now; the server hears after 5 s.
+          final app = AppScope.read(context);
+          final room = widget.roomId;
+          setState(() => members = [
+            for (final x in members)
+              if (x.userId != m.userId) x,
+          ]);
+          Undo.later(
+            context,
+            switch (pick) {
+              'remove' => l.undoRemoveMemberIn,
+              'ban' => l.undoBanIn,
+              _ => l.undoWipeIn,
+            },
+            () async {
+              try {
+                switch (pick) {
+                  case 'remove':
+                    await b.removeMember(room, m.userId);
+                  case 'ban':
+                    await b.setBanned(room, m.userId, true);
+                    await app.logMod(room, 'banned', m.name);
+                  default:
+                    // 협박 공격 막기: everything this person wrote goes, then
+                    // they're out for good (an attack account posts many
+                    // things, often long ago).
+                    final n = await wipeUser(b, room, m.userId);
+                    await app.logMod(room, 'wiped', m.name, '$n');
+                }
+              } catch (_) {}
+              if (mounted) await loadRoom();
+            },
+            onUndo: () {
+              if (mounted) unawaited(loadRoom());
+            },
+          );
+          return;
       }
     } catch (_) {
       if (mounted) showStoryToast(context, l.saveFailed);
@@ -782,18 +814,47 @@ class _ChatInfoPageState extends State<ChatInfoPage> {
   @override
   void dispose() {
     timer?.cancel();
+    // 되돌리기: going back while the 5 seconds run still does it.
+    if (waiting != null) unawaited(commit());
     super.dispose();
+  }
+
+  /// What the running 5-second countdown will do (leave, delete, delete
+  /// for both). Runs at once if the app goes away first.
+  Future<void> Function()? waiting;
+
+  void wait(Future<void> Function() run) {
+    waiting = run;
+    Undo.hold(this, commit);
+  }
+
+  /// 되돌리기 pressed: nothing happens.
+  void dropWait() {
+    timer?.cancel();
+    waiting = null;
+    Undo.release(this);
+  }
+
+  Future<void> commit() async {
+    timer?.cancel();
+    final run = waiting;
+    waiting = null;
+    Undo.release(this);
+    if (mounted) setState(() => leaving = removing = deleting = null);
+    if (run != null) await run();
   }
 
   void startLeave() {
     final s = AppScope.of(context);
     final nav = paneNav(context);
+    wait(() async {
+      await s.backend.leave(widget.roomId);
+      await s.refresh();
+    });
     setState(() => leaving = 5);
     timer = Timer.periodic(const Duration(seconds: 1), (t) async {
       if (leaving! > 1) return setState(() => leaving = leaving! - 1);
-      t.cancel();
-      await s.backend.leave(widget.roomId);
-      await s.refresh();
+      await commit();
       nav.popUntil((r) => r.isFirst);
     });
   }
@@ -802,12 +863,14 @@ class _ChatInfoPageState extends State<ChatInfoPage> {
   void startDeleteRoom() {
     final s = AppScope.of(context);
     final nav = paneNav(context);
+    wait(() async {
+      await deleteRoom(s.backend, widget.roomId);
+      await s.refresh();
+    });
     setState(() => removing = 5);
     timer = Timer.periodic(const Duration(seconds: 1), (t) async {
       if (removing! > 1) return setState(() => removing = removing! - 1);
-      t.cancel();
-      await deleteRoom(s.backend, widget.roomId);
-      await s.refresh();
+      await commit();
       nav.popUntil((r) => r.isFirst);
     });
   }
@@ -846,12 +909,14 @@ class _ChatInfoPageState extends State<ChatInfoPage> {
   void startDeleteForBoth() {
     final s = AppScope.of(context);
     final nav = paneNav(context);
+    wait(() async {
+      await s.backend.deleteForBoth(widget.roomId);
+      await s.refresh();
+    });
     setState(() => deleting = 5);
     timer = Timer.periodic(const Duration(seconds: 1), (t) async {
       if (deleting! > 1) return setState(() => deleting = deleting! - 1);
-      t.cancel();
-      await s.backend.deleteForBoth(widget.roomId);
-      await s.refresh();
+      await commit();
       nav.popUntil((r) => r.isFirst);
     });
   }
@@ -937,6 +1002,9 @@ class _ChatInfoPageState extends State<ChatInfoPage> {
     // 557: in a 1:1 only the one who turned it on may turn it off.
     final lockedByOther = Features.chatSafety && !mayTurnProtectOff(rc, direct: direct, me: s.backend.userId ?? '');
     final trusted = direct && Safety.friends(s.settings).contains(other);
+    // 조용한 목록 (Eric 2026-12-04): this chat folds at the list's bottom.
+    final chat = Features.quietFold ? s.chats.where((c) => c.roomId == widget.roomId && c.roomId != s.savedRoomId).firstOrNull : null;
+    final inQuiet = chat != null && QuietFold.on(s) && QuietFold.covers(s, chat);
     if (!mounted) return;
     final pick = await showCupertinoModalPopup<String>(
       useRootNavigator: !Wide.on,
@@ -949,6 +1017,12 @@ class _ChatInfoPageState extends State<ChatInfoPage> {
             onPressed: () => Navigator.pop(c, 'protect'),
             child: Text(lockedByOther ? l.protectByOther : (protect ? l.protectOff : l.protectOn)),
           ),
+          if (chat != null)
+            CupertinoActionSheetAction(
+              key: const Key('more-quiet'),
+              onPressed: () => Navigator.pop(c, 'quiet'),
+              child: Text(inQuiet ? l.quietFoldRemove : l.quietFoldAdd),
+            ),
           CupertinoActionSheetAction(key: const Key('more-clear'), onPressed: () => Navigator.pop(c, 'clear'), child: Text(l.clearChat)),
           // 다른 앱 대화 가져오기 (tips 244 + 254): into this chat.
           if (Features.chatImport && canImport)
@@ -990,6 +1064,8 @@ class _ChatInfoPageState extends State<ChatInfoPage> {
     );
     if (!mounted || pick == null) return;
     switch (pick) {
+      case 'quiet':
+        if (chat != null) await toggleQuietFold(context, chat);
       case 'new-group':
         final me = s.backend.userId;
         final people = [
@@ -1074,8 +1150,8 @@ class _ChatInfoPageState extends State<ChatInfoPage> {
             cancelButton: CupertinoActionSheetAction(onPressed: () => Navigator.pop(c), child: Text(l.cancel)),
           ),
         );
-        if (ok == true) {
-          await s.setPref('cleared:${widget.roomId}', '${DateTime.now().millisecondsSinceEpoch}');
+        if (ok == true && mounted) {
+          await clearChatWithUndo(context, widget.roomId);
           if (mounted) setState(() => shared = const []);
         }
       case 'block':
@@ -1240,16 +1316,16 @@ class _ChatInfoPageState extends State<ChatInfoPage> {
         child: Row(
           children: [
             if (!widget.isGroup && !widget.isChannel) ...[
-              act('info-voice-call', CupertinoIcons.phone_fill, l.callVoice, () => startCall(context, widget.roomId, widget.title, video: false)),
+              act('info-voice-call', Ic.phoneOn, l.callVoice, () => startCall(context, widget.roomId, widget.title, video: false)),
               gap,
-              act('info-video-call', CupertinoIcons.video_camera_solid, l.callVideo, () => startCall(context, widget.roomId, widget.title, video: true)),
+              act('info-video-call', Ic.video, l.callVideo, () => startCall(context, widget.roomId, widget.title, video: true)),
               gap,
             ],
-            act('info-mute', muted ? CupertinoIcons.bell_fill : CupertinoIcons.bell_slash_fill, muted ? l.chatUnmute : l.chatMute, toggleMute),
+            act('info-mute', muted ? Ic.bell : Ic.bellOff, muted ? l.chatUnmute : l.chatMute, toggleMute),
             gap,
-            act('info-search', CupertinoIcons.search, l.searchInChat, () => Navigator.pop(context, 'search')),
+            act('info-search', Ic.search, l.searchInChat, () => Navigator.pop(context, 'search')),
             gap,
-            act('info-more', CupertinoIcons.ellipsis, l.more, () => openMore(other)),
+            act('info-more', Ic.more, l.more, () => openMore(other)),
           ],
         ),
       );
@@ -1367,7 +1443,7 @@ class _ChatInfoPageState extends State<ChatInfoPage> {
                             child: SizedBox(
                               width: Tokens.closeButton,
                               height: Tokens.closeButton,
-                              child: Icon(CupertinoIcons.qrcode, color: p.accent, size: Tokens.listIcon),
+                              child: Icon(Ic.qrCode, color: p.accent, size: Tokens.listIcon),
                             ),
                           ),
                     onTap: () async {
@@ -1421,7 +1497,7 @@ class _ChatInfoPageState extends State<ChatInfoPage> {
                       key: const Key('info-add-member'),
                       leadingSize: Tokens.memberAvatar,
                       padding: EdgeInsets.symmetric(horizontal: Tokens.space[3]),
-                      leading: Icon(CupertinoIcons.person_badge_plus, color: p.accent, size: Tokens.tabIcon),
+                      leading: Icon(Ic.userPlus, color: p.accent, size: Tokens.tabIcon),
                       title: Text(l.addMembers, style: TextStyle(color: p.accent)),
                       onTap: addMembers,
                     ),
@@ -1430,7 +1506,7 @@ class _ChatInfoPageState extends State<ChatInfoPage> {
                       key: const Key('info-invites-blocked'),
                       leadingSize: Tokens.memberAvatar,
                       padding: EdgeInsets.symmetric(horizontal: Tokens.space[3]),
-                      leading: Icon(CupertinoIcons.link, color: p.accent, size: Tokens.tabIcon),
+                      leading: Icon(Ic.link, color: p.accent, size: Tokens.tabIcon),
                       title: Text(l.invitesBlockedRow(inviteBlocked.length), style: TextStyle(color: p.accent)),
                       trailing: const IosChevron(),
                       onTap: sendLinksToBlocked,
@@ -1441,7 +1517,7 @@ class _ChatInfoPageState extends State<ChatInfoPage> {
                       key: const Key('info-my-tag'),
                       leadingSize: Tokens.memberAvatar,
                       padding: EdgeInsets.symmetric(horizontal: Tokens.space[3]),
-                      leading: Icon(CupertinoIcons.tag, color: p.accent, size: Tokens.tabIcon),
+                      leading: Icon(Ic.tag, color: p.accent, size: Tokens.tabIcon),
                       title: Text((ownTags[me] ?? '').isEmpty ? l.myTagAdd : l.myTag, style: TextStyle(color: p.accent)),
                       additionalInfo: (ownTags[me] ?? '').isEmpty ? null : Text(ownTags[me]!),
                       trailing: const IosChevron(),
@@ -1491,7 +1567,7 @@ class _ChatInfoPageState extends State<ChatInfoPage> {
                             child: SizedBox(
                               width: Tokens.closeButton,
                               height: Tokens.closeButton,
-                              child: Icon(CupertinoIcons.qrcode, color: p.accent, size: Tokens.listIcon),
+                              child: Icon(Ic.qrCode, color: p.accent, size: Tokens.listIcon),
                             ),
                           ),
                     onTap: () async {
@@ -1566,7 +1642,7 @@ class _ChatInfoPageState extends State<ChatInfoPage> {
                   if (AppScope.of(context).communityOf(widget.roomId) case final com?)
                     IosTile(
                       key: const Key('info-community'),
-                      leading: iconTile(p.tileGreen, CupertinoIcons.person_3_fill),
+                      leading: iconTile(p.tileGreen, Ic.group),
                       title: Text(l.community),
                       additionalInfo: Text(com.name),
                       trailing: const IosChevron(),
@@ -1575,7 +1651,7 @@ class _ChatInfoPageState extends State<ChatInfoPage> {
                   else if (isAdmin)
                     IosTile(
                       key: const Key('info-community-add'),
-                      leading: iconTile(p.tileGreen, CupertinoIcons.person_3_fill),
+                      leading: iconTile(p.tileGreen, Ic.group),
                       title: Text(l.communityAdd),
                       trailing: const IosChevron(),
                       onTap: () async {
@@ -1586,7 +1662,7 @@ class _ChatInfoPageState extends State<ChatInfoPage> {
                   if (isAdmin)
                     IosTile(
                       key: const Key('info-invite-link'),
-                      leading: iconTile(Palette.tileIndigo, CupertinoIcons.link),
+                      leading: iconTile(Palette.tileIndigo, Ic.link),
                       title: Text(l.linkTitle),
                       additionalInfo: Text(link.public ? l.linkPublic : l.linkPrivate),
                       trailing: const IosChevron(),
@@ -1603,7 +1679,7 @@ class _ChatInfoPageState extends State<ChatInfoPage> {
                   if (isAdmin)
                     IosTile(
                       key: const Key('info-group-story'),
-                      leading: iconTile(Palette.tilePink, CupertinoIcons.plus_circle_fill),
+                      leading: iconTile(Palette.tilePink, Ic.plusCircle),
                       title: Text(widget.isChannel ? l.skChannelStoryNew : l.skGroupStoryNew),
                       trailing: const IosChevron(),
                       onTap: () async {
@@ -1614,7 +1690,7 @@ class _ChatInfoPageState extends State<ChatInfoPage> {
                   if (isAdmin && requests > 0)
                     IosTile(
                       key: const Key('info-requests'),
-                      leading: iconTile(Palette.tileBlue, CupertinoIcons.person_2_fill),
+                      leading: iconTile(Palette.tileBlue, Ic.people),
                       title: Text(l.joinRequests),
                       additionalInfo: Text('$requests'),
                       trailing: const IosChevron(),
@@ -1627,7 +1703,7 @@ class _ChatInfoPageState extends State<ChatInfoPage> {
                   if (!widget.isChannel)
                     IosTile(
                       key: const Key('info-my-name'),
-                      leading: iconTile(Palette.tileTeal, CupertinoIcons.person_crop_circle_fill),
+                      leading: iconTile(Palette.tileTeal, Ic.contactsOn),
                       title: Text(l.roomName),
                       additionalInfo: Text(myRoomName),
                       trailing: const IosChevron(),
@@ -1644,7 +1720,7 @@ class _ChatInfoPageState extends State<ChatInfoPage> {
                   if (!widget.isChannel)
                     IosTile(
                       key: const Key('info-my-photo'),
-                      leading: iconTile(Palette.tilePink, CupertinoIcons.photo_fill),
+                      leading: iconTile(Palette.tilePink, Ic.image),
                       title: Text(l.roomPhotoMine),
                       trailing: Avatar(
                         name: myRoomName.isEmpty ? displayId(AppScope.of(context).backend.userId ?? '') : myRoomName,
@@ -1657,7 +1733,7 @@ class _ChatInfoPageState extends State<ChatInfoPage> {
                   if (isAdmin)
                     IosTile(
                       key: const Key('info-tools'),
-                      leading: iconTile(Palette.tileBlue, CupertinoIcons.shield_lefthalf_fill),
+                      leading: iconTile(Palette.tileBlue, Ic.privacy),
                       title: Text(l.manageTools),
                       trailing: const IosChevron(),
                       onTap: openTools,
@@ -1665,7 +1741,7 @@ class _ChatInfoPageState extends State<ChatInfoPage> {
                   if (rules.isNotEmpty)
                     IosTile(
                       key: const Key('info-rules'),
-                      leading: iconTile(Palette.tileOrange, CupertinoIcons.doc_text_fill),
+                      leading: iconTile(Palette.tileOrange, Ic.fileText),
                       title: Text(l.roomRules),
                       trailing: const IosChevron(),
                       onTap: () => Navigator.of(context).push(IosPageRoute(fullscreenDialog: true, builder: (_) => RulesSheet(rules: rules))),
@@ -1678,7 +1754,7 @@ class _ChatInfoPageState extends State<ChatInfoPage> {
                 if (direct && other != null)
                   IosTile(
                     key: const Key('info-encryption'),
-                    leading: iconTile(p.tileGreen, CupertinoIcons.lock_fill),
+                    leading: iconTile(p.tileGreen, Ic.lock),
                     title: Text(l.encryption),
                     additionalInfo: Text(peerVerified ? l.encVerified : l.encNotVerified),
                     trailing: const IosChevron(),
@@ -1693,7 +1769,7 @@ class _ChatInfoPageState extends State<ChatInfoPage> {
                   ),
                 IosTile(
                   key: const Key('info-theme'),
-                  leading: iconTile(Palette.tileCyan, CupertinoIcons.paintbrush_fill),
+                  leading: iconTile(Palette.tileCyan, Ic.brush),
                   title: Text(l.chatThemeHere),
                   additionalInfo: Text(themeHere),
                   trailing: const IosChevron(),
@@ -1707,7 +1783,7 @@ class _ChatInfoPageState extends State<ChatInfoPage> {
                 if (!direct && isAdmin)
                   IosTile(
                     key: const Key('info-room-look'),
-                    leading: iconTile(Palette.tilePink, CupertinoIcons.sparkles),
+                    leading: iconTile(Palette.tilePink, Ic.sparkle),
                     title: Text(l.roomLook),
                     trailing: const IosChevron(),
                     onTap: () async {
@@ -1726,13 +1802,13 @@ class _ChatInfoPageState extends State<ChatInfoPage> {
             IosSection(
               footer: sectionFooter(context, l.veilBothInfo),
               children: [
-                PrefSwitch('veil_dots:${widget.roomId}', title: l.veilDots, icon: CupertinoIcons.sparkles, color: Palette.tileIndigo),
-                PrefSwitch('veil_blur:${widget.roomId}', title: l.veilBlur, icon: CupertinoIcons.eye_slash_fill, color: Palette.tileGrey),
+                PrefSwitch('veil_dots:${widget.roomId}', title: l.veilDots, icon: Ic.sparkle, color: Palette.tileIndigo),
+                PrefSwitch('veil_blur:${widget.roomId}', title: l.veilBlur, icon: Ic.eyeSlash, color: Palette.tileGrey),
               ],
             ),
             if (!widget.isChannel)
               IosSection(
-                children: [PrefSwitch('send_read:${widget.roomId}', title: l.readHere, icon: CupertinoIcons.checkmark_alt, color: p.tileGreen, fallback: true)],
+                children: [PrefSwitch('send_read:${widget.roomId}', title: l.readHere, icon: Ic.check, color: p.tileGreen, fallback: true)],
               ),
             // PC에서 숨기기 (2026-12-03): on my phone only.
             if (pcHidden != null)
@@ -1740,7 +1816,7 @@ class _ChatInfoPageState extends State<ChatInfoPage> {
                 footer: sectionFooter(context, l.pcHideInfo),
                 children: [
                   IosTile(
-                    leading: iconTile(Palette.tileBlue, CupertinoIcons.device_laptop),
+                    leading: iconTile(Palette.tileBlue, Ic.laptop),
                     title: Text(l.pcHide),
                     trailing: IosSwitch(key: const Key('info-pc-hide'), value: pcHidden!, activeTrackColor: p.accent, onChanged: setPcHidden),
                   ),
@@ -1775,7 +1851,7 @@ class _ChatInfoPageState extends State<ChatInfoPage> {
                   if (deleting == null)
                     IosTile(
                       key: const Key('delete-both'),
-                      leading: iconTile(Palette.tileRed, CupertinoIcons.trash),
+                      leading: iconTile(Palette.tileRed, Ic.trash),
                       title: Text(l.deleteForBoth, style: const TextStyle(color: Palette.tileRed)),
                       onTap: leaving == null ? startDeleteForBoth : null,
                     )
@@ -1787,7 +1863,7 @@ class _ChatInfoPageState extends State<ChatInfoPage> {
                         key: const Key('delete-undo'),
                         padding: EdgeInsets.zero,
                         onPressed: () {
-                          timer?.cancel();
+                          dropWait();
                           setState(() => deleting = null);
                         },
                         child: Text(l.undo),
@@ -1802,7 +1878,7 @@ class _ChatInfoPageState extends State<ChatInfoPage> {
                   if (removing == null)
                     IosTile(
                       key: const Key('delete-room'),
-                      leading: iconTile(Palette.tileRed, CupertinoIcons.trash),
+                      leading: iconTile(Palette.tileRed, Ic.trash),
                       title: Text(widget.isChannel ? l.deleteChannel : l.deleteGroup, style: const TextStyle(color: Palette.tileRed)),
                       onTap: leaving == null ? askDeleteRoom : null,
                     )
@@ -1814,7 +1890,7 @@ class _ChatInfoPageState extends State<ChatInfoPage> {
                         key: const Key('delete-room-undo'),
                         padding: EdgeInsets.zero,
                         onPressed: () {
-                          timer?.cancel();
+                          dropWait();
                           setState(() => removing = null);
                         },
                         child: Text(l.undo),
@@ -1827,7 +1903,7 @@ class _ChatInfoPageState extends State<ChatInfoPage> {
                 if (leaving == null)
                   IosTile(
                     key: const Key('leave'),
-                    leading: iconTile(Palette.tileRed, CupertinoIcons.square_arrow_right),
+                    leading: iconTile(Palette.tileRed, Ic.openOut),
                     title: Text(widget.isChannel ? l.leaveChannel : l.leaveChat, style: const TextStyle(color: Palette.tileRed)),
                     onTap: deleting == null && removing == null ? startLeave : null,
                   )
@@ -1839,7 +1915,7 @@ class _ChatInfoPageState extends State<ChatInfoPage> {
                       key: const Key('leave-undo'),
                       padding: EdgeInsets.zero,
                       onPressed: () {
-                        timer?.cancel();
+                        dropWait();
                         setState(() => leaving = null);
                       },
                       child: Text(l.undo),
@@ -1907,7 +1983,7 @@ class SavedHereList extends StatelessWidget {
         for (final m in msgs)
           IosTile(
             key: Key('saved-here-${m.id}'),
-            leading: iconTile(Palette.tileBlue, CupertinoIcons.bookmark_fill),
+            leading: iconTile(Palette.tileBlue, Ic.bookmark),
             title: Text(
               '${tags[m.id] == null ? '' : '${tags[m.id]} '}${previewText(context, kind: m.kind, body: m.body, caption: m.caption)}',
               maxLines: 2,
@@ -1968,7 +2044,7 @@ class SharedList extends StatelessWidget {
           for (final m in list)
             IosTile(
               key: Key('shared-${m.id}'),
-              leading: iconTile(p.tileGreen, CupertinoIcons.chart_bar_fill),
+              leading: iconTile(p.tileGreen, Ic.chartBar),
               title: Text(m.poll!.question, maxLines: 2, overflow: TextOverflow.ellipsis),
               subtitle: Text(
                 '${DateFormat.yMMMd(Localizations.localeOf(context).languageCode).format(m.time)} · ${m.poll!.closed ? l.pollClosedShort : l.pollVoters(m.poll!.voters)}',
@@ -1983,7 +2059,7 @@ class SharedList extends StatelessWidget {
         for (final m in list)
           IosTile(
             key: Key('shared-${m.id}'),
-            leading: iconTile(tab == 1 ? Palette.tileBlue : Palette.tileOrange, tab == 1 ? CupertinoIcons.doc_fill : CupertinoIcons.link),
+            leading: iconTile(tab == 1 ? Palette.tileBlue : Palette.tileOrange, tab == 1 ? Ic.file : Ic.link),
             title: Text(tab == 1 ? (m.body ?? '') : _link.firstMatch(m.body ?? '')!.group(0)!, maxLines: 1, overflow: TextOverflow.ellipsis),
             subtitle: Text(DateFormat.yMMMd(Localizations.localeOf(context).languageCode).format(m.time), style: Tokens.caption.style),
             onTap: tab == 2 ? () => openWebLink(context, _link.firstMatch(m.body ?? '')!.group(0)!) : null,
@@ -2018,7 +2094,7 @@ class _SharedThumbState extends State<SharedThumb> {
       child: ColoredBox(
         color: p.card,
         child: bytes == null
-            ? Icon(CupertinoIcons.play_fill, color: p.secondaryLabel)
+            ? Icon(Ic.play, color: p.secondaryLabel)
             : FutureBuilder<List<int>>(
                 future: bytes,
                 builder: (_, b) => b.hasData ? Image.memory(Uint8List.fromList(b.data!), fit: BoxFit.cover) : const SizedBox.expand(),
@@ -2125,7 +2201,7 @@ class _ContactEditPageState extends State<ContactEditPage> {
       navigationBar: GlassTopBar.nav(
         leading: const GlassBack(close: true),
         middle: Text(l.contactEdit),
-        trailing: AccentCircle(key: const Key('contact-save'), icon: CupertinoIcons.checkmark_alt, onTap: save),
+        trailing: AccentCircle(key: const Key('contact-save'), icon: Ic.check, onTap: save),
         backgroundColor: p.background,
         border: null,
       ),
@@ -2151,7 +2227,7 @@ class _ContactEditPageState extends State<ContactEditPage> {
               children: [
                 IosTile(
                   key: const Key('contact-photo'),
-                  leading: Icon(CupertinoIcons.camera, color: p.accent, size: Tokens.listIcon),
+                  leading: Icon(Ic.camera, color: p.accent, size: Tokens.listIcon),
                   title: Text(l.contactPhotoSet(widget.name), style: TextStyle(color: p.accent)),
                   onTap: pickPhoto,
                 ),
@@ -2159,14 +2235,14 @@ class _ContactEditPageState extends State<ContactEditPage> {
                 if (Features.profile)
                   IosTile(
                     key: const Key('contact-photo-suggest'),
-                    leading: Icon(CupertinoIcons.person_crop_circle_badge_plus, color: p.accent, size: Tokens.listIcon),
+                    leading: Icon(Ic.personAdd, color: p.accent, size: Tokens.listIcon),
                     title: Text(l.photoSuggest(widget.name), style: TextStyle(color: p.accent)),
                     onTap: () => suggestPhoto(context, widget.userId),
                   ),
                 if (hasPhoto)
                   IosTile(
                     key: const Key('contact-photo-remove'),
-                    leading: Icon(CupertinoIcons.trash, color: Palette.tileRed, size: Tokens.listIcon),
+                    leading: Icon(Ic.trash, color: Palette.tileRed, size: Tokens.listIcon),
                     title: Text(l.contactPhotoRemove, style: const TextStyle(color: Palette.tileRed)),
                     onTap: () async {
                       await setMyPhotoFor(s, widget.userId, null);
@@ -2580,7 +2656,7 @@ class _AddMembersPageState extends State<AddMembersPage> {
                           title: Text(aliasOf(s, c.userId).isEmpty ? c.name : aliasOf(s, c.userId)),
                           subtitle: Text(displayId(c.userId), style: Tokens.caption.style),
                           trailing: Icon(
-                            chosen.contains(c.userId) ? CupertinoIcons.checkmark_circle_fill : CupertinoIcons.circle,
+                            chosen.contains(c.userId) ? Ic.picked : Ic.circle,
                             color: chosen.contains(c.userId) ? p.accent : p.secondaryLabel,
                           ),
                           onTap: () => setState(() => chosen.contains(c.userId) ? chosen.remove(c.userId) : chosen.add(c.userId)),

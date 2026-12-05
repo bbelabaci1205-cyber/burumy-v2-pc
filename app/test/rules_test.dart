@@ -79,6 +79,12 @@ void main() {
           // Message effects (tip 451): each effect's Korean name and the
           // words that find it in the picker, beside the English ones.
           path.endsWith('core/effects.dart') ||
+          // 통합 검색: Korean words that find a feature (never shown).
+          path.endsWith('ui/search_features.dart') ||
+          // 새 엔진 미리보기: the stand-in contents of a file that has none.
+          path.endsWith('demo/mls_world.dart') ||
+          // AI 친구: what the model is told (never shown on screen).
+          path.endsWith('core/ai_friend.dart') ||
           // AI 편집기: words a style may not ask for, and the demo's fixed answers.
           path.endsWith('core/ai_styles.dart') ||
           path.endsWith('demo/demo_ai.dart') ||

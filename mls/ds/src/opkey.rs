@@ -12,7 +12,7 @@ use openmls_traits::{
     types::{HpkeAeadType, HpkeCiphertext, HpkeConfig, HpkeKdfType, HpkeKemType},
 };
 
-const OP_SEAL: HpkeConfig = HpkeConfig(HpkeKemType::XWingKemDraft6, HpkeKdfType::HkdfSha256, HpkeAeadType::ChaCha20Poly1305);
+pub(crate) const OP_SEAL: HpkeConfig = HpkeConfig(HpkeKemType::XWingKemDraft6, HpkeKdfType::HkdfSha256, HpkeAeadType::ChaCha20Poly1305);
 
 /// A service's key: made from 32 secret random bytes (the key file).
 pub struct OpKey {
@@ -55,6 +55,16 @@ impl OpKey {
         let n = u32::from_be_bytes(p.get(..4)?.try_into().ok()?) as usize;
         p.get(4..4 + n).map(<[u8]>::to_vec)
     }
+}
+
+/// Seal padded bytes to a service key (what phones do; tests and the
+/// practice board use it).
+pub fn seal_to(public: &[u8], magic: &[u8], info: &[u8], plain: &[u8], pad: usize) -> Option<Vec<u8>> {
+    let mut padded = (plain.len() as u32).to_be_bytes().to_vec();
+    padded.extend_from_slice(plain);
+    padded.resize(padded.len().div_ceil(pad) * pad, 0);
+    let ct = CryptoProvider::new().ok()?.hpke_seal(OP_SEAL, public, info, &[], &padded).ok()?;
+    Some(burumy_mls_proto::op_frame(magic, ct.kem_output.as_slice(), ct.ciphertext.as_slice()))
 }
 
 pub fn hex(b: &[u8]) -> String {

@@ -42,17 +42,40 @@ class GateQuestion {
   static List<GateQuestion> listFrom(Map<String, dynamic> cfg) => [for (final v in (cfg['join_questions'] as List? ?? const []).take(max)) ?fromJson(v)];
 }
 
+/// What someone with the link sees before asking to come in: the room's
+/// rules to agree to (may be empty) and the questions (may be empty).
+class GateIntro {
+  const GateIntro({this.questions = const [], this.terms = ''});
+  final List<GateQuestion> questions;
+  final String terms;
+
+  bool get empty => questions.isEmpty && terms.trim().isEmpty;
+
+  /// The link card's JSON: a plain list of questions, or
+  /// {"qs": [...], "terms": "..."} when there are rules to agree to.
+  static GateIntro? fromJson(Object? v) {
+    final list = v is Map ? v['qs'] : v;
+    final terms = v is Map ? (v['terms'] as String? ?? '').trim() : '';
+    final r = GateIntro(questions: [for (final x in (list is List ? list : const [])) ?GateQuestion.fromJson(x)], terms: terms);
+    return r.empty ? null : r;
+  }
+}
+
 /// The helper's switches for one room.
 class GateSettings {
-  const GateSettings({this.on = false, this.needAnswers = true, this.words = const [], this.ai = false, this.about = ''});
+  const GateSettings({this.on = false, this.needAnswers = true, this.words = const [], this.ai = false, this.about = '', this.terms = ''});
   final bool on;
   final bool needAnswers;
   final List<String> words;
   final bool ai;
   final String about;
 
+  /// Rules people agree to before the questions ('' = none).
+  final String terms;
+
   static const wordsMax = 30;
   static const aboutMax = 300;
+  static const termsMax = 1000;
 
   factory GateSettings.from(Map<String, dynamic> cfg) {
     final g = cfg['gate'];
@@ -66,11 +89,18 @@ class GateSettings {
       ],
       ai: g['ai'] == true,
       about: (g['about'] as String?) ?? '',
+      terms: (g['terms'] as String?) ?? '',
     );
   }
 
-  GateSettings copyWith({bool? on, bool? needAnswers, List<String>? words, bool? ai, String? about}) =>
-      GateSettings(on: on ?? this.on, needAnswers: needAnswers ?? this.needAnswers, words: words ?? this.words, ai: ai ?? this.ai, about: about ?? this.about);
+  GateSettings copyWith({bool? on, bool? needAnswers, List<String>? words, bool? ai, String? about, String? terms}) => GateSettings(
+    on: on ?? this.on,
+    needAnswers: needAnswers ?? this.needAnswers,
+    words: words ?? this.words,
+    ai: ai ?? this.ai,
+    about: about ?? this.about,
+    terms: terms ?? this.terms,
+  );
 
   Map<String, Object> toJson() => {
     'on': on,
@@ -78,6 +108,7 @@ class GateSettings {
     if (words.isNotEmpty) 'words': words,
     if (ai) 'ai': true,
     if (about.trim().isNotEmpty) 'about': about.trim(),
+    if (terms.trim().isNotEmpty) 'terms': terms.trim(),
   };
 }
 

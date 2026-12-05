@@ -155,6 +155,39 @@ void main() {
     expect(find.text('1y'), findsWidgets);
   });
 
+  testWidgets('auto-delete by kind: 1:1 / group / channel (Eric 12-04)', (t) async {
+    final (b, s) = await app(t);
+    await s.setPref('default_timer', '604800');
+    // Default: 1:1 and groups get the time, channels do not.
+    final d = await s.makeChat(() => b.createDirectChat('@ann:test'));
+    final g = await s.makeChat(() => b.createGroup('g', const ['@ann:test']), kind: 'group');
+    final ch = await s.makeChat(() => b.createGroup('c', const [], channel: true), kind: 'channel');
+    expect([await b.timer(d), await b.timer(g), await b.timer(ch)], [604800, 604800, 0]);
+    // Switch groups off, channels on, on the settings page.
+    await s.refresh();
+    await t.pumpWidget(BurumyApp(state: s));
+    await t.pumpAndSettle();
+    await settings(t);
+    await go(t, 'privacy-row');
+    await go(t, 'default-timer-row');
+    await go(t, 'pref-default_timer_group');
+    await go(t, 'pref-default_timer_channel');
+    expect([s.timerKindOn('direct'), s.timerKindOn('group'), s.timerKindOn('channel')], [true, false, true]);
+    final g2 = await s.makeChat(() => b.createGroup('g2', const ['@ann:test']), kind: 'group');
+    final ch2 = await s.makeChat(() => b.createGroup('c2', const [], channel: true), kind: 'channel');
+    expect([await b.timer(g2), await b.timer(ch2)], [0, 604800]);
+    // Existing chats: "all groups" in one tap.
+    await s.refresh();
+    await t.pumpAndSettle();
+    await go(t, 'timer-apply');
+    await go(t, 'timer-kind-group');
+    await t.tap(find.byKey(const Key('timer-apply-go')));
+    await t.pumpAndSettle();
+    expect(await b.timer(g2), 604800);
+    expect(find.byKey(const Key('timer-kind-channel')), findsNothing, reason: 'already applied page closed');
+    await t.pump(const Duration(seconds: 3));
+  });
+
   testWidgets('battery slider: all the way right = always', (t) async {
     final (_, s) = await app(t);
     await t.pumpWidget(BurumyApp(state: s));

@@ -10,8 +10,29 @@ import 'package:flutter_test/flutter_test.dart';
 import 'fake_backend.dart';
 
 Future<void> reveal(WidgetTester t, Finder f) async {
-  await t.scrollUntilVisible(f, 150, scrollable: find.byType(Scrollable).first);
+  await bringUp(t, f, find.byType(Scrollable).first);
   await t.pumpAndSettle();
+}
+
+
+/// Scrolls until [f] sits clear of the floating tab bar (Settings is in 5
+/// titled groups since 2026-12-05, so rows sit lower than they used to).
+Future<void> bringUp(WidgetTester t, Finder f, Finder scrollable) async {
+  // Hold on to the list itself: `.last` may point elsewhere once it moves.
+  final settings = find.descendant(of: find.byKey(const Key('settings-list')), matching: find.byType(Scrollable));
+  final lists = settings.evaluate().isNotEmpty ? settings : scrollable;
+  if (lists.evaluate().isEmpty) return;
+  final list = lists.evaluate().first;
+  final same = find.byElementPredicate((e) => identical(e, list));
+  final bottom = t.getRect(same).bottom - 160;
+  for (var i = 0; i < 40; i++) {
+    if (f.evaluate().isNotEmpty) {
+      if (find.ancestor(of: f.first, matching: find.byType(Scrollable)).evaluate().isEmpty) return;
+      if (t.getCenter(f.first).dy < bottom) return;
+    }
+    await t.drag(same, const Offset(0, -150), warnIfMissed: false);
+    await t.pumpAndSettle();
+  }
 }
 
 void main() {

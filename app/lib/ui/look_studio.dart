@@ -47,6 +47,7 @@ import 'settings_kit.dart';
 import 'stories.dart' show showStoryToast;
 import 'wallpaper.dart';
 import 'wide.dart' show openSheet;
+import '../design/icons.dart';
 
 // ------------------------------------------------------------- dots
 
@@ -124,7 +125,7 @@ class AccentDots extends StatelessWidget {
               colors: [Brand.custom],
               picked: true,
               onTap: () {},
-              child: const Icon(CupertinoIcons.paintbrush_fill, size: 14, color: Color(0xFFFFFFFF)),
+              child: const Icon(Ic.brush, size: 14, color: Color(0xFFFFFFFF)),
             ),
         ],
       ),
@@ -389,21 +390,21 @@ class WallpaperPage extends StatelessWidget {
           NavRow(
             key: const Key('wall-from-photos'),
             color: Palette.tileTeal,
-            icon: CupertinoIcons.photo_fill,
+            icon: Ic.image,
             title: l.wallFromPhotos,
             onTap: () => pickPhoto(context, target),
           ),
           NavRow(
             key: const Key('wall-solid'),
             color: Palette.tileOrange,
-            icon: CupertinoIcons.circle_fill,
+            icon: Ic.dot,
             title: l.wallSolidColor,
             page: (_) => SolidColorsPage(target: target),
           ),
           NavRow(
             key: const Key('wall-mix'),
             color: Palette.tilePink,
-            icon: CupertinoIcons.drop_fill,
+            icon: Ic.drop,
             title: l.wallMakeColors,
             page: (_) => GradientMakerPage(target: target),
           ),
@@ -429,7 +430,7 @@ class WallpaperPage extends StatelessWidget {
             padding: EdgeInsets.symmetric(horizontal: Tokens.space[3], vertical: Tokens.space[1]),
             child: Row(
               children: [
-                Icon(CupertinoIcons.moon_fill, size: Tokens.listIconSmall, color: p.secondaryLabel),
+                Icon(Ic.moon, size: Tokens.listIconSmall, color: p.secondaryLabel),
                 Expanded(
                   child: CupertinoSlider(
                     key: const Key('night-dim'),
@@ -578,7 +579,7 @@ class _WallPreviewPageState extends State<WallPreviewPage> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(on ? CupertinoIcons.checkmark_circle_fill : CupertinoIcons.circle, size: Tokens.listIconSmall, color: on ? p.accent : p.secondaryLabel),
+            Icon(on ? Ic.picked : Ic.circle, size: Tokens.listIconSmall, color: on ? p.accent : p.secondaryLabel),
             SizedBox(width: Tokens.space[0]),
             Text(label, style: Tokens.preview.style.copyWith(color: p.label)),
           ],
@@ -967,7 +968,7 @@ class WallNoteCard extends StatelessWidget {
                     onTap: close,
                     child: Padding(
                       padding: EdgeInsets.all(Tokens.space[0]),
-                      child: Icon(CupertinoIcons.xmark, size: Tokens.listIconSmall, color: p.secondaryLabel),
+                      child: Icon(Ic.close, size: Tokens.listIconSmall, color: p.secondaryLabel),
                     ),
                   ),
                 ],
@@ -1147,7 +1148,7 @@ class MyThemesRow extends StatelessWidget {
                         color: p.searchFill,
                         shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(Tokens.wallTileCorner)),
                       ),
-                      child: Icon(CupertinoIcons.add, color: p.accent, size: Tokens.listIcon),
+                      child: Icon(Ic.plus, color: p.accent, size: Tokens.listIcon),
                     ),
                   ),
                   SizedBox(height: Tokens.space[0]),
@@ -1610,7 +1611,7 @@ class _PersonLookPageState extends State<PersonLookPage> {
             colors: const [],
             picked: now.isEmpty,
             onTap: () => pick(const []),
-            child: Icon(CupertinoIcons.nosign, size: Tokens.listIconSmall, color: p.secondaryLabel),
+            child: Icon(Ic.block, size: Tokens.listIconSmall, color: p.secondaryLabel),
           ),
           for (final k in PersonLook.keys)
             ColorDot(key: Key('$prefix-$k'), colors: lookColors([k]), picked: now.length == 1 && now.first == k, onTap: () => pick([k])),
@@ -1886,7 +1887,7 @@ class _RoomLookPageState extends State<RoomLookPage> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(CupertinoIcons.lock_fill, size: 14, color: p.secondaryLabel),
+                        Icon(Ic.lock, size: 14, color: p.secondaryLabel),
                         SizedBox(width: Tokens.space[0]),
                         Text(l.lookFromLevel(need), style: Tokens.caption.style.copyWith(color: p.label)),
                       ],
@@ -1907,7 +1908,7 @@ class _RoomLookPageState extends State<RoomLookPage> {
             colors: const [],
             picked: look.cover.isEmpty,
             onTap: () => setState(() => look = look.copyWith(cover: const [])),
-            child: Icon(CupertinoIcons.nosign, size: Tokens.listIconSmall, color: p.secondaryLabel),
+            child: Icon(Ic.block, size: Tokens.listIconSmall, color: p.secondaryLabel),
           ),
           for (final k in PersonLook.keys)
             ColorDot(
@@ -2008,7 +2009,7 @@ class _RoomLookPageState extends State<RoomLookPage> {
                           border: Border.all(color: look.emoji == e ? p.accent : const Color(0x00000000), width: Tokens.lookDotRing),
                         ),
                         child: e.isEmpty
-                            ? Icon(CupertinoIcons.nosign, size: Tokens.listIconSmall, color: p.secondaryLabel)
+                            ? Icon(Ic.block, size: Tokens.listIconSmall, color: p.secondaryLabel)
                             : Text(e, style: const TextStyle(fontSize: 20, fontFamilyFallback: Tokens.emojiFallback)),
                       ),
                     ),
@@ -2058,7 +2059,7 @@ class _RoomLookPageState extends State<RoomLookPage> {
                     colors: const [],
                     picked: look.name.isEmpty,
                     onTap: () => setState(() => look = look.copyWith(name: '')),
-                    child: Icon(CupertinoIcons.nosign, size: Tokens.listIconSmall, color: p.secondaryLabel),
+                    child: Icon(Ic.block, size: Tokens.listIconSmall, color: p.secondaryLabel),
                   ),
                   for (final k in PersonLook.keys)
                     ColorDot(

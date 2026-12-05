@@ -20,6 +20,7 @@ import 'chat_page.dart' show ChatPageMime, voiceTime;
 import 'common.dart';
 import 'glass.dart';
 import 'ios_route.dart';
+import '../design/icons.dart';
 
 /// Our own water drop (Eric 2026-11-26): filled with the app colour
 /// (green, or blue with the blue 내 색상 — Eric picked '꽉 찬' over the
@@ -255,7 +256,7 @@ class _BubblePopPageState extends State<BubblePopPage> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(CupertinoIcons.play_circle_fill, size: 88, color: p.accent),
+                      Icon(Ic.playCircle, size: 88, color: p.accent),
                       if (msg?.voice != null) Text(voiceTime(msg!.voice!.duration), style: Tokens.body.style.copyWith(color: p.secondaryLabel)),
                     ],
                   ),
@@ -389,7 +390,7 @@ class _SendBubblePageState extends State<SendBubblePage> {
                 Expanded(
                   child: _BigButton(
                     key: const Key('bubble-photo-pick'),
-                    icon: CupertinoIcons.photo,
+                    icon: Ic.image,
                     label: l.attachPhoto,
                     onTap: busy
                         ? null
@@ -404,7 +405,7 @@ class _SendBubblePageState extends State<SendBubblePage> {
                   Expanded(
                     child: _BigButton(
                       key: const Key('bubble-voice-rec'),
-                      icon: recorder == null ? CupertinoIcons.mic_fill : CupertinoIcons.stop_fill,
+                      icon: recorder == null ? Ic.mic : Ic.stop,
                       label: recorder == null ? l.bubbleRecord : voiceTime(DateTime.now().difference(recStart ?? DateTime.now())),
                       onTap: busy ? null : toggleRecord,
                       active: recorder != null,

@@ -431,6 +431,42 @@ async fn join_helper_on_admin_phone() {
     assert!(log["e"][0]["u"].as_str().unwrap().starts_with("@gatebo:"), "{log}");
 }
 
+/// Rules to agree to before the quiz ride in the card too (2026-12-05),
+/// and someone turned down 3 times in a day is not heard again (only a
+/// changed app sends wrong answers: ours checks them before asking).
+#[tokio::test]
+async fn join_quiz_terms_and_guess_limit() {
+    let base = server().await;
+    let a = phone(&base, "quizamy").await;
+    let b = phone(&base, "quizbo").await;
+    let room = a.create_group("음악 모임", &[], false).await.unwrap();
+    a.set_public_link(&room, "beat_club").await.unwrap();
+    a.set_link_approval(&room, true).await.unwrap();
+    a.set_room_config(&room, "join_questions", r#"[{"q":"BPM?","choices":["빠르기","길이"],"right":0}]"#).await.unwrap();
+    a.set_room_config(&room, "gate", r#"{"on":true,"terms":"서로 존중해요.\n광고 금지예요."}"#).await.unwrap();
+    // Too long rules: refused.
+    assert!(a.set_room_config(&room, "gate", &serde_json::json!({ "on": true, "terms": "가".repeat(1001) }).to_string()).await.is_err());
+    let v: serde_json::Value = serde_json::from_str(&b.gate_questions("public", "beat_club").await.unwrap().unwrap()).unwrap();
+    assert_eq!(v["terms"], "서로 존중해요.\n광고 금지예요.");
+    assert_eq!(v["qs"].as_array().unwrap().len(), 1);
+    assert_eq!(b.gate_check("public", "beat_club", &["1".into()]).await.unwrap().unwrap(), vec![Some(false)]);
+    assert_eq!(b.gate_check("public", "beat_club", &["0".into()]).await.unwrap().unwrap(), vec![Some(true)]);
+
+    // A changed app guessing: three wrong tries are logged, then nothing.
+    for _ in 0..5 {
+        b.join_link_with("public", "beat_club", &["1".into()]).await.unwrap();
+        a.sync_once().await.unwrap();
+    }
+    let log: serde_json::Value = serde_json::from_str(&a.gate_log(&room).await).unwrap();
+    assert_eq!(log["e"].as_array().unwrap().len(), 3, "{log}");
+    // Even the right answer waits for the day to pass.
+    b.join_link_with("public", "beat_club", &["0".into()]).await.unwrap();
+    a.sync_once().await.unwrap();
+    b.sync_once().await.unwrap();
+    assert_ne!(b.knock_state(&room).await.unwrap(), "in");
+    assert!(a.join_requests(&room).await.unwrap().is_empty());
+}
+
 /// "Sent as my channel" (310) on MLS (v2: our server's send_as rule):
 /// the channel admin's phone signs with the channel's address key, and a
 /// reader who is not in the channel checks it with the address alone.

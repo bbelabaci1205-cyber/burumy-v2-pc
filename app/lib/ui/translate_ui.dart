@@ -23,6 +23,7 @@ import 'ios_route.dart';
 import 'message_sheets.dart' show GlassSheet;
 import 'settings_kit.dart';
 import 'wide.dart';
+import '../design/icons.dart';
 
 /// The language I read (the app's language).
 String myLanguage(BuildContext context) => Localizations.localeOf(context).languageCode;
@@ -257,7 +258,7 @@ class _TranslateSheetState extends State<TranslateSheet> {
                         style: small.copyWith(color: p.accent, fontWeight: Tokens.semi),
                       ),
                       SizedBox(width: Tokens.space[0]),
-                      Icon(CupertinoIcons.chevron_down, size: 12, color: p.accent),
+                      Icon(Ic.caretDown, size: 12, color: p.accent),
                     ],
                   ),
                 ),
@@ -384,7 +385,7 @@ class TrLanguagePage extends StatelessWidget {
               key: Key('tr-lang-$code'),
               title: Text(langName(context, code)),
               subtitle: ui == 'ko' ? Text(trEnglishNames[code]!) : null,
-              trailing: selected.contains(code) || locked.contains(code) ? Icon(CupertinoIcons.check_mark, color: p.accent, size: 20) : null,
+              trailing: selected.contains(code) || locked.contains(code) ? Icon(Ic.check, color: p.accent, size: 20) : null,
               onTap: locked.contains(code)
                   ? null
                   : () {
@@ -513,7 +514,7 @@ class TranslateBar extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       SizedBox(width: Tokens.closeButton),
-                      Icon(CupertinoIcons.globe, size: Tokens.listIconSmall, color: p.accent),
+                      Icon(Ic.globe, size: Tokens.listIconSmall, color: p.accent),
                       SizedBox(width: Tokens.space[1]),
                       Flexible(
                         child: Text(
@@ -533,7 +534,7 @@ class TranslateBar extends StatelessWidget {
               padding: EdgeInsets.zero,
               minimumSize: const Size(Tokens.closeButton, Tokens.closeButton),
               onPressed: () => more(context),
-              child: Icon(CupertinoIcons.ellipsis, size: Tokens.listIconSmall, color: p.secondaryLabel),
+              child: Icon(Ic.more, size: Tokens.listIconSmall, color: p.secondaryLabel),
             ),
             SizedBox(width: Tokens.space[1]),
           ],

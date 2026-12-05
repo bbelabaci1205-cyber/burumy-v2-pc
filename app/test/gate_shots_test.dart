@@ -31,8 +31,8 @@ void main() {
   setUpAll(() async {
     final pre = ['assets/fonts/Pretendard-Regular.otf', 'assets/fonts/Pretendard-Medium.otf', 'assets/fonts/Pretendard-SemiBold.otf', 'assets/fonts/Pretendard-Bold.otf'];
     await loadFont('Pretendard', pre);
-    final home = Platform.environment['HOME'];
-    await loadFont('packages/cupertino_icons/CupertinoIcons', ['$home/.pub-cache/hosted/pub.dev/cupertino_icons-1.0.9/assets/CupertinoIcons.ttf']);
+    await loadFont('PhosphorRegular', ['assets/fonts/Phosphor-Regular.ttf']);
+    await loadFont('PhosphorFill', ['assets/fonts/Phosphor-Fill.ttf']);
     for (final f in ['CupertinoSystemText', 'CupertinoSystemDisplay', '.SF Pro Text']) {
       await loadFont(f, ['assets/fonts/Pretendard-Regular.otf']);
     }
@@ -52,6 +52,7 @@ void main() {
       final b = demoSample(true, photo);
       addMoreChats(b, true, photo);
       addGateSample(b, true);
+      b.gateOnPhones = true;
       final s = AppState(b, family: f, locale: const Locale('ko'));
       await b.login(id: 'me', password: 'x');
       await s.refresh();
@@ -75,15 +76,31 @@ void main() {
       await shot('1_link');
       await t.tap(find.byKey(const Key('join-go')));
       await t.pumpAndSettle();
+      await shot('2a_terms');
+      await t.tap(find.byKey(const Key('quiz-agree')));
+      await t.pumpAndSettle();
+      await shot('2b_agreed');
+      await t.tap(find.byKey(const Key('quiz-go')));
+      await t.pumpAndSettle();
       await shot('2_quiz');
       await t.tap(find.byKey(const Key('quiz-choice-1')));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 120));
+      await shot('3a_shake');
       await t.pumpAndSettle();
       await shot('3_try_again');
       await t.tap(find.byKey(const Key('quiz-choice-0')));
       await t.pump();
-      await t.pump(const Duration(milliseconds: 200));
+      await t.pump(const Duration(milliseconds: 300));
       await shot('4_right');
       await t.pump(const Duration(seconds: 1));
+      await t.pumpAndSettle();
+      for (final i in [0, 1]) {
+        await t.tap(find.byKey(Key('quiz-choice-$i')));
+        await t.pumpAndSettle();
+      }
+      await shot('4b_rest');
+      await t.pump(const Duration(seconds: 31));
       await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('quiz-choice-2')));
       await t.pump();
@@ -93,6 +110,14 @@ void main() {
       await t.pump();
       await shot('5_written');
       await t.tap(find.byKey(const Key('quiz-go')));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 100));
+      await shot('5b_checking');
+      for (var i = 0; i < 30 && find.byKey(const Key('quiz-result-in')).evaluate().isEmpty; i++) {
+        await t.pump(const Duration(milliseconds: 100));
+      }
+      await t.pump(const Duration(milliseconds: 350));
+      await shot('6a_in_burst');
       await t.pumpAndSettle();
       await shot('6_in');
       while (nav().canPop()) {

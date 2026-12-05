@@ -18,6 +18,7 @@ import 'ios.dart';
 import 'ios_route.dart';
 import 'settings_kit.dart';
 import 'wide.dart';
+import '../design/icons.dart';
 
 String slowLabel(L l, int s) => switch (s) {
   0 => l.stateOff,
@@ -189,7 +190,7 @@ class _AnonSwitchGroupState extends State<AnonSwitchGroup> {
     final p = paletteOf(context);
     return group(context, footer: widget.self ? l.anonSelfInfo : l.anonAdminInfo, [
       IosTile(
-        leading: iconTile(Palette.tileGrey, CupertinoIcons.eye_slash_fill),
+        leading: iconTile(Palette.tileGrey, Ic.eyeSlash),
         title: Text(l.anonAdmin),
         trailing: IosSwitch(key: const Key('right-anon'), value: on, activeTrackColor: p.accent, onChanged: flip),
       ),
@@ -226,7 +227,7 @@ class _RoomChoicePageState extends State<RoomChoicePage> {
             IosTile(
               key: Key('pick-$v'),
               title: Text(label),
-              trailing: v == now ? Icon(CupertinoIcons.check_mark, color: p.accent, size: 20) : null,
+              trailing: v == now ? Icon(Ic.check, color: p.accent, size: 20) : null,
               onTap: () async {
                 final before = now;
                 setState(() => now = v);
@@ -533,7 +534,7 @@ class MentionList extends StatelessWidget {
         IosTile(
           key: const Key('mention-all'),
           leadingSize: 32,
-          leading: Icon(CupertinoIcons.person_3_fill, color: p.accent, size: 22),
+          leading: Icon(Ic.group, color: p.accent, size: 22),
           title: Text(everyone!),
           subtitle: Text(l.mentionAllInfo),
           onTap: () => onPick(everyone!),
@@ -736,7 +737,7 @@ class _MemberPermsPageState extends State<MemberPermsPage> {
             SizedBox(width: Tokens.space[1]),
             Text('$mediaOn/${media.length}', style: TextStyle(color: p.secondaryLabel)),
             SizedBox(width: Tokens.space[0]),
-            Icon(mediaOpen ? CupertinoIcons.chevron_up : CupertinoIcons.chevron_down, size: 14, color: p.secondaryLabel),
+            Icon(mediaOpen ? Ic.caretUp : Ic.caretDown, size: 14, color: p.secondaryLabel),
           ],
         ),
         onTap: () => setState(() => mediaOpen = !mediaOpen),
@@ -754,7 +755,7 @@ class _MemberPermsPageState extends State<MemberPermsPage> {
             padding: const EdgeInsetsDirectional.only(start: 44, end: 17),
             title: Text(permLabel(l, k)),
             trailing: Icon(
-              on.contains(k) ? CupertinoIcons.checkmark_circle_fill : CupertinoIcons.circle,
+              on.contains(k) ? Ic.picked : Ic.circle,
               color: on.contains(k) ? p.accent : p.secondaryLabel,
               size: 22,
             ),
@@ -812,7 +813,7 @@ class _MemberPermsPageState extends State<MemberPermsPage> {
           group(context, header: l.permExceptions, footer: l.permExceptionInfo, [
             IosTile(
               key: const Key('perm-exception-add'),
-              leading: Icon(CupertinoIcons.person_badge_plus, color: p.accent),
+              leading: Icon(Ic.userPlus, color: p.accent),
               title: Text(l.permExceptionAdd, style: TextStyle(color: p.accent)),
               onTap: addException,
             ),

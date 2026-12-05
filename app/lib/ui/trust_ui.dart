@@ -16,6 +16,7 @@ import 'common.dart';
 import 'wide.dart';
 import 'ios.dart';
 import 'settings_kit.dart';
+import '../design/icons.dart';
 
 /// Small mark after a name: the badge (theme colour seal) or a label.
 class TrustMark extends StatelessWidget {
@@ -35,7 +36,7 @@ class TrustMark extends StatelessWidget {
     if (t.official) {
       return Padding(
         padding: const EdgeInsets.only(left: 3),
-        child: Icon(CupertinoIcons.checkmark_seal_fill, key: const Key('trust-badge'), size: size, color: p.accent, semanticLabel: l.trustOfficial),
+        child: Icon(Ic.verified, key: const Key('trust-badge'), size: size, color: p.accent, semanticLabel: l.trustOfficial),
       );
     }
     return const SizedBox.shrink();
@@ -232,7 +233,7 @@ class _FirstContactCardState extends State<FirstContactCard> {
               children: [
                 Padding(
                   padding: const EdgeInsets.only(top: 1),
-                  child: Icon(CupertinoIcons.exclamationmark_triangle_fill, size: Tokens.listIconSmall, color: warnColor),
+                  child: Icon(Ic.warning, size: Tokens.listIconSmall, color: warnColor),
                 ),
                 SizedBox(width: Tokens.space[1]),
                 Flexible(
@@ -278,7 +279,7 @@ class _FirstContactCardState extends State<FirstContactCard> {
                       ),
                       SizedBox(width: Tokens.space[1]),
                       value(l.firstCommonCount(common!)),
-                      Icon(CupertinoIcons.chevron_right, size: 13, color: p.secondaryLabel),
+                      Icon(Ic.caretRight, size: 13, color: p.secondaryLabel),
                     ],
                   ),
             key: const Key('first-common'),
@@ -359,7 +360,7 @@ class _FirstContactCardState extends State<FirstContactCard> {
               children: [
                 Padding(
                   padding: const EdgeInsets.only(top: 1),
-                  child: Icon(CupertinoIcons.exclamationmark_triangle_fill, size: Tokens.listIconSmall, color: warnColor),
+                  child: Icon(Ic.warning, size: Tokens.listIconSmall, color: warnColor),
                 ),
                 SizedBox(width: Tokens.space[1]),
                 Expanded(
@@ -474,7 +475,7 @@ class _ImpersonationReportPageState extends State<ImpersonationReportPage> {
     return SettingsScaffold(
       title: l.reportImpTitle,
       children: [
-        HeaderCard(color: Palette.tileRed, icon: CupertinoIcons.person_crop_circle_badge_exclam, title: l.reportImpTitle, body: l.reportImpInfo),
+        HeaderCard(color: Palette.tileRed, icon: Ic.personWarning, title: l.reportImpTitle, body: l.reportImpInfo),
         IosSection(hasLeading: false, header: sectionHeader(context, l.reportImpWho), children: [field(const Key('imp-who'), who, l.reportImpWhoHint)]),
         IosSection(
           hasLeading: false,
@@ -586,18 +587,18 @@ class _BadgeApplyPageState extends State<BadgeApplyPage> {
     Widget kindRow(String k, String title) => IosTile(
       key: Key('badge-kind-$k'),
       title: Text(title),
-      trailing: kind == k ? Icon(CupertinoIcons.checkmark_alt, color: p.accent, size: Tokens.listIcon) : null,
+      trailing: kind == k ? Icon(Ic.check, color: p.accent, size: Tokens.listIcon) : null,
       onTap: () => setState(() => kind = k),
     );
     return SettingsScaffold(
       title: l.badgeTitle,
       children: [
-        HeaderCard(color: p.tileGreen, icon: CupertinoIcons.checkmark_seal_fill, title: l.badgeTitle, body: l.badgeInfo),
+        HeaderCard(color: p.tileGreen, icon: Ic.verified, title: l.badgeTitle, body: l.badgeInfo),
         if (have)
           group(context, [
             IosTile(
               key: const Key('badge-have'),
-              leading: Icon(CupertinoIcons.checkmark_seal_fill, color: p.accent, size: Tokens.listIcon),
+              leading: Icon(Ic.verified, color: p.accent, size: Tokens.listIcon),
               title: Text(l.badgeHave),
             ),
           ], footer: l.badgeRenameNote)

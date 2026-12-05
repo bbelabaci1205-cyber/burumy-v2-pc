@@ -69,7 +69,7 @@ class Push {
 
   /// After login in the open app: ask permission, register this phone with
   /// our server, and take over wake-ups while the app is alive.
-  static Future<void> start(Backend b, {required Future<void> Function() onWake, required Future<void> Function(RemoteMessage) background}) async {
+  static Future<void> start(Backend b, {required Future<void> Function() onWake, required Future<void> Function(RemoteMessage) background, bool register = true}) async {
     if (!await _init()) return;
     final m = FirebaseMessaging.instance;
     final ok = await m.requestPermission();
@@ -84,10 +84,14 @@ class Push {
       app = androidPushApp;
     }
     if (key == null) return;
-    await b.setPush(_gateway, key, app);
-    m.onTokenRefresh.listen((t) {
-      if (!Platform.isIOS) b.setPush(_gateway, t, app);
-    });
+    // A hidden account on screen (hide session) never gives our server
+    // this phone's address (검수 2026-12-04).
+    if (register) {
+      await b.setPush(_gateway, key, app);
+      m.onTokenRefresh.listen((t) {
+        if (!Platform.isIOS) b.setPush(_gateway, t, app);
+      });
+    }
     FirebaseMessaging.onBackgroundMessage(background);
     _port?.close();
     IsolateNameServer.removePortNameMapping(_portName);
@@ -99,6 +103,9 @@ class Push {
 
   /// Another account on this phone: same phone address, its own pusher on
   /// our server (so its messages wake the phone too).
+  /// Takes this account's phone address off our server (it was hidden).
+  static Future<void> forget(Backend b) => b.setPush(_gateway, '', '');
+
   static Future<void> register(Backend b) async {
     if (!await _init()) return;
     final m = FirebaseMessaging.instance;

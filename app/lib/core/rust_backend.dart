@@ -430,7 +430,23 @@ class RustBackend implements Backend {
     // round of tries with nothing erased (보안검수 2026-11-28).
     if (r.wipe) await _d.eraseEverything();
     await _lock.write(r.file);
+    _note = r.note;
     return r.role;
+  }
+
+  String _note = '';
+  @override
+  String takeLockNote() {
+    final n = _note;
+    _note = '';
+    return n;
+  }
+
+  @override
+  Future<void> setLockNote(String password, String role, String note) async {
+    final f = await _lock.read();
+    if (f == null) return;
+    await _lock.write(await lockSetNote(file: f, pw: password, role: role, note: note));
   }
 
   @override
@@ -594,6 +610,13 @@ class RustBackend implements Backend {
 
   @override
   Future<Suspension?> suspension() async {
+    if (_mls) {
+      try {
+        return _standing(await _d.accountStanding());
+      } catch (_) {
+        return null;
+      }
+    }
     try {
       final tok = _token;
       if (tok == null || _server.isEmpty) return null;
@@ -606,8 +629,42 @@ class RustBackend implements Backend {
     }
   }
 
+  /// New engine: the server's words for the pause are the operator's own.
+  static Suspension? _standing(StandingRow? s) {
+    if (s == null) return null;
+    DateTime? at(BigInt v) => v == BigInt.zero ? null : DateTime.fromMillisecondsSinceEpoch(v.toInt() * 1000);
+    return Suspension(
+      suspended: s.paused,
+      until: s.paused ? at(s.until) : null,
+      reason: s.why,
+      appeal: switch (s.appeal) { 'open' => 'waiting', 'rejected' => 'denied', '' => 'none', final x => x },
+      againAt: at(s.appealAfter),
+      answer: s.answer,
+    );
+  }
+
+  @override
+  Future<ServiceNotice?> serviceNotice() async {
+    if (!_mls) return null;
+    try {
+      final n = await _d.serviceNotice();
+      if (n == null || n.text.isEmpty) return null;
+      return ServiceNotice(
+        text: n.text,
+        maintenance: n.kind == 'maint',
+        until: n.until == BigInt.zero ? null : DateTime.fromMillisecondsSinceEpoch(n.until.toInt() * 1000),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   Future<void> appeal(String text) async {
+    if (_mls) {
+      await _d.accountAppeal(text: text);
+      return;
+    }
     final tok = _token;
     if (tok == null || _server.isEmpty) throw StateError('not signed in');
     final u = Uri.parse(_server).replace(path: '/_burumy/v1/suspension');
@@ -969,13 +1026,13 @@ class RustBackend implements Backend {
   }
 
   @override
-  Future<List<GateQuestion>?> gateQuestions(String kind, String code) async {
-    // New engine: the questions ride in the link itself.
+  bool get gateOnPhones => _mls;
+
+  @override
+  Future<GateIntro?> gateQuestions(String kind, String code) async {
+    // New engine: the questions (and rules) ride in the link itself.
     final own = await _d.gateQuestions(kind: kind, code: code).catchError((_) => null);
-    if (own != null) {
-      final qs = [for (final v in (jsonDecode(own) as List? ?? const [])) ?GateQuestion.fromJson(v)];
-      return qs.isEmpty ? null : qs;
-    }
+    if (own != null) return GateIntro.fromJson(jsonDecode(own));
     if (_gate.isEmpty) return null;
     try {
       final r = await http
@@ -983,8 +1040,7 @@ class RustBackend implements Backend {
           .timeout(const Duration(seconds: 10));
       if (r.statusCode != 200) return null;
       final j = jsonDecode(r.body) as Map<String, dynamic>;
-      final qs = [for (final v in (j['questions'] as List? ?? const [])) ?GateQuestion.fromJson(v)];
-      return qs.isEmpty ? null : qs;
+      return GateIntro.fromJson(j['questions']);
     } catch (_) {
       return null;
     }
@@ -1487,6 +1543,8 @@ class RustBackend implements Backend {
   @override
   Future<void> deleteAccount(String password) => _d.deleteAccount(password: password);
   @override
+  Future<void> quietClose({bool fast = false}) => _d.quietClose(fast: fast);
+  @override
   Future<List<String>> myKeys() => _d.myKeys();
   @override
   Future<bool> thisDeviceVerified() => _d.thisDeviceVerified();
@@ -1682,9 +1740,13 @@ class RustBackend implements Backend {
   @override
   Future<void> approvePcLogin(String rid) async {
     if (_mls) {
-      // My keys go to the PC sealed to it; it becomes one of my devices.
+      // My keys go to the new device sealed to it; it becomes one of my
+      // devices. A PC (or browser) gets a pc… name so 'PC에서 숨기기' and
+      // the PC buttons cover it; a new phone gets a phone name (d…).
       final rnd = Random.secure();
-      final name = 'pc${List.generate(3, (_) => rnd.nextInt(256).toRadixString(16).padLeft(2, '0')).join()}';
+      String hex(int n) => List.generate(n, (_) => rnd.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+      final phone = RegExp(r'^burumy-link:v2:[^.]+\.\d+\.p\.').hasMatch(rid.trim());
+      final name = phone ? 'd${hex(4)}' : 'pc${hex(3)}';
       return _d.linkSend(qr: rid, deviceName: name);
     }
     if (_qrLogin.isEmpty) throw StateError('QR sign-in is not set up in this build');

@@ -19,6 +19,7 @@ import 'glass.dart';
 import 'ios_route.dart';
 import 'media_bubbles.dart' show VideoPlayerPage;
 import 'stories.dart' show showStoryToast;
+import '../design/icons.dart';
 
 class EarlierBar extends StatefulWidget {
   const EarlierBar({super.key, required this.roomId, required this.title});
@@ -62,7 +63,7 @@ class _EarlierBarState extends State<EarlierBar> {
           padding: EdgeInsets.symmetric(horizontal: Tokens.space[2], vertical: Tokens.space[1]),
           child: Row(
             children: [
-              Icon(CupertinoIcons.clock, size: 18, color: p.accent),
+              Icon(Ic.clock, size: 18, color: p.accent),
               SizedBox(width: Tokens.space[1]),
               Expanded(
                 child: Text(
@@ -73,7 +74,7 @@ class _EarlierBarState extends State<EarlierBar> {
               GestureDetector(
                 key: const Key('earlier-close'),
                 onTap: () => setState(() => closed = true),
-                child: Icon(CupertinoIcons.xmark, size: 16, color: p.secondaryLabel, semanticLabel: l.close),
+                child: Icon(Ic.close, size: 16, color: p.secondaryLabel, semanticLabel: l.close),
               ),
             ],
           ),
@@ -199,14 +200,14 @@ class _EarlierMediaState extends State<EarlierMedia> {
                 ColoredBox(color: p.searchFill),
                 if (snap.hasData) Image.memory(Uint8List.fromList(snap.data!), fit: BoxFit.cover, gaplessPlayback: true),
                 if (snap.connectionState != ConnectionState.done || busy) const Center(child: CupertinoActivityIndicator()),
-                if (snap.hasError) Center(child: Icon(CupertinoIcons.photo, color: p.secondaryLabel, size: 36)),
+                if (snap.hasError) Center(child: Icon(Ic.image, color: p.secondaryLabel, size: 36)),
                 if (m.kind == 'video')
                   Center(
                     child: Container(
                       width: 48,
                       height: 48,
                       decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0x80000000)),
-                      child: const Icon(CupertinoIcons.play_fill, color: Color(0xFFFFFFFF), size: 24),
+                      child: const Icon(Ic.play, color: Color(0xFFFFFFFF), size: 24),
                     ),
                   ),
               ],
@@ -229,7 +230,7 @@ class _EarlierMediaState extends State<EarlierMedia> {
               decoration: BoxDecoration(shape: BoxShape.circle, color: m.mine ? p.onAccent : p.accent),
               child: busy
                   ? CupertinoActivityIndicator(color: m.mine ? p.accent : p.onAccent)
-                  : Icon(voice ? CupertinoIcons.play_fill : CupertinoIcons.doc_fill, color: m.mine ? p.accent : p.onAccent, size: 20),
+                  : Icon(voice ? Ic.play : Ic.file, color: m.mine ? p.accent : p.onAccent, size: 20),
             ),
             SizedBox(width: Tokens.space[2]),
             Flexible(

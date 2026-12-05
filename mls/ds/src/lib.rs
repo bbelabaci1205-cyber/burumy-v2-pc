@@ -30,7 +30,14 @@ pub mod http;
 /// 2026-12-02: "v2 규칙 그대로"): 5+ letters, 16 lists of held names.
 #[path = "../../../server/trust/src/names.rs"]
 pub mod names;
+pub mod opdemo;
 pub mod opkey;
+pub mod oppage;
+mod opmore;
+mod optrust;
+pub mod opstats;
+pub mod ops;
+pub mod totp;
 #[cfg(feature = "server")]
 pub mod ohttp_gw;
 #[cfg(feature = "server")]
@@ -334,6 +341,7 @@ CREATE TABLE IF NOT EXISTS chunks (id BLOB NOT NULL, idx INTEGER NOT NULL, data 
 CREATE TABLE IF NOT EXISTS skels (s TEXT PRIMARY KEY, user TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS intro_qids (qid BLOB PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS gone (s TEXT PRIMARY KEY, until INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS closing (user TEXT PRIMARY KEY, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS secrets (name TEXT PRIMARY KEY, v BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS spent (t BLOB PRIMARY KEY, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS hidden (user TEXT PRIMARY KEY, find BLOB NOT NULL);
@@ -426,6 +434,17 @@ impl Ds {
     }
     fn with(c: Connection) -> Self {
         c.execute_batch(SCHEMA).expect("schema");
+        c.execute_batch(ops::OPS_SCHEMA).expect("schema");
+        c.execute_batch(ops::HIDE_SCHEMA).expect("schema");
+        c.execute_batch(ops::APPEAL_SCHEMA).expect("schema");
+        c.execute_batch(ops::ADDR_BAN_SCHEMA).expect("schema");
+        c.execute_batch(opstats::STATS_SCHEMA).expect("schema");
+        // Who did it (admin page with named operators, 2026-12-04) and why
+        // an account was paused (fails harmlessly when present).
+        let _ = c.execute("ALTER TABLE op_log ADD COLUMN who TEXT NOT NULL DEFAULT ''", []);
+        let _ = c.execute("ALTER TABLE suspended ADD COLUMN why TEXT NOT NULL DEFAULT ''", []);
+        // A pause booked ahead (starts later; 0 = at once).
+        let _ = c.execute("ALTER TABLE suspended ADD COLUMN start INTEGER NOT NULL DEFAULT 0", []);
         // Databases from before view counts (fails harmlessly when present).
         let _ = c.execute("ALTER TABLE feed_items ADD COLUMN views INTEGER NOT NULL DEFAULT 0", []);
         // Older databases: drop what the server no longer keeps (Eric 12-03).
@@ -506,6 +525,10 @@ impl Ds {
     /// A new account: its ID follows the rules, isn't held back, and the
     /// hour's sign-ups (from this address, and in all) aren't used up.
     fn new_account(&self, user: &str, from: Option<&str>) -> Result<(), DsError> {
+        self.new_account_in(&self.db.lk(), user, from)
+    }
+    /// Same, with the database already held (sign-up keeps it locked).
+    fn new_account_in(&self, c: &Connection, user: &str, from: Option<&str>) -> Result<(), DsError> {
         if self.is_test_world() {
             return Ok(());
         }
@@ -516,20 +539,36 @@ impl Ds {
             // 403 (the app says "this ID is held back").
             return Err(DsError::Forbidden);
         }
+        // Operator settings (admin page) win over the start-up values.
+        use opstats::{count_bump_in, setting_in};
+        if setting_in(c, "signups_open").as_deref() == Some("off") {
+            count_bump_in(c, "signup_refused");
+            return Err(DsError::TooMany);
+        }
+        let num = |k: &str| setting_in(c, k).and_then(|v| v.parse::<u32>().ok());
+        let per_hour = num("signups_per_hour").unwrap_or(self.signups_per_hour);
+        let per_addr = num("signups_per_address").unwrap_or(SIGNUPS_PER_ADDRESS);
         let hour = now_secs() / 3600;
         let mut g = self.signups.lk();
         if g.0 != hour {
             *g = (hour, 0, Default::default());
         }
         let by = from.map(|a| g.2.get(a).copied().unwrap_or(0)).unwrap_or(0);
-        if g.1 >= self.signups_per_hour || by >= SIGNUPS_PER_ADDRESS {
+        if g.1 >= per_hour || by >= per_addr {
+            drop(g);
+            count_bump_in(c, "signup_refused");
             return Err(DsError::TooMany);
         }
         g.1 += 1;
         if let Some(a) = from {
             *g.2.entry(a.to_string()).or_default() += 1;
         }
+        drop(g);
+        count_bump_in(c, "signup");
         Ok(())
+    }
+    pub(crate) fn signups_per_hour_default(&self) -> u32 {
+        self.signups_per_hour
     }
     /// Change the media space limit (default 100 GB).
     pub fn with_media_limit(mut self, bytes: u64) -> Self {
@@ -961,6 +1000,7 @@ impl Ds {
     /// from adding that person (v3 검수 S1). Fast guessing of ids is limited
     /// per network address in the TLS proxy.
     pub fn uik_get(&self, r: UikGet) -> Result<UikGetOk, DsError> {
+        let _ = self.close_due();
         let uik = {
             let c = self.db.lk();
             c.query_row("SELECT uik FROM users WHERE user = ?1", params![r.user], |x| x.get(0))
@@ -1027,6 +1067,18 @@ impl Ds {
             return Err(DsError::Bad("address info"));
         }
         let c = self.db.lk();
+        // Taken down by the operator: the name and the address key stay blocked.
+        if c.query_row(
+            "SELECT 1 FROM addr_banned WHERE (v = ?1 OR v = ?2) AND (until = 0 OR until > ?3)",
+            params![r.name.to_lowercase(), opkey::hex(&r.owner_pub), now_secs() as i64],
+            |_| Ok(()),
+        )
+        .optional()
+        .map_err(dberr)?
+        .is_some()
+        {
+            return Err(DsError::Forbidden);
+        }
         let owner: Option<Vec<u8>> =
             c.query_row("SELECT owner_pub FROM addrs WHERE name = ?1", params![r.name], |x| x.get(0)).optional().map_err(dberr)?;
         // Taken: only the holder's key may change it (also to a new key).
@@ -1324,6 +1376,8 @@ impl Ds {
             return Err(DsError::Full);
         }
         c.execute("INSERT INTO reports (blob, at) VALUES (?1, ?2)", params![r.blob, now_secs() as i64]).map_err(dberr)?;
+        drop(c);
+        self.count_bump("report");
         Ok(())
     }
 
@@ -1337,9 +1391,12 @@ impl Ds {
 
     /// Operator: a report is dealt with.
     pub fn report_done(&self, n: i64) -> Result<(), DsError> {
+        self.report_done_by(n, "")
+    }
+    pub fn report_done_by(&self, n: i64, who: &str) -> Result<(), DsError> {
         let c = self.db.lk();
         c.execute("DELETE FROM reports WHERE n = ?1", params![n]).map_err(dberr)?;
-        Self::log_op(&c, "report done", &n.to_string())
+        Self::log_op_by(&c, who, "report done", &n.to_string())
     }
 
     // ---- operator: pause an account (admin page) ----
@@ -1349,9 +1406,10 @@ impl Ds {
     // passes or ID tokens for our small services, until `until` (0 = for good).
 
     fn is_suspended(&self, user: &str) -> Result<bool, DsError> {
-        let until: Option<i64> =
-            self.db.lk().query_row("SELECT until FROM suspended WHERE user = ?1", params![user], |x| x.get(0)).optional().map_err(dberr)?;
-        Ok(until.is_some_and(|u| u == 0 || u as u64 > now_secs()))
+        let row: Option<(i64, i64)> =
+            self.db.lk().query_row("SELECT until, start FROM suspended WHERE user = ?1", params![user], |x| Ok((x.get(0)?, x.get(1)?))).optional().map_err(dberr)?;
+        let now = now_secs();
+        Ok(row.is_some_and(|(u, st)| st as u64 <= now && (u == 0 || u as u64 > now)))
     }
 
     fn not_suspended(&self, user: &str) -> Result<(), DsError> {
@@ -1360,32 +1418,74 @@ impl Ds {
 
     /// Operator: pause `user` until `until` (seconds; 0 = for good).
     pub fn suspend(&self, user: &str, until: u64) -> Result<(), DsError> {
+        self.suspend_by(user, until, "", "")
+    }
+    /// The same, with the reason (the paused person sees it when they
+    /// appeal) and who did it.
+    pub fn suspend_by(&self, user: &str, until: u64, why: &str, who: &str) -> Result<(), DsError> {
+        self.suspend_from(user, 0, until, why, who)
+    }
+    /// A pause from `start` (0 = now; booked ahead) until `until` (0 = for good).
+    pub fn suspend_from(&self, user: &str, start: u64, until: u64, why: &str, who: &str) -> Result<(), DsError> {
         let c = self.db.lk();
-        c.execute("INSERT INTO suspended (user, until) VALUES (?1, ?2) ON CONFLICT (user) DO UPDATE SET until = excluded.until", params![user, until as i64])
-            .map_err(dberr)?;
-        Self::log_op(&c, "suspend", &format!("{user} until {until}"))
+        c.execute(
+            "INSERT INTO suspended (user, until, why, start) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (user) DO UPDATE SET until = excluded.until, why = excluded.why, start = excluded.start",
+            params![user, until as i64, why, start as i64],
+        )
+        .map_err(dberr)?;
+        let from = if start == 0 { String::new() } else { format!(" from {start}") };
+        Self::log_op_by(&c, who, "suspend", &format!("{user}{from} until {until} ({why})"))
     }
 
     /// Operator: un-pause.
     pub fn unsuspend(&self, user: &str) -> Result<(), DsError> {
+        self.unsuspend_by(user, "")
+    }
+    pub fn unsuspend_by(&self, user: &str, who: &str) -> Result<(), DsError> {
         let c = self.db.lk();
         c.execute("DELETE FROM suspended WHERE user = ?1", params![user]).map_err(dberr)?;
-        Self::log_op(&c, "unsuspend", user)
+        Self::log_op_by(&c, who, "unsuspend", user)
     }
 
     /// Operator: paused accounts (user, until); ended ones are cleared.
     pub fn suspended(&self) -> Result<Vec<(String, u64)>, DsError> {
+        Ok(self.suspended_full()?.into_iter().map(|(u, t, _)| (u, t)).collect())
+    }
+    /// (user, until, why) of pauses in force now.
+    pub fn suspended_full(&self) -> Result<Vec<(String, u64, String)>, DsError> {
+        let now = now_secs();
+        Ok(self.suspended_all()?.into_iter().filter(|(_, st, _, _)| *st <= now).map(|(u, _, t, w)| (u, t, w)).collect())
+    }
+    /// (user, start, until, why), booked ones too; ended ones are cleared.
+    pub fn suspended_all(&self) -> Result<Vec<(String, u64, u64, String)>, DsError> {
         let c = self.db.lk();
         c.execute("DELETE FROM suspended WHERE until != 0 AND until <= ?1", params![now_secs() as i64]).map_err(dberr)?;
-        let mut q = c.prepare("SELECT user, until FROM suspended ORDER BY user").map_err(dberr)?;
-        let rows = q.query_map([], |x| Ok((x.get(0)?, x.get::<_, i64>(1)? as u64))).map_err(dberr)?;
+        let mut q = c.prepare("SELECT user, start, until, why FROM suspended ORDER BY start, user").map_err(dberr)?;
+        let rows = q.query_map([], |x| Ok((x.get(0)?, x.get::<_, i64>(1)? as u64, x.get::<_, i64>(2)? as u64, x.get(3)?))).map_err(dberr)?;
         rows.collect::<Result<_, _>>().map_err(dberr)
+    }
+    /// One pause in force now: (until, why).
+    pub fn suspension(&self, user: &str) -> Option<(u64, String)> {
+        self.suspension_any(user).filter(|(st, _, _)| *st <= now_secs()).map(|(_, u, w)| (u, w))
+    }
+    /// One pause, booked or in force: (start, until, why).
+    pub fn suspension_any(&self, user: &str) -> Option<(u64, u64, String)> {
+        let (until, why, start): (i64, String, i64) = self
+            .db
+            .lk()
+            .query_row("SELECT until, why, start FROM suspended WHERE user = ?1", params![user], |x| Ok((x.get(0)?, x.get(1)?, x.get(2)?)))
+            .optional()
+            .ok()??;
+        (until == 0 || until as u64 > now_secs()).then_some((start as u64, until as u64, why))
     }
 
     /// What the operator did (for app stores and a court order: what was
-    /// done and when; no chat content).
+    /// done, when and by which operator; no chat content).
     fn log_op(c: &Connection, what: &str, target: &str) -> Result<(), DsError> {
-        c.execute("INSERT INTO op_log (at, what, target) VALUES (?1, ?2, ?3)", params![now_secs() as i64, what, target]).map_err(dberr)?;
+        Self::log_op_by(c, "", what, target)
+    }
+    pub(crate) fn log_op_by(c: &Connection, who: &str, what: &str, target: &str) -> Result<(), DsError> {
+        c.execute("INSERT INTO op_log (at, what, target, who) VALUES (?1, ?2, ?3, ?4)", params![now_secs() as i64, what, target, who]).map_err(dberr)?;
         Ok(())
     }
 
@@ -1394,12 +1494,19 @@ impl Ds {
     pub fn note_op(&self, what: &str, target: &str) -> Result<(), DsError> {
         Self::log_op(&self.db.lk(), what, target)
     }
+    pub fn note_op_by(&self, who: &str, what: &str, target: &str) -> Result<(), DsError> {
+        Self::log_op_by(&self.db.lk(), who, what, target)
+    }
 
     /// Operator: the log, newest first.
     pub fn op_log(&self, limit: u32) -> Result<Vec<(u64, String, String)>, DsError> {
+        Ok(self.op_log_full(limit)?.into_iter().map(|(a, _, w, t)| (a, w, t)).collect())
+    }
+    /// (when, who, what, target), newest first.
+    pub fn op_log_full(&self, limit: u32) -> Result<Vec<(u64, String, String, String)>, DsError> {
         let c = self.db.lk();
-        let mut q = c.prepare("SELECT at, what, target FROM op_log ORDER BY n DESC LIMIT ?1").map_err(dberr)?;
-        let rows = q.query_map(params![limit], |x| Ok((x.get::<_, i64>(0)? as u64, x.get(1)?, x.get(2)?))).map_err(dberr)?;
+        let mut q = c.prepare("SELECT at, who, what, target FROM op_log ORDER BY n DESC LIMIT ?1").map_err(dberr)?;
+        let rows = q.query_map(params![limit], |x| Ok((x.get::<_, i64>(0)? as u64, x.get(1)?, x.get(2)?, x.get(3)?))).map_err(dberr)?;
         rows.collect::<Result<_, _>>().map_err(dberr)
     }
 
@@ -1559,6 +1666,9 @@ impl Ds {
         let stale = "SELECT b.id FROM blobs b WHERE b.at < ?1 AND (SELECT COUNT(*) FROM chunks k WHERE k.id = b.id) < b.chunks";
         c.execute(&format!("DELETE FROM chunks WHERE id IN ({stale})"), params![day]).map_err(dberr)?;
         let u = c.execute(&format!("DELETE FROM blobs WHERE id IN ({stale})"), params![day]).map_err(dberr)?;
+        drop(c);
+        let _ = self.close_due();
+        let c = self.db.lk();
         // Deleted accounts' IDs free again after the hold.
         c.execute("DELETE FROM gone WHERE until < ?1", params![now_secs() as i64]).map_err(dberr)?;
         // Recovery backups nobody refreshed for BACKUP_KEEP_SECS (phones in
@@ -1703,7 +1813,7 @@ impl Ds {
                     return Err(DsError::Forbidden);
                 }
             }
-            self.new_account(&r.user, from)?;
+            self.new_account_in(&c, &r.user, from)?;
         }
         if owner.is_none() {
             let phones: i64 = c.query_row("SELECT COUNT(*) FROM book WHERE user = ?1", params![r.user], |x| x.get(0)).map_err(dberr)?;
@@ -1857,8 +1967,12 @@ impl Ds {
         }
         match found {
             Some(blob) => {
+                // Tries left as a wrong password would show it (the account
+                // password answers "wrong password" on purpose, 검수
+                // 2026-12-04): normal log-ins ignore it.
+                let left = LOGIN_TRIES.saturating_sub(fails);
                 self.login_fails.lk().remove(&r.user);
-                Ok(LoginGetOk { blob, left: LOGIN_TRIES })
+                Ok(LoginGetOk { blob, left })
             }
             // The try was counted when the phone asked for the server's
             // half (`login_oprf`); a proof can't be guessed without it.
@@ -2078,16 +2192,18 @@ impl Ds {
     /// profile. The ID is held ACCOUNT_HOLD_SECS, then free.
     pub fn account_delete(&self, r: AccountDelete) -> Result<(), DsError> {
         Self::fresh(r.ts)?;
-        let mut c = self.db.lk();
-        let uik: Vec<u8> = c
-            .query_row("SELECT uik FROM users WHERE user = ?1", params![r.user], |x| x.get(0))
-            .optional()
-            .map_err(dberr)?
-            .ok_or(DsError::NotFound)?;
+        let uik = self.uik_of(&r.user).ok_or(DsError::NotFound)?;
         self.verify(&uik, &account_delete_sig_text(&r.user, r.ts), &r.sig)?;
+        self.forget_user(&r.user)
+    }
+
+    /// Everything the server keeps under this ID goes; the ID is held
+    /// ACCOUNT_HOLD_SECS. Same for a delete now and a quiet close later.
+    fn forget_user(&self, user: &str) -> Result<(), DsError> {
+        let mut c = self.db.lk();
         let intros: Vec<String> = {
             let mut st = c.prepare("SELECT intro FROM book WHERE user = ?1").map_err(dberr)?;
-            st.query_map(params![r.user], |x| x.get(0)).map_err(dberr)?.collect::<Result<_, _>>().map_err(dberr)?
+            st.query_map(params![user], |x| x.get(0)).map_err(dberr)?.collect::<Result<_, _>>().map_err(dberr)?
         };
         let tx = c.transaction().map_err(dberr)?;
         for i in intros {
@@ -2096,16 +2212,65 @@ impl Ds {
                 tx.execute(&format!("DELETE FROM {t} WHERE qid = ?1"), params![q.qid]).map_err(dberr)?;
             }
         }
-        self.login_fails.lk().remove(&r.user);
-        for t in ["users", "book", "cards", "logins", "login_tries", "profiles", "skels", "hidden"] {
-            tx.execute(&format!("DELETE FROM {t} WHERE user = ?1"), params![r.user]).map_err(dberr)?;
+        self.login_fails.lk().remove(user);
+        for t in ["users", "book", "cards", "logins", "login_tries", "profiles", "skels", "hidden", "closing"] {
+            tx.execute(&format!("DELETE FROM {t} WHERE user = ?1"), params![user]).map_err(dberr)?;
         }
         tx.execute(
             "INSERT INTO gone (s, until) VALUES (?1, ?2) ON CONFLICT (s) DO UPDATE SET until = excluded.until",
-            params![id_skeleton(&r.user), (now_secs() + ACCOUNT_HOLD_SECS) as i64],
+            params![id_skeleton(user), (now_secs() + ACCOUNT_HOLD_SECS) as i64],
         )
         .map_err(dberr)?;
         tx.commit().map_err(dberr)
+    }
+
+    /// Quiet close (account password, Eric 12-04). Until `at` nothing
+    /// changes for others (the ID is found, the profile shows); the log-in
+    /// copies go now, so nobody signs in to it in the meantime. At `at`
+    /// (`close_due`) the account is deleted like `account_delete`.
+    pub fn account_close(&self, r: AccountClose) -> Result<(), DsError> {
+        Self::fresh(r.ts)?;
+        let now = now_secs();
+        if r.at < now || r.at > now + ACCOUNT_CLOSE_MAX_SECS {
+            return Err(DsError::Bad("close time"));
+        }
+        let uik = self.uik_of(&r.user).ok_or(DsError::NotFound)?;
+        self.verify(&uik, &account_close_sig_text(&r.user, r.at, r.ts), &r.sig)?;
+        let c = self.db.lk();
+        c.execute(
+            "INSERT INTO closing (user, at) VALUES (?1, ?2) ON CONFLICT (user) DO UPDATE SET at = excluded.at",
+            params![r.user, r.at as i64],
+        )
+        .map_err(dberr)?;
+        // The log-in copies stop working now, but keep their number and
+        // size: a log-in in the meantime answers "wrong password" like any
+        // other account, never "no log-in here", which only a quiet close
+        // makes (검수 2026-12-04 Q1).
+        let old: Vec<usize> = {
+            let mut st = c.prepare("SELECT length(blob) FROM logins WHERE user = ?1").map_err(dberr)?;
+            st.query_map(params![r.user], |x| x.get::<_, i64>(0)).map_err(dberr)?.map(|n| n.map(|n| n as usize)).collect::<Result<_, _>>().map_err(dberr)?
+        };
+        c.execute("DELETE FROM logins WHERE user = ?1", params![r.user]).map_err(dberr)?;
+        for len in old {
+            let v = self.crypto.random_vec(32).map_err(|_| DsError::Bad("rng"))?;
+            let b = self.crypto.random_vec(len).map_err(|_| DsError::Bad("rng"))?;
+            c.execute("INSERT OR REPLACE INTO logins (user, verifier, blob) VALUES (?1, ?2, ?3)", params![r.user, v, b]).map_err(dberr)?;
+        }
+        drop(c);
+        Ok(())
+    }
+
+    /// Quiet closes whose time has come (checked hourly and on lookups).
+    pub fn close_due(&self) -> Result<usize, DsError> {
+        let due: Vec<String> = {
+            let c = self.db.lk();
+            let mut st = c.prepare("SELECT user FROM closing WHERE at <= ?1").map_err(dberr)?;
+            st.query_map(params![now_secs() as i64], |x| x.get(0)).map_err(dberr)?.collect::<Result<_, _>>().map_err(dberr)?
+        };
+        for u in &due {
+            self.forget_user(u)?;
+        }
+        Ok(due.len())
     }
 
     /// Close one of my mailboxes for good (signed with its key).
@@ -2143,6 +2308,7 @@ impl Ds {
         // card (handed out again, not used up): a stranger draining cards
         // can't stop friends from adding them (v3 검수 S1).
         // Hidden and no right find code: the same answer as no such person.
+        let _ = self.close_due();
         self.may_add(&r)?;
         if !self.findable(&r.user, r.find.as_deref())? {
             return Err(DsError::NotFound);
@@ -2325,6 +2491,28 @@ mod signup_tests {
         for other in ["minji.kim2", "minju.kim", "seojun"] {
             assert_ne!(id_skeleton(other), k, "{other}");
         }
+    }
+
+    /// The admin page's settings change sign-ups without a restart.
+    #[test]
+    fn signup_settings_from_the_admin_page() {
+        let ds = Ds::new();
+        ds.op_set("signups_per_address", "2", "eric").unwrap();
+        ds.new_account("seojun", Some("10.0.0.9")).unwrap();
+        ds.new_account("seojun2", Some("10.0.0.9")).unwrap();
+        assert_eq!(ds.new_account("seojun3", Some("10.0.0.9")), Err(DsError::TooMany));
+        ds.op_set("signups_open", "off", "eric").unwrap();
+        assert_eq!(ds.new_account("hana_kim", Some("10.0.0.8")), Err(DsError::TooMany));
+        ds.op_set("signups_open", "on", "eric").unwrap();
+        ds.new_account("hana_kim", Some("10.0.0.8")).unwrap();
+        ds.op_set("signups_per_hour", "3", "eric").unwrap();
+        assert_eq!(ds.new_account("dahye", Some("10.0.0.7")), Err(DsError::TooMany));
+        assert!(ds.op_set("signups_per_hour", "0", "eric").is_err());
+        assert!(ds.op_set("anything", "1", "eric").is_err());
+        let st = ds.op_stats();
+        let v = |k: &str| st.iter().find(|(x, _)| *x == k).unwrap().1.clone();
+        assert_eq!(v("새 가입 (오늘)"), "3");
+        assert_eq!(v("가입 막힘 (7일, 한도 넘음)"), "3");
     }
 
     /// IDs, held-back names and sign-ups per address (v3 검수 X1, X2, X4).

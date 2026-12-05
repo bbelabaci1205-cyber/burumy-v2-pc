@@ -16,6 +16,7 @@ import 'ios_route.dart';
 import 'message_sheets.dart' show pickDateTime;
 import 'settings_notify.dart' show SoundPage;
 import 'wide.dart';
+import '../design/icons.dart';
 
 /// "1시간", "8시간", "1일", "7일".
 String muteLength(L l, Duration d) => d.inHours < 24 ? l.muteHours(d.inHours) : l.muteDays(d.inDays);
@@ -64,14 +65,14 @@ Future<void> openMuteSheet(BuildContext context, String roomId, {required bool m
   switch (pick) {
     case 'on':
       await app.unmuteChat(roomId);
-      if (context.mounted) showInfoBanner(context, l.unmutedToast, '', icon: CupertinoIcons.bell_fill);
+      if (context.mounted) showInfoBanner(context, l.unmutedToast, '', icon: Ic.bell);
     case 'sound':
       await app.setChatQuiet(roomId, !quiet);
       if (context.mounted)
-        showInfoBanner(context, quiet ? l.soundOnToast : l.soundOffToast, '', icon: quiet ? CupertinoIcons.speaker_2_fill : CupertinoIcons.speaker_slash_fill);
+        showInfoBanner(context, quiet ? l.soundOnToast : l.soundOffToast, '', icon: quiet ? Ic.speaker : Ic.speakerOff);
     case 'forever':
       await app.muteChat(roomId, null);
-      if (context.mounted) showInfoBanner(context, l.mutedToast, '', icon: CupertinoIcons.bell_slash_fill);
+      if (context.mounted) showInfoBanner(context, l.mutedToast, '', icon: Ic.bellOff);
     case 'tone':
       final chat = app.chats.where((c) => c.roomId == roomId).firstOrNull;
       final kindKey = chat == null ? 'sound_direct' : soundKey(chat);
@@ -85,11 +86,11 @@ Future<void> openMuteSheet(BuildContext context, String roomId, {required bool m
       final at = await pickDateTime(context, now, title: l.muteUntilTitle);
       if (at == null || !context.mounted) return;
       await app.muteChat(roomId, at.difference(now));
-      if (context.mounted) showInfoBanner(context, l.mutedUntilToast(_when(context, at)), '', icon: CupertinoIcons.bell_slash_fill);
+      if (context.mounted) showInfoBanner(context, l.mutedUntilToast(_when(context, at)), '', icon: Ic.bellOff);
     default:
       final d = Duration(minutes: int.parse(pick));
       await app.muteChat(roomId, d);
-      if (context.mounted) showInfoBanner(context, l.mutedForToast(muteLength(l, d)), '', icon: CupertinoIcons.bell_slash_fill);
+      if (context.mounted) showInfoBanner(context, l.mutedForToast(muteLength(l, d)), '', icon: Ic.bellOff);
   }
 }
 

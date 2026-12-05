@@ -18,6 +18,7 @@ import '../stickers/catalog.dart' show charEmojiAsset;
 import '../stickers/char_emoji.dart';
 import 'bubbles.dart' show SoapBubble;
 import 'common.dart' show paletteOf;
+import '../design/icons.dart';
 
 /// Effects may move here (setting on, no power saving, no 동작 줄이기).
 bool fxAllowed(BuildContext context) {
@@ -297,13 +298,13 @@ class _FxPickerState extends State<FxPicker> {
                   width: Tokens.fxCell,
                   height: Tokens.fxCell,
                   alignment: Alignment.center,
-                  child: Icon(CupertinoIcons.chevron_down, size: Tokens.listIconSmall, color: p.secondaryLabel, semanticLabel: l.fxMore),
+                  child: Icon(Ic.caretDown, size: Tokens.listIconSmall, color: p.secondaryLabel, semanticLabel: l.fxMore),
                 ),
               ),
             ],
           )
         else ...[
-          CupertinoSearchTextField(key: const Key('fx-search'), placeholder: l.fxSearch, onChanged: (v) => setState(() => query = v)),
+          CupertinoSearchTextField(prefixIcon: const Icon(Ic.search), suffixIcon: const Icon(Ic.clear), key: const Key('fx-search'), placeholder: l.fxSearch, onChanged: (v) => setState(() => query = v)),
           SizedBox(height: Tokens.space[1]),
           SizedBox(
             height: Tokens.fxCell * 4 + Tokens.space[1] * 3,

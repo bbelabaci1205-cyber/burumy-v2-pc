@@ -150,6 +150,9 @@ void main() {
     b.seedCardAnswers(team, m.id, {'@mina:test': 'in', '@bob:test': 'in', '@me:test': 'in'});
     await tap(t, 'lottery-draw');
     await tap(t, 'card-confirm');
+    // 되돌리기: it happens after the 5 seconds.
+    await t.pump(const Duration(seconds: 5));
+    await t.pumpAndSettle();
     final c = b.rooms[team]!.firstWhere((x) => x.id == m.id).card!;
     expect(c.closed, isTrue);
     expect(c.winners, unorderedEquals(['@mina:test', '@bob:test']), reason: 'the maker never wins');

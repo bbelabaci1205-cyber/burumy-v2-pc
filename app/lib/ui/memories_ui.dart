@@ -18,6 +18,7 @@ import 'glass.dart';
 import 'ios_route.dart';
 import 'story_video.dart';
 import 'wide.dart';
+import '../design/icons.dart';
 
 /// Pictures already opened here (event id → bytes), while the app runs.
 final _bytes = <String, Future<List<int>>>{};
@@ -107,7 +108,7 @@ class MemoriesBar extends StatelessWidget {
                     await s.setPref(_closedKey, Memories.dayKey(s.backend.clock));
                     await Memories.markSeen(s);
                   },
-                  child: Icon(CupertinoIcons.xmark, size: Tokens.listIconSmall, color: p.secondaryLabel),
+                  child: Icon(Ic.close, size: Tokens.listIconSmall, color: p.secondaryLabel),
                 ),
               ],
             ),
@@ -131,7 +132,7 @@ class _Thumb extends StatelessWidget {
     if (msg.kind == 'video') {
       return ColoredBox(
         color: p.incoming,
-        child: Icon(CupertinoIcons.play_fill, size: 16, color: p.secondaryLabel),
+        child: Icon(Ic.play, size: 16, color: p.secondaryLabel),
       );
     }
     return FutureBuilder<List<int>>(
@@ -294,7 +295,7 @@ class _MemoriesPageState extends State<MemoriesPage> {
                       GlassCircle(
                         key: const Key('memories-x'),
                         onTap: () => Navigator.of(context).maybePop(),
-                        child: const Icon(CupertinoIcons.xmark, color: white, size: 20),
+                        child: const Icon(Ic.close, color: white, size: 20),
                       ),
                     ],
                   ),
@@ -331,7 +332,7 @@ class _MemoriesPageState extends State<MemoriesPage> {
                       Expanded(
                         child: _Action(
                           key: const Key('memories-send'),
-                          icon: CupertinoIcons.arrowshape_turn_up_right_fill,
+                          icon: Ic.forward,
                           text: l.memoriesSend,
                           onTap: () => send(m),
                         ),
@@ -340,7 +341,7 @@ class _MemoriesPageState extends State<MemoriesPage> {
                       Expanded(
                         child: _Action(
                           key: const Key('memories-goto'),
-                          icon: CupertinoIcons.bookmark_fill,
+                          icon: Ic.bookmark,
                           text: l.memoriesGoTo,
                           onTap: () => Navigator.of(context).pop(m.id),
                         ),
@@ -351,7 +352,7 @@ class _MemoriesPageState extends State<MemoriesPage> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(CupertinoIcons.lock_fill, size: 12, color: white.withValues(alpha: 0.7)),
+                      Icon(Ic.lock, size: 12, color: white.withValues(alpha: 0.7)),
                       SizedBox(width: Tokens.space[0]),
                       Text(l.memoriesOnPhone, style: Tokens.caption.style.copyWith(color: white.withValues(alpha: 0.7))),
                     ],

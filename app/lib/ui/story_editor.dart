@@ -23,6 +23,7 @@ import 'story_more.dart';
 import 'translate_ui.dart' show trNotice;
 import 'video_note.dart';
 import 'wide.dart';
+import '../design/icons.dart';
 
 /// Colours to pick from: white, black, then iOS colours and our green.
 List<Color> storyColors(Palette p) => [
@@ -261,20 +262,20 @@ class StoryDecorState extends State<StoryDecor> {
             // weather, a place tag and a link (tip 467).
             for (final row in [
               if (!widget.plainStickers) [
-                ('poll', L.of(c).storyPoll, CupertinoIcons.chart_bar_alt_fill),
-                ('question', L.of(c).storyQuestion, CupertinoIcons.question_circle_fill),
-                ('plan', L.of(c).storyPlan, CupertinoIcons.calendar),
+                ('poll', L.of(c).storyPoll, Ic.chartBar),
+                ('question', L.of(c).storyQuestion, Ic.help),
+                ('plan', L.of(c).storyPlan, Ic.calendar),
               ],
               if (!widget.plainStickers) [
-                ('weather', L.of(c).stkWeather, CupertinoIcons.cloud_sun_fill),
-                ('place', L.of(c).stkPlace, CupertinoIcons.location_solid),
-                ('link', L.of(c).stkLink, CupertinoIcons.link),
+                ('weather', L.of(c).stkWeather, Ic.cloudSun),
+                ('place', L.of(c).stkPlace, Ic.location),
+                ('link', L.of(c).stkLink, Ic.link),
               ],
               // Tips 395 / 408: a reaction, my own music, a round video.
               if (!widget.plainStickers) [
-                ('react', L.of(c).skReact, CupertinoIcons.heart_fill),
-                ('music', L.of(c).skMusic, CupertinoIcons.music_note_2),
-                ('round', L.of(c).skRoundShort, CupertinoIcons.videocam_circle_fill),
+                ('react', L.of(c).skReact, Ic.heart),
+                ('music', L.of(c).skMusic, Ic.music),
+                ('round', L.of(c).skRoundShort, Ic.videoNote),
               ],
             ]) ...[
               if (row.first.$1 != 'poll') SizedBox(height: Tokens.space[1]),
@@ -326,7 +327,7 @@ class StoryDecorState extends State<StoryDecor> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(CupertinoIcons.scissors, size: Tokens.listIcon, color: paletteOf(c).accent),
+                      Icon(Ic.scissors, size: Tokens.listIcon, color: paletteOf(c).accent),
                       SizedBox(width: Tokens.space[0]),
                       Text(L.of(c).stkPhotoCut, style: Tokens.preview.style.copyWith(color: paletteOf(c).label)),
                     ],
@@ -566,7 +567,7 @@ class StoryDecorState extends State<StoryDecor> {
                   width: 48,
                   height: 48,
                   decoration: BoxDecoration(shape: BoxShape.circle, color: overBin ? Palette.tileRed : const Color(0x66000000)),
-                  child: const Icon(CupertinoIcons.trash, color: white, size: Tokens.closeIcon),
+                  child: const Icon(Ic.trash, color: white, size: Tokens.closeIcon),
                 ),
               ),
             // Tools at the top right (Instagram): Aa, pen, sticker.
@@ -589,14 +590,14 @@ class StoryDecorState extends State<StoryDecor> {
                       GlassCircle(
                         key: const Key('story-tool-draw'),
                         onTap: () => setTool(_Tool.draw),
-                        child: const Icon(CupertinoIcons.scribble, color: white, size: Tokens.closeIcon),
+                        child: const Icon(Ic.scribble, color: white, size: Tokens.closeIcon),
                       ),
                       SizedBox(width: Tokens.space[1]),
                     ],
                     GlassCircle(
                       key: const Key('story-tool-sticker'),
                       onTap: addSticker,
-                      child: const Icon(CupertinoIcons.smiley, color: white, size: Tokens.closeIcon),
+                      child: const Icon(Ic.smiley, color: white, size: Tokens.closeIcon),
                     ),
                   ],
                 ),
@@ -611,7 +612,7 @@ class StoryDecorState extends State<StoryDecor> {
                     GlassCircle(
                       key: const Key('story-draw-undo'),
                       onTap: strokes.isEmpty ? null : () => setState(strokes.removeLast),
-                      child: const Icon(CupertinoIcons.arrow_uturn_left, color: white, size: Tokens.closeIcon),
+                      child: const Icon(Ic.undo, color: white, size: Tokens.closeIcon),
                     ),
                     const Spacer(),
                     for (final w in const [3.0, 6.0, 12.0])

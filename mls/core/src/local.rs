@@ -26,6 +26,27 @@ impl<D: DsApi> Device<D> {
         Ok(self.ds.id_token(IdToken { user: self.user.clone(), ts, sig }).await?.token)
     }
 
+    /// Is my account paused, why, until when, and where my appeal is.
+    pub async fn standing(&self) -> Result<StandingOk> {
+        self.standing_call(None).await
+    }
+
+    /// Ask the operator to look at my pause again (10–1000 characters).
+    pub async fn appeal(&self, text: &str) -> Result<StandingOk> {
+        self.standing_call(Some(text.trim().to_string())).await
+    }
+
+    /// The operator's notice for every app (empty text = none).
+    pub async fn notice(&self) -> Result<NoticeOk> {
+        Ok(self.ds.notice(NoticeGet {}).await?)
+    }
+
+    async fn standing_call(&self, appeal: Option<String>) -> Result<StandingOk> {
+        let ts = now();
+        let sig = self.provider.crypto().sign(SignatureScheme::ED25519, &standing_sig_text(&self.user, appeal.as_deref(), ts), &self.uik.0).map_err(mls)?;
+        Ok(self.ds.standing(Standing { user: self.user.clone(), appeal, ts, sig }).await?)
+    }
+
     /// One saved message by id.
     pub fn message(&self, chat: &str, msg_id: &str) -> Result<Option<StoredMsg>> {
         let (gh, _) = self.chat(chat)?;

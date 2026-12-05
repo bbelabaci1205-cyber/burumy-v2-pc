@@ -21,6 +21,7 @@ import 'links.dart';
 import 'post_summary.dart';
 import 'stories.dart' show showStoryToast;
 import 'wide.dart';
+import '../design/icons.dart';
 
 /// Opens [url] in 읽기 모드.
 Future<void> openReader(BuildContext context, String url) => openSheet<void>(context, (_) => ReaderPage(url: url));
@@ -136,11 +137,11 @@ class _ReaderPageState extends State<ReaderPage> {
         tint: p.chatBackground,
         leading: const [GlassBack(key: Key('reader-close'), close: true)],
         trailing: [
-          GlassCircle(key: const Key('reader-aa'), onTap: pickSize, child: GlassCircle.icon(context, CupertinoIcons.textformat_size)),
+          GlassCircle(key: const Key('reader-aa'), onTap: pickSize, child: GlassCircle.icon(context, Ic.textSize)),
           GlassCircle(
             key: const Key('reader-browser'),
             onTap: () => openWebLink(context, widget.url),
-            child: GlassCircle.icon(context, CupertinoIcons.compass),
+            child: GlassCircle.icon(context, Ic.compass),
           ),
         ],
       ),
@@ -370,7 +371,7 @@ class _ReaderPageState extends State<ReaderPage> {
               onTap: summaryBusy ? null : () => summarize(a),
               child: Row(
                 children: [
-                  Icon(CupertinoIcons.sparkles, size: 18, color: p.accent),
+                  Icon(Ic.sparkle, size: 18, color: p.accent),
                   SizedBox(width: Tokens.space[1]),
                   Expanded(
                     child: Text(
@@ -380,7 +381,7 @@ class _ReaderPageState extends State<ReaderPage> {
                   ),
                   if (summaryBusy) const CupertinoActivityIndicator(radius: 8),
                   if (!summaryBusy && summary != null)
-                    Icon(summaryOpen ? CupertinoIcons.chevron_up : CupertinoIcons.chevron_down, size: 16, color: p.secondaryLabel),
+                    Icon(summaryOpen ? Ic.caretUp : Ic.caretDown, size: 16, color: p.secondaryLabel),
                 ],
               ),
             ),

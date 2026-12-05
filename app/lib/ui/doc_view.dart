@@ -24,6 +24,7 @@ import '../core/doc.dart';
 import '../design/tokens.dart';
 import 'code_block.dart';
 import 'formatting.dart';
+import '../design/icons.dart';
 
 /// Loads (downloads + decrypts) one photo of a document.
 typedef DocImageLoader = Future<List<int>> Function(Json file);
@@ -297,7 +298,7 @@ class _PhotoState extends State<_Photo> {
                   )
                 : ColoredBox(
                     color: fill,
-                    child: Center(child: failed ? Icon(CupertinoIcons.photo, color: widget.fg.withValues(alpha: 0.4)) : const CupertinoActivityIndicator()),
+                    child: Center(child: failed ? Icon(Ic.image, color: widget.fg.withValues(alpha: 0.4)) : const CupertinoActivityIndicator()),
                   ),
           ),
         ),

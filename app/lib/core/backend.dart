@@ -1260,6 +1260,13 @@ abstract class Backend {
   /// Returns "normal", "hide", "delete", or null when wrong.
   Future<String?> unlock(String password);
 
+  /// The sealed note of the password the last `unlock` opened with ("" none;
+  /// read once). Hide: hidden accounts. Account: accounts to erase.
+  String takeLockNote();
+
+  /// Writes the note of password `password` (must be `role`'s password).
+  Future<void> setLockNote(String password, String role, String note);
+
   /// First password, or a new normal one (old needed when one is set).
   Future<void> setNormalPassword(String password, {String? old});
 
@@ -1581,13 +1588,19 @@ abstract class Backend {
   // questions and helper switches are room config keys `join_questions`
   // and `gate` (roomConfig / setRoomConfig).
 
-  /// The questions a link's room asks before a join request (right answers
-  /// left out); null when its helper is not on or there are none.
-  Future<List<GateQuestion>?> gateQuestions(String kind, String code);
+  /// The rules and questions a link's room shows before a join request
+  /// (right answers left out); null when its helper is not on or there is
+  /// nothing to ask.
+  Future<GateIntro?> gateQuestions(String kind, String code);
 
   /// Right / wrong per quiz question (null for written ones), checked by
   /// the helper so the person sees it at once and can try again.
   Future<List<bool?>> gateCheck(String kind, String code, List<String> answers);
+
+  /// The admins' phones run the join helper's rules (new engine: answers go
+  /// sealed to the room, the server sees none); false = a helper account
+  /// on our server reads them (Matrix).
+  bool get gateOnPhones;
 
   /// [joinLink] sending answers with the request.
   Future<(String, bool)> joinLinkWith(String kind, String code, List<String> answers);
@@ -1791,6 +1804,13 @@ abstract class Backend {
   /// days. Needs the log-in password. Logs this phone out afterwards.
   Future<void> deleteAccount(String password);
 
+  /// Account password (Eric 12-04, new engine): this account leaves its
+  /// chats one at a time later without this phone (first ~14 days, then ~2
+  /// days apart), calls and messages to it just go unanswered, then the
+  /// server deletes it (ID held a year). This phone forgets it at once.
+  /// `fast` = test switch (days become seconds).
+  Future<void> quietClose({bool fast = false});
+
   /// [identity key, this device's key].
   Future<List<String>> myKeys();
   Future<bool> thisDeviceVerified();
@@ -1935,6 +1955,10 @@ abstract class Backend {
   /// server's reason when it is refused.
   Future<void> appeal(String text);
 
+  /// The operator's notice every app shows on top of the chat list
+  /// (maintenance etc.). Null = none.
+  Future<ServiceNotice?> serviceNotice() async => null;
+
   /// Sends a hidden end-to-end encrypted note to the phones in a chat
   /// (never shown as a message). [kind]: a-z, 0-9, _ (1-32).
   Future<void> sendSignal(String roomId, String kind, Map<String, dynamic> data);
@@ -1994,8 +2018,19 @@ class ProfileCard {
 }
 
 /// My account's pause (server rule 13, 검수 2026-11-28).
+/// The operator's notice for every app (new engine).
+class ServiceNotice {
+  const ServiceNotice({required this.text, this.maintenance = false, this.until});
+  final String text;
+  final bool maintenance;
+  final DateTime? until;
+}
+
 class Suspension {
-  const Suspension({this.suspended = false, this.until, this.reason = '', this.appeal = 'none', this.againAt});
+  const Suspension({this.suspended = false, this.until, this.reason = '', this.appeal = 'none', this.againAt, this.answer = ''});
+
+  /// The operator's answer to my appeal (new engine), shown as is.
+  final String answer;
   final bool suspended;
 
   /// When it ends by itself; null = until the operator lifts it.
@@ -2004,7 +2039,8 @@ class Suspension {
   /// 'other_edit' (tried to edit someone else's message) or 'modified_app'.
   final String reason;
 
-  /// 'none', 'waiting' (sent, not answered yet) or 'denied'.
+  /// 'none', 'waiting' (sent, not answered yet), 'denied', 'accepted' or
+  /// 'shortened' (the last two: new engine).
   final String appeal;
 
   /// After a "no": when I may ask again.

@@ -27,6 +27,7 @@ import 'float_video.dart';
 import 'glass.dart';
 import 'light_video.dart';
 import 'video_touch.dart';
+import '../design/icons.dart';
 
 /// Video speeds (v1: 0.5, 1, 1.5, 2) shown as quick picks in the panel.
 const videoSpeeds = [0.5, 1.0, 1.5, 2.0];
@@ -106,10 +107,10 @@ class VideoBubble extends StatelessWidget {
                           alignment: Alignment.center,
                           children: [
                             CupertinoActivityIndicator(color: white, radius: 20),
-                            Icon(CupertinoIcons.xmark, color: white, size: 16),
+                            Icon(Ic.close, color: white, size: 16),
                           ],
                         )
-                      : const Icon(CupertinoIcons.play_fill, color: white, size: 26),
+                      : const Icon(Ic.play, color: white, size: 26),
                 ),
               ),
               Positioned(
@@ -271,7 +272,7 @@ class InlineVideoState extends State<InlineVideo> {
                     style: Tokens.bubbleMeta.style.copyWith(color: white),
                   ),
                   const SizedBox(width: 4),
-                  Icon(sound ? CupertinoIcons.speaker_2_fill : CupertinoIcons.speaker_slash_fill, size: 12, color: white),
+                  Icon(sound ? Ic.speaker : Ic.speakerOff, size: 12, color: white),
                 ],
               ),
             ),
@@ -584,7 +585,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     final caption = Tokens.caption.style.copyWith(color: white);
     final video = v == null
         ? Center(
-            child: failed ? const Icon(CupertinoIcons.exclamationmark_circle, color: white, size: 48) : const CupertinoActivityIndicator(color: white),
+            child: failed ? const Icon(Ic.warningCircle, color: white, size: 48) : const CupertinoActivityIndicator(color: white),
           )
         : Center(
             child: AspectRatio(aspectRatio: value!.aspectRatio == 0 ? 16 / 9 : value.aspectRatio, child: IgnorePointer(child: VideoPlayer(v))),
@@ -632,7 +633,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                               style: Tokens.caption.style.copyWith(color: white, fontWeight: Tokens.semi),
                             ),
                             SizedBox(width: Tokens.space[0]),
-                            const Icon(CupertinoIcons.forward_fill, color: white, size: 14),
+                            const Icon(Ic.fastForward, color: white, size: 14),
                           ],
                         ),
                       ),
@@ -682,7 +683,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                   child: GlassCircle(
                     key: const Key('video-close'),
                     onTap: () => Navigator.pop(context),
-                    child: const Icon(CupertinoIcons.xmark, color: white, size: 20),
+                    child: const Icon(Ic.close, color: white, size: 20),
                   ),
                 ),
               // ⧉ 작은 화면 (tip 334): keeps playing over the chats.
@@ -693,7 +694,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                   child: GlassCircle(
                     key: const Key('video-float'),
                     onTap: toFloat,
-                    child: const Icon(CupertinoIcons.rectangle_on_rectangle, color: white, size: 20),
+                    child: const Icon(Ic.copySimple, color: white, size: 20),
                   ),
                 ),
               if (v != null && holdSpeed == null)
@@ -764,20 +765,20 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                           GlassCircle(
                             key: const Key('video-back10'),
                             onTap: () => jump(-videoSkip),
-                            child: const Icon(CupertinoIcons.gobackward_10, color: white, size: 22),
+                            child: const Icon(Ic.skipBack, color: white, size: 22),
                           ),
                           SizedBox(width: Tokens.space[4]),
                           GlassCircle(
                             key: const Key('video-play'),
                             size: 56,
                             onTap: togglePlay,
-                            child: Icon(value!.isPlaying ? CupertinoIcons.pause_fill : CupertinoIcons.play_fill, color: white, size: 26),
+                            child: Icon(value!.isPlaying ? Ic.pause : Ic.play, color: white, size: 26),
                           ),
                           SizedBox(width: Tokens.space[4]),
                           GlassCircle(
                             key: const Key('video-fwd10'),
                             onTap: () => jump(videoSkip),
-                            child: const Icon(CupertinoIcons.goforward_10, color: white, size: 22),
+                            child: const Icon(Ic.skipForward, color: white, size: 22),
                           ),
                           const Spacer(),
                           SizedBox(
@@ -820,7 +821,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(CupertinoIcons.gear_alt_fill, color: Color(0xFFFFFFFF), size: 14),
+            const Icon(Ic.settings, color: Color(0xFFFFFFFF), size: 14),
             if (playingLight) ...[const SizedBox(width: 3), Text('${widget.light!.height}p', style: caption)],
           ],
         ),
@@ -934,7 +935,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(back ? CupertinoIcons.backward_fill : CupertinoIcons.forward_fill, color: white, size: 26),
+                Icon(back ? Ic.rewind : Ic.fastForward, color: white, size: 26),
                 SizedBox(height: Tokens.space[0]),
                 Text(
                   l.videoSkipSeconds(skipSeconds),

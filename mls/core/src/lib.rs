@@ -46,6 +46,7 @@ pub mod pcguard;
 mod local;
 pub mod report;
 pub mod joins;
+pub mod will;
 pub use media::{MediaRef, MediaUpload};
 pub use room::{RoomEvent, Levels};
 pub mod identity;
@@ -153,6 +154,10 @@ pub enum Event {
     /// `kind` 0 normal, 1 hide password, 2 delete password: the app warns
     /// me, and for 2 erases what the delete password erases.
     PhoneJoined { device: String, kind: u8 },
+    /// Someone typed my account password at a log-in screen (Eric 12-04
+    /// "틀린 척하고 조용히 닫기"): this phone should quietly close the
+    /// account now (`quiet_close`) and forget it.
+    CloseOrdered,
 }
 
 /// What a new phone needs from my existing phone to become "me" (step 4
@@ -407,6 +412,69 @@ pub struct LinkRequest {
     pub qr: String,
 }
 
+/// What a new device says it is (in its link QR).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LinkKind {
+    Phone,
+    /// A PC or a browser: chats kept off my PCs stay off it.
+    Pc,
+}
+
+impl LinkKind {
+    fn letter(self) -> char {
+        match self {
+            LinkKind::Phone => 'p',
+            LinkKind::Pc => 'c',
+        }
+    }
+}
+
+/// A link QR is good for this long after the new device made it (the new
+/// device makes a fresh one every 2 minutes).
+pub const LINK_QR_SECS: u64 = 180;
+/// Clocks of two phones may differ a little.
+const LINK_QR_SKEW: u64 = 120;
+/// How many answered link QRs a phone remembers.
+const LINKS_USED_KEEP: usize = 64;
+
+/// A scanned link QR, read before anything is sent (the app shows the
+/// kind and asks first).
+pub struct LinkQr {
+    pub kind: LinkKind,
+    /// When the new device made it (its clock).
+    pub made: u64,
+    card: MediaRef,
+}
+
+impl LinkQr {
+    /// Reads `burumy-link:v2:...`; refuses other texts and QRs made more
+    /// than `LINK_QR_SECS` ago (an old photo or screenshot of one).
+    pub fn read(qr: &str, now: u64) -> std::result::Result<LinkQr, &'static str> {
+        let bad = "not a link QR";
+        let v2 = qr.trim().strip_prefix("burumy-link:v2:").ok_or(bad)?;
+        let mut it = v2.split('.');
+        let (Some(b), Some(size), Some(kind), Some(made), None) = (it.next(), it.next(), it.next(), it.next(), it.next()) else {
+            return Err(bad);
+        };
+        let b = base64::Engine::decode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, b).map_err(|_| bad)?;
+        let size: u64 = size.parse().map_err(|_| bad)?;
+        if b.len() != 96 || size > MEDIA_CHUNK as u64 {
+            return Err(bad);
+        }
+        let kind = match kind {
+            "p" => LinkKind::Phone,
+            "c" => LinkKind::Pc,
+            _ => return Err(bad),
+        };
+        let made: u64 = made.parse().map_err(|_| bad)?;
+        if made > now + LINK_QR_SKEW || now > made + LINK_QR_SECS + LINK_QR_SKEW {
+            return Err("link QR expired");
+        }
+        let card = MediaRef { id: b[..32].to_vec(), key: b[32..64].to_vec(), sha256: b[64..].to_vec(), size };
+        Ok(LinkQr { kind, made, card })
+    }
+}
+
 /// Inside an MLS application message (only chat members can read it).
 #[derive(Serialize, Deserialize)]
 enum AppMsg {
@@ -495,6 +563,9 @@ pub struct Device<D: DsApi> {
     /// Chats a new phone of mine must not get: (phone, chat ids). Set when
     /// it was linked while chats were hidden or erased on this phone.
     link_skip: Vec<(String, Vec<ChatId>)>,
+    /// Link QRs (their card ids) this phone already answered: each QR
+    /// lets one device in, once.
+    links_used: Vec<Vec<u8>>,
     /// Big welcome letters (left in the file store) still to fetch:
     /// (chat, where, tries). Kept across a broken connection.
     welcome_waiting: Vec<WaitingWelcome>,
@@ -735,6 +806,8 @@ struct Saved {
     links_todo: Vec<String>,
     #[serde(default)]
     link_skip: Vec<(String, Vec<String>)>,
+    #[serde(default, with = "b64s")]
+    links_used: Vec<Vec<u8>>,
     #[serde(default)]
     welcome_waiting: Vec<WaitingWelcome>,
     #[serde(default)]
@@ -844,6 +917,9 @@ fn new_provider(rows: Vec<(Vec<u8>, Vec<u8>)>) -> Result<BurumyProvider> {
 enum Op {
     Add(Vec<KeyPackage>),
     Remove(Vec<LeafNodeIndex>),
+    /// Every phone of this user (looked up again on each try, so a change
+    /// that won the turn first can't make it hit someone else's place).
+    RemoveUser(Vec<String>),
     /// Fresh keys for me (forward secrecy / healing after a phone leak).
     Update,
     /// Carry out proposals that are waiting (someone asked to leave).
@@ -913,6 +989,7 @@ impl<D: DsApi> Device<D> {
                 pending_links: vec![],
                 links_todo: vec![],
                 link_skip: vec![],
+                links_used: vec![],
                 welcome_waiting: vec![],
                 heal_todo: vec![],
                 pc_lock_seen: now_ms(),
@@ -995,6 +1072,7 @@ impl<D: DsApi> Device<D> {
             pending_links: sv.pending_links,
             links_todo: sv.links_todo,
             link_skip: sv.link_skip,
+            links_used: sv.links_used,
             welcome_waiting: sv.welcome_waiting,
             heal_todo: sv.heal_todo,
             pc_lock_seen: sv.pc_lock_seen,
@@ -1059,6 +1137,7 @@ impl<D: DsApi> Device<D> {
             pending_links: self.pending_links.clone(),
             links_todo: self.links_todo.clone(),
             link_skip: self.link_skip.clone(),
+            links_used: self.links_used.clone(),
             welcome_waiting: self.welcome_waiting.clone(),
             heal_todo: self.heal_todo.clone(),
             pc_lock_seen: self.pc_lock_seen,
@@ -1175,15 +1254,28 @@ impl<D: DsApi> Device<D> {
 
     /// New phone, step 1: make a one-time mailbox and a QR text for it.
     pub async fn link_request(ds: &D) -> Result<LinkRequest> {
+        Self::link_request_as(ds, LinkKind::Phone).await
+    }
+
+    /// New device, step 1, saying what it is (a phone, or a PC/browser).
+    pub async fn link_request_as(ds: &D, kind: LinkKind) -> Result<LinkRequest> {
         let provider = new_provider(vec![])?;
         let mailbox = Self::new_mailbox(ds, &provider).await?;
         // The QR holds only where the card is, its key and its hash (short,
-        // scans well); the card holds the new phone's mailbox address.
+        // scans well); the card holds the new device's mailbox address.
+        // What kind of device it is and when the QR was made ride in the
+        // QR itself (the server never sees them).
         let card = media::upload_small(&provider, ds, &serde_json::to_vec(&mailbox.r).map_err(mls)?).await?;
         let mut b = card.id.clone();
         b.extend_from_slice(&card.key);
         b.extend_from_slice(&card.sha256);
-        let qr = format!("burumy-link:v1:{}.{}", base64::Engine::encode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, b), card.size);
+        let qr = format!(
+            "burumy-link:v2:{}.{}.{}.{}",
+            base64::Engine::encode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, b),
+            card.size,
+            kind.letter(),
+            now()
+        );
         Ok(LinkRequest { provider, mailbox, qr })
     }
 
@@ -1197,35 +1289,36 @@ impl<D: DsApi> Device<D> {
     /// Like `send_link`, but the new phone is never added to `skip` (chats
     /// hidden or erased on this phone right now).
     pub async fn send_link_skipping(&mut self, qr: &str, new_device: &str, skip: Vec<ChatId>) -> Result<()> {
+        let info = LinkQr::read(qr, now()).map_err(Error::Other)?;
+        if self.links_used.contains(&info.card.id) {
+            return Err(Error::Other("link QR already used"));
+        }
+        if new_device.is_empty() || new_device.contains('/') || new_device == self.device || self.my_devices().iter().any(|d| d == new_device) {
+            return Err(Error::Other("bad device name"));
+        }
+        // A PC must carry a PC name: chats kept off my PCs, PC lock and
+        // unlink all go by it (pcguard.rs).
+        if info.kind == LinkKind::Pc && !pcguard::is_pc(new_device) {
+            return Err(Error::Other("bad device name"));
+        }
         let mut skip = skip;
         for c in self.skip_for_new_device(new_device) {
             if !skip.contains(&c) {
                 skip.push(c);
             }
         }
-        let bad = || Error::Other("not a link QR");
-        let q: QueueRef = if let Some(v1) = qr.trim().strip_prefix("burumy-link:v1:") {
-            let (b, size) = v1.split_once('.').ok_or_else(bad)?;
-            let b = base64::Engine::decode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, b).map_err(|_| bad())?;
-            let size: u64 = size.parse().map_err(|_| bad())?;
-            if b.len() != 96 || size > MEDIA_CHUNK as u64 {
-                return Err(bad());
-            }
-            let card = MediaRef { id: b[..32].to_vec(), key: b[32..64].to_vec(), sha256: b[64..].to_vec(), size };
-            // The hash in the QR: the server can't swap the address.
-            serde_json::from_slice(&self.download(&card).await?).map_err(|_| bad())?
-        } else {
-            serde_json::from_str(qr.strip_prefix("burumy-link:v0:").ok_or_else(bad)?).map_err(|_| bad())?
-        };
-        if new_device.is_empty() || new_device.contains('/') || new_device == self.device {
-            return Err(Error::Other("bad device name"));
-        }
+        // The hash in the QR: the server can't swap the address.
+        let q: QueueRef = serde_json::from_slice(&self.download(&info.card).await?).map_err(|_| Error::Other("not a link QR"))?;
         if !self.pending_links.iter().any(|d| d == new_device) {
             self.pending_links.push(new_device.to_string());
         }
         self.link_skip.retain(|(d, _)| d != new_device);
         if !skip.is_empty() {
             self.link_skip.push((new_device.to_string(), skip));
+        }
+        self.links_used.push(info.card.id.clone());
+        if self.links_used.len() > LINKS_USED_KEEP {
+            self.links_used.remove(0);
         }
         self.save()?;
         let s = Sealed::Link {
@@ -1645,6 +1738,19 @@ impl<D: DsApi> Device<D> {
                     let (m, _, _) = c.mls.remove_members(&self.provider, &self.signer, l).map_err(mls)?;
                     (m, None)
                 }
+                Op::RemoveUser(u) => {
+                    let l: Vec<LeafNodeIndex> = c
+                        .mls
+                        .members()
+                        .filter(|m| u.iter().any(|x| x == user_of(&identity::ident_of(m.credential.serialized_content()))))
+                        .map(|m| m.index)
+                        .collect();
+                    if l.is_empty() {
+                        return Ok(());
+                    }
+                    let (m, _, _) = c.mls.remove_members(&self.provider, &self.signer, &l).map_err(mls)?;
+                    (m, None)
+                }
                 Op::CommitPending => {
                     if c.mls.pending_proposals().next().is_none() {
                         return Ok(());
@@ -1973,22 +2079,9 @@ impl<D: DsApi> Device<D> {
         self.post_plain(q, serde_json::to_vec(s).map_err(mls)?).await
     }
 
-    async fn post_plain(&self, q: &QueueRef, mut plain: Vec<u8>) -> Result<()> {
-        // A wrong-size lock (from a broken or hostile peer) would make
-        // libcrux panic: refuse it as a permanent error instead.
-        if q.hpke_pub.len() != XWING_PUB_LEN {
-            return Err(Error::Ds(DsErr { code: 400, epoch: None }));
-        }
-        let n = plain.len() as u32;
-        let mut padded = n.to_be_bytes().to_vec();
-        padded.append(&mut plain);
-        padded.resize(padded.len().div_ceil(PAD) * PAD, 0);
-        let ct = self.provider.crypto().hpke_seal(SEAL, &q.hpke_pub, SEAL_INFO, &q.qid, &padded).map_err(mls)?;
-        let blob = ct.tls_serialize_detached().map_err(mls)?;
-        self.ds.send(burumy_mls_proto::Send { qid: q.qid.clone(), token: q.token.clone(), blob }).await?;
-        Ok(())
+    async fn post_plain(&self, q: &QueueRef, plain: Vec<u8>) -> Result<()> {
+        post_plain_with(&self.provider, &self.ds, q, plain).await
     }
-
     fn open_envelope(&self, mb: &Mailbox, blob: &[u8]) -> Option<Sealed> {
         open_with(&self.provider, mb, blob)
     }
@@ -2016,6 +2109,9 @@ impl<D: DsApi> Device<D> {
             ev.append(&mut std::mem::take(&mut self.held));
         }
         self.guard_pc(&mut ev).await?;
+        // Quiet closes whose time has come (best effort, next sync again).
+        let _ = self.run_wills().await;
+        ev.append(&mut std::mem::take(&mut self.held));
         while let Some(h) = self.heal_todo.first().cloned() {
             self.heal(&h).await?;
             self.heal_todo.remove(0);
@@ -2758,7 +2854,10 @@ impl<D: DsApi> Device<D> {
                 let was_mine = self.is_my_chat(gh);
                 let Some(c) = self.chats.get_mut(gh) else { return };
                 let before = room::users_in(&c.mls);
-                let left = room::leavers(&c.mls, &sc);
+                let mut left = room::leavers(&c.mls, &sc);
+                // People who left a will (quiet close) go by their own wish.
+                left.extend(self.will_leavers(gh));
+                let Some(c) = self.chats.get_mut(gh) else { return };
                 let committer = from.clone();
                 if c.mls.merge_staged_commit(&self.provider, *sc).is_err() {
                     return;
@@ -2833,4 +2932,26 @@ impl<D: DsApi> Device<D> {
             _ => {}
         }
     }
+}
+
+/// Seal and send to a mailbox without a device (a log-in screen that
+/// only passes on an order, login.rs).
+pub(crate) async fn post_with<D: DsApi>(provider: &BurumyProvider, ds: &D, q: &QueueRef, s: &Sealed) -> Result<()> {
+    post_plain_with(provider, ds, q, serde_json::to_vec(s).map_err(mls)?).await
+}
+
+async fn post_plain_with<D: DsApi>(provider: &BurumyProvider, ds: &D, q: &QueueRef, mut plain: Vec<u8>) -> Result<()> {
+    // A wrong-size lock (from a broken or hostile peer) would make
+    // libcrux panic: refuse it as a permanent error instead.
+    if q.hpke_pub.len() != XWING_PUB_LEN {
+        return Err(Error::Ds(DsErr { code: 400, epoch: None }));
+    }
+    let n = plain.len() as u32;
+    let mut padded = n.to_be_bytes().to_vec();
+    padded.append(&mut plain);
+    padded.resize(padded.len().div_ceil(PAD) * PAD, 0);
+    let ct = provider.crypto().hpke_seal(SEAL, &q.hpke_pub, SEAL_INFO, &q.qid, &padded).map_err(mls)?;
+    let blob = ct.tls_serialize_detached().map_err(mls)?;
+    ds.send(burumy_mls_proto::Send { qid: q.qid.clone(), token: q.token.clone(), blob }).await?;
+    Ok(())
 }

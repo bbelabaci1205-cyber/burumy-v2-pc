@@ -4,6 +4,7 @@
 import 'package:flutter/cupertino.dart';
 
 import '../core/app_state.dart';
+import '../core/accounts.dart';
 import '../core/backend.dart';
 import '../design/tokens.dart';
 import '../l10n/app_localizations.dart';
@@ -14,6 +15,7 @@ import 'glass.dart';
 import 'ios_route.dart';
 import 'panel.dart' show PanelScope;
 import 'settings_kit.dart' show HeaderCard, PrefChoice, group;
+import '../design/icons.dart';
 
 /// Shared look for one or two password fields.
 Widget passwordField(BuildContext context, TextEditingController c, String hint, {Key? key, bool autofocus = false, ValueChanged<String>? onSubmitted}) {
@@ -50,8 +52,6 @@ class _AppLockPageState extends State<AppLockPage> {
 
   /// The normal password, once typed on this visit (kept only in memory).
   String? normal;
-  List<bool> extras = const [false, false, false];
-  List<List<String>> lists = const [[], []];
   bool hideSession = false;
   bool hideOn = false;
   int wipeN = 10;
@@ -67,17 +67,11 @@ class _AppLockPageState extends State<AppLockPage> {
   Future<void> refresh() async {
     final b = AppScope.of(context).backend;
     final s = await b.lockIsSet();
-    final l = await b.quietLists();
     final on = await b.hideActive();
     final w = await b.wipeAfter();
-    final e = normal == null ? extras : await b.extrasSet(normal!);
     if (mounted) {
       setState(() {
         isSet = s;
-        lists = l;
-        // The normal password is never told whether a hide password is
-        // set (검수 A5); inside a hide session it plainly is.
-        extras = [b.sessionRole == 'hide', ...e.skip(1)];
         hideSession = b.sessionRole == 'hide';
         hideOn = on;
         wipeN = w;
@@ -88,13 +82,13 @@ class _AppLockPageState extends State<AppLockPage> {
   Future<void> enter() async {
     final b = AppScope.of(context).backend;
     try {
-      final e = await b.extrasSet(gate.text);
+      // Only checks the normal password (what is set is never shown).
+      await b.extrasSet(gate.text);
       // The keyboard goes away: on phones a focused field left behind ate the
       // next tap (검수: 숨김 비밀번호 row did nothing on the first touch).
       FocusManager.instance.primaryFocus?.unfocus();
       setState(() {
         normal = gate.text;
-        extras = [b.sessionRole == 'hide', ...e.skip(1)];
         error = null;
       });
       gate.clear();
@@ -106,6 +100,86 @@ class _AppLockPageState extends State<AppLockPage> {
   Future<void> push(Widget page) async {
     await Navigator.of(context).push(IosPageRoute(builder: (_) => page));
     await refresh();
+  }
+
+  /// Any extra password: always "set a new one" (or turn it off). Right
+  /// after saving, what it acts on is chosen afresh (it starts empty).
+  Future<void> setExtra(String role, String title, String info) async {
+    final st = AppScope.of(context);
+    final b = st.backend;
+    final n = normal!;
+    final l = L.of(context);
+    String? fresh;
+    await Navigator.of(context).push(
+      IosPageRoute(
+        builder: (_) => PasswordPage(
+          title: title,
+          info: role == 'hide' && !hideSession ? '$info\n\n${l.hideResetNote}' : info,
+          onSave: (pw) async {
+            await b.setExtraPassword(n, role, pw);
+            fresh = pw;
+            // Outside a hide session the old hide note is gone: the
+            // accounts it hid go too (검수 2026-12-04 W2).
+            if (role == 'hide' && !hideSession) await st.accounts?.dropUnlisted();
+            if (role == 'account') await st.accounts?.clearAccountLogins();
+          },
+          // Offered whether or not one is set: removing nothing is fine.
+          onRemove: () async {
+            await b.setExtraPassword(n, role, null);
+            if (role == 'account') await st.accounts?.clearAccountLogins();
+            if (role == 'hide' && !hideSession) await st.accounts?.dropUnlisted();
+          },
+        ),
+      ),
+    );
+    final pw = fresh;
+    if (pw == null || !mounted) return refresh();
+    final lists = await b.quietLists();
+    if (!mounted) return;
+    switch (role) {
+      case 'delete':
+        // The old choice goes with the old password.
+        await b.setQuietLists(lists[0], const []);
+        if (!mounted) return;
+        await push(QuietPickPage(title: l.deleteList, chosen: const [], onSave: (v) => b.setQuietLists(lists[0], v)));
+      case 'account':
+        final a = st.accounts;
+        if (a != null && a.several) {
+          await push(AccountPickPage(title: l.accountEraseList, info: l.accountEraseListInfo, chosen: const {}, onSave: (u) => a.setEraseList(u, b, pw)));
+        }
+      case 'hide':
+        if (hideSession) {
+          // Set inside a hide session: what is hidden stays (also the
+          // hidden accounts, written under the new password).
+          st.sessionSecret = pw;
+          await st.accounts?.setHidden(st.accounts!.hiddenUsers, b, pw);
+          await refresh();
+        } else {
+          await pickHide(pw, keep: false);
+        }
+    }
+  }
+
+  /// People, chats and accounts to hide. keep = start from what is hidden
+  /// now (inside a hide session); otherwise start empty.
+  Future<void> pickHide(String pw, {required bool keep}) async {
+    final st = AppScope.of(context);
+    final b = st.backend;
+    final l = L.of(context);
+    final lists = await b.quietLists();
+    final a = st.accounts;
+    if (!mounted) return;
+    await push(
+      QuietPickPage(
+        title: l.hideTargets,
+        chosen: keep ? lists[0] : const [],
+        accounts: a != null && a.several ? a.list : null,
+        chosenAccounts: keep && a != null ? a.hiddenUsers : const {},
+        accountsInfo: l.hideAccountsInfo,
+        onSave: (v) => b.setQuietLists(v, lists[1]),
+        onSaveAccounts: a == null ? null : (u) => a.setHidden(u, b, pw),
+      ),
+    );
   }
 
   @override
@@ -124,7 +198,7 @@ class _AppLockPageState extends State<AppLockPage> {
           children: [
             IosTile(
               key: const Key('lock-set-first'),
-              leading: iconTile(Palette.tileIndigo, CupertinoIcons.lock),
+              leading: iconTile(Palette.tileIndigo, Ic.lock),
               title: Text(l.setPassword),
               trailing: const IosChevron(),
               onTap: () => push(
@@ -153,34 +227,22 @@ class _AppLockPageState extends State<AppLockPage> {
       ];
     } else {
       final n = normal!;
-      Widget extraRow(String role, int i, Color c, IconData icon, String title, String info) => IosTile(
+      // Every extra password looks the same here, set or not (Eric 12-04:
+      // someone can make me open this page): no on/off, no counts, and a
+      // tap always opens "set a new one". A new one starts with nothing
+      // chosen, so a forced reset erases instead of showing anything.
+      Widget extraRow(String role, Color c, IconData icon, String title, String info) => IosTile(
         key: Key('lock-$role'),
         leading: iconTile(c, icon),
         title: Text(title),
-        additionalInfo: Text(extras.length > i && extras[i] ? l.appLockOn : l.notSet),
         trailing: const IosChevron(),
-        onTap: () => push(
-          PasswordPage(
-            title: title,
-            info: role == 'hide' && !hideSession ? '$info\n\n${l.hideResetNote}' : info,
-            onSave: (pw) => b.setExtraPassword(n, role, pw),
-            onRemove: extras.length > i && extras[i] ? () => b.setExtraPassword(n, role, null) : null,
-          ),
-        ),
-      );
-      Widget listRow(int i, Color c, IconData icon, String title) => IosTile(
-        key: Key('lock-list-$i'),
-        leading: iconTile(c, icon),
-        title: Text(title),
-        additionalInfo: Text(lists[i].isEmpty ? l.notSet : l.chooseCount(lists[i].length)),
-        trailing: const IosChevron(),
-        onTap: () => push(QuietPickPage(title: title, chosen: lists[i], onSave: (v) => b.setQuietLists(i == 0 ? v : lists[0], i == 1 ? v : lists[1]))),
+        onTap: () => setExtra(role, title, info),
       );
       body = [
         IosSection(
           children: [
             IosTile(
-              leading: iconTile(Palette.tileIndigo, CupertinoIcons.lock),
+              leading: iconTile(Palette.tileIndigo, Ic.lock),
               title: Text(l.changePassword),
               trailing: const IosChevron(),
               onTap: () => push(
@@ -196,41 +258,19 @@ class _AppLockPageState extends State<AppLockPage> {
           ],
         ),
         IosSection(
-          footer: sectionFooter(context, l.hidePasswordInfo),
+          footer: sectionFooter(context, l.extrasNeutralInfo),
           children: [
-            extraRow('hide', 0, Palette.tileBlue, CupertinoIcons.eye_slash, l.hidePassword, l.hidePasswordInfo),
-            listRow(0, Palette.tileTeal, CupertinoIcons.person_crop_circle_badge_xmark, l.hideList),
+            extraRow('hide', Palette.tileBlue, Ic.eyeSlash, l.hidePassword, l.hidePasswordInfo),
+            extraRow('delete', Palette.tileRed, Ic.trash, l.deletePassword, l.deletePasswordInfo),
+            // Always here (Eric 12-04): showing it only when set would tell.
+            extraRow('account', Palette.tileIndigo, Ic.people, l.accountPassword, l.accountPasswordInfo),
           ],
         ),
-        IosSection(
-          footer: sectionFooter(context, l.deletePasswordInfo),
-          children: [
-            extraRow('delete', 1, Palette.tileRed, CupertinoIcons.trash, l.deletePassword, l.deletePasswordInfo),
-            listRow(1, Palette.tileOrange, CupertinoIcons.person_crop_circle_badge_minus, l.deleteList),
-          ],
-        ),
-        // Fourth password: only with two or more accounts on this phone
-        // (or when it is already set).
-        if ((accounts?.several ?? false) || (extras.length > 2 && extras[2]))
-          IosSection(
-            footer: sectionFooter(context, l.accountPasswordInfo),
-            children: [
-              extraRow('account', 2, Palette.tileIndigo, CupertinoIcons.person_2, l.accountPassword, l.accountPasswordInfo),
-              IosTile(
-                key: const Key('lock-account-list'),
-                leading: iconTile(Palette.tileGrey, CupertinoIcons.person_crop_circle_badge_minus),
-                title: Text(l.accountEraseList),
-                additionalInfo: Text(accounts == null || accounts.toErase.isEmpty ? l.notSet : l.chooseCount(accounts.toErase.length)),
-                trailing: const IosChevron(),
-                onTap: accounts == null ? null : () => push(const AccountErasePage()),
-              ),
-            ],
-          ),
         IosSection(
           footer: sectionFooter(context, l.wipeAfterInfo),
           children: [
             IosTile(
-              leading: iconTile(Palette.tilePink, CupertinoIcons.exclamationmark_shield),
+              leading: iconTile(Palette.tilePink, Ic.shieldWarning),
               title: Text(l.wipeAfter),
               trailing: IosSegmented<int>(
                 key: const Key('wipe-after'),
@@ -260,7 +300,7 @@ class _AppLockPageState extends State<AppLockPage> {
             if (PanelScope.of(context) != null)
               HeaderCard(
                 color: Palette.tilePurple,
-                icon: CupertinoIcons.lock_shield_fill,
+                icon: Ic.security,
                 title: l.appLock,
                 body: isSet == true ? l.appLockIntroOn : l.appLockIntro,
               ),
@@ -271,31 +311,44 @@ class _AppLockPageState extends State<AppLockPage> {
                   'lock_after',
                   title: l.autoLock,
                   color: Palette.tilePurple,
-                  icon: CupertinoIcons.timer,
+                  icon: Ic.timer,
                   fallback: '60',
                   options: [('5', l.autoLockNow), ('60', l.autoLock1m), ('300', l.autoLock5m), ('3600', l.autoLock1h)],
                 ),
               ]),
-            if (hideSession && hideOn)
+            // Only in a session opened with the hide password (it is kept in
+            // memory for that session): what is hidden, and the way back.
+            if (hideSession && normal != null && AppScope.of(context).sessionSecret != null)
               IosSection(
+                header: sectionHeader(context, l.hideSessionHeader),
+                footer: sectionFooter(context, l.hideAccountsInfo),
                 children: [
                   IosTile(
-                    key: const Key('release-hidden'),
-                    leading: iconTile(Palette.tileBlue, CupertinoIcons.eye),
-                    title: Text(l.releaseHidden),
-                    onTap: () async {
-                      final st = AppScope.of(context);
-                      await b.releaseHidden();
-                      // Hiding was on for every account on this phone.
-                      for (final o in st.accounts?.side.values ?? const <Backend>[]) {
-                        try {
-                          await o.releaseHidden();
-                        } catch (_) {}
-                      }
-                      await st.refresh();
-                      await refresh();
-                    },
+                    key: const Key('lock-hide-targets'),
+                    leading: iconTile(Palette.tileTeal, Ic.personRemove),
+                    title: Text(l.hideTargetsRow),
+                    trailing: const IosChevron(),
+                    onTap: () => pickHide(AppScope.of(context).sessionSecret!, keep: true),
                   ),
+                  if (hideOn || (accounts?.hiddenShown.isNotEmpty ?? false))
+                    IosTile(
+                      key: const Key('release-hidden'),
+                      leading: iconTile(Palette.tileBlue, Ic.eye),
+                      title: Text(l.releaseHidden),
+                      onTap: () async {
+                        final st = AppScope.of(context);
+                        await b.releaseHidden();
+                        // Hiding was on for every account on this phone.
+                        for (final o in st.accounts?.side.values ?? const <Backend>[]) {
+                          try {
+                            await o.releaseHidden();
+                          } catch (_) {}
+                        }
+                        await st.accounts?.setHidden({}, b, st.sessionSecret!);
+                        await st.refresh();
+                        await refresh();
+                      },
+                    ),
                 ],
               ),
           ],
@@ -352,7 +405,7 @@ class _PasswordPageState extends State<PasswordPage> {
         child: ListView(
           children: [
             if (PanelScope.of(context) != null)
-              HeaderCard(color: Palette.tileIndigo, icon: CupertinoIcons.lock_fill, title: widget.title, body: l.passwordTips),
+              HeaderCard(color: Palette.tileIndigo, icon: Ic.lock, title: widget.title, body: l.passwordTips),
             IosSection(
               footer: sectionFooter(context, error ?? widget.info ?? l.passwordRule, error: error != null),
               children: [
@@ -385,16 +438,32 @@ bool passwordRuleOk(String s) => s.length >= 8 && RegExp(r'\p{L}', unicode: true
 
 /// Tick people (1:1 partners) and group/channel chats.
 class QuietPickPage extends StatefulWidget {
-  const QuietPickPage({super.key, required this.title, required this.chosen, required this.onSave});
+  const QuietPickPage({
+    super.key,
+    required this.title,
+    required this.chosen,
+    required this.onSave,
+    this.accounts,
+    this.chosenAccounts = const {},
+    this.accountsInfo,
+    this.onSaveAccounts,
+  });
   final String title;
   final List<String> chosen;
   final Future<void> Function(List<String>) onSave;
+
+  /// Whole accounts on this phone too (hide password, Eric 12-04).
+  final List<AccountEntry>? accounts;
+  final Set<String> chosenAccounts;
+  final String? accountsInfo;
+  final Future<void> Function(Set<String>)? onSaveAccounts;
   @override
   State<QuietPickPage> createState() => _QuietPickPageState();
 }
 
 class _QuietPickPageState extends State<QuietPickPage> {
   late final picked = {...widget.chosen};
+  late final pickedAccounts = {...widget.chosenAccounts};
   List<Person> people = const [];
 
   @override
@@ -412,7 +481,7 @@ class _QuietPickPageState extends State<QuietPickPage> {
       leading: Avatar(name: name, size: 30),
       title: Text(name),
       subtitle: Text(sub, style: Tokens.caption.style),
-      trailing: Icon(on ? CupertinoIcons.checkmark_circle_fill : CupertinoIcons.circle, color: on ? p.accent : p.secondaryLabel),
+      trailing: Icon(on ? Ic.picked : Ic.circle, color: on ? p.accent : p.secondaryLabel),
       onTap: () => setState(() => on ? picked.remove(id) : picked.add(id)),
     );
   }
@@ -434,6 +503,7 @@ class _QuietPickPageState extends State<QuietPickPage> {
           padding: EdgeInsets.zero,
           onPressed: () async {
             await widget.onSave(picked.toList());
+            await widget.onSaveAccounts?.call(pickedAccounts);
             if (context.mounted) Navigator.pop(context);
           },
           child: Text(l.save),
@@ -451,6 +521,30 @@ class _QuietPickPageState extends State<QuietPickPage> {
               IosSection(
                 header: sectionHeader(context, '${l.group} · ${l.channel}'),
                 children: [for (final g in groups) row(context, g.roomId, g.name, l.group)],
+              ),
+            if (widget.accounts != null)
+              IosSection(
+                header: sectionHeader(context, l.accountsSection),
+                footer: widget.accountsInfo == null ? null : sectionFooter(context, widget.accountsInfo!),
+                children: [
+                  for (final e in widget.accounts!)
+                    IosTile(
+                      key: Key('hide-account-${e.slot}'),
+                      leading: Avatar(name: displayId(e.userId).replaceFirst('@', ''), userId: e.userId, size: 30, round: true),
+                      title: Text(displayId(e.userId)),
+                      trailing: Icon(
+                        pickedAccounts.contains(e.userId) ? Ic.picked : Ic.circle,
+                        color: pickedAccounts.contains(e.userId) ? paletteOf(context).accent : paletteOf(context).secondaryLabel,
+                      ),
+                      onTap: () => setState(() {
+                        if (!pickedAccounts.remove(e.userId)) {
+                          // One account always stays shown.
+                          if (pickedAccounts.length + 1 >= widget.accounts!.length) return;
+                          pickedAccounts.add(e.userId);
+                        }
+                      }),
+                    ),
+                ],
               ),
           ],
         ),

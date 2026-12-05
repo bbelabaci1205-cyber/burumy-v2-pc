@@ -109,7 +109,7 @@ void main() {
     expect(find.byKey(const Key('drag-out-card')), findsNothing);
     expect(calls.where((c) => c.method == 'open'), isEmpty);
     // The row did not slide open (the mouse doesn't swipe on the PC).
-    expect(find.byKey(const Key('list-undo-bar')), findsNothing);
+    expect(find.byKey(const Key('undo-countdown')), findsNothing);
 
     // Out past the right edge (Windows keeps the mouse with the app while
     // the button is down) and let go.

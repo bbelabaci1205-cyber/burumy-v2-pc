@@ -45,6 +45,8 @@ class QrTarget {
       return QrTarget('person', t, userId: id, find: m.group(3) ?? '');
     }
     if (t.startsWith('burumy://pc-login?')) return QrTarget('pc', t);
+    // New engine: a new phone's or PC's link QR (QR 새 기기 로그인).
+    if (t.startsWith('burumy-link:')) return QrTarget('pc', t);
     final u = Uri.tryParse(t);
     if (u != null && (u.scheme == 'https' || u.scheme == 'http') && u.host.contains('.')) return QrTarget('web', t);
     return QrTarget('text', t);

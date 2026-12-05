@@ -34,6 +34,7 @@ import 'stories.dart' show showStoryToast;
 import 'story_editor.dart';
 import 'video_editor.dart';
 import 'wide.dart';
+import '../design/icons.dart';
 
 /// Plays a GIF: a .gif picture, or a silent looping video that plays only
 /// [from]..[to] ms. [layer] (words/drawing) is drawn over it.
@@ -330,7 +331,7 @@ class _GifTabState extends State<GifTab> {
               padding: EdgeInsets.fromLTRB(Tokens.space[5], Tokens.space[4], Tokens.space[5], 0),
               child: Column(
                 children: [
-                  Icon(CupertinoIcons.photo_on_rectangle, size: 40, color: p.secondaryLabel),
+                  Icon(Ic.images, size: 40, color: p.secondaryLabel),
                   SizedBox(height: Tokens.space[2]),
                   Text(
                     l.gifEmpty,
@@ -558,7 +559,7 @@ class _GifComposePageState extends State<GifComposePage> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(CupertinoIcons.scissors, size: Tokens.listIcon, color: cut ? Palette.tileYellow : _white),
+                    Icon(Ic.scissors, size: Tokens.listIcon, color: cut ? Palette.tileYellow : _white),
                     SizedBox(width: Tokens.space[0]),
                     Text(l.gifTrim, style: Tokens.preview.style.copyWith(color: cut ? Palette.tileYellow : _white)),
                   ],

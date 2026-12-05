@@ -10,6 +10,7 @@ import '../design/tokens.dart';
 import '../l10n/app_localizations.dart';
 import 'common.dart';
 import 'glass.dart';
+import '../design/icons.dart';
 
 /// Lines that start a quote, folded or not.
 const quoteMark = '> ', foldMark = '>> ';
@@ -169,7 +170,7 @@ class _QuoteBoxState extends State<QuoteBox> {
             Positioned(
               bottom: 0,
               right: -Tokens.space[3],
-              child: Icon(open ? CupertinoIcons.chevron_up : CupertinoIcons.chevron_down, key: const Key('quote-chevron'), size: 13, color: c),
+              child: Icon(open ? Ic.caretUp : Ic.caretDown, key: const Key('quote-chevron'), size: 13, color: c),
             ),
         ],
       ),
@@ -227,7 +228,7 @@ class ReplyQuoteHeader extends StatelessWidget {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (otherChat) ...[Icon(CupertinoIcons.bubble_left_bubble_right_fill, size: 12, color: color), const SizedBox(width: 4)],
+                      if (otherChat) ...[Icon(Ic.requests, size: 12, color: color), const SizedBox(width: 4)],
                       Flexible(
                         child: Text(
                           name,

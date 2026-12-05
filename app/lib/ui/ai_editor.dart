@@ -33,6 +33,7 @@ import 'settings_kit.dart';
 import 'stories.dart' show showStoryToast;
 import 'wide.dart';
 import 'ai_age_ui.dart';
+import '../design/icons.dart';
 
 /// What the editor gives back: the new text, and whether to send it now.
 typedef AiEditorResult = ({String text, bool send});
@@ -253,7 +254,7 @@ class _AiEditorSheetState extends State<AiEditorSheet> {
                         child: GlassCircle(
                           key: const Key('ai-close'),
                           onTap: () => Navigator.pop(context),
-                          child: GlassCircle.icon(context, CupertinoIcons.xmark, size: Tokens.closeIcon),
+                          child: GlassCircle.icon(context, Ic.close, size: Tokens.closeIcon),
                         ),
                       ),
                       Text(
@@ -265,7 +266,7 @@ class _AiEditorSheetState extends State<AiEditorSheet> {
                         child: GlassCircle(
                           key: const Key('ai-help'),
                           onTap: () => showStoryToast(context, l.aiHelp),
-                          child: GlassCircle.icon(context, CupertinoIcons.question_circle, size: Tokens.closeIcon),
+                          child: GlassCircle.icon(context, Ic.help, size: Tokens.closeIcon),
                         ),
                       ),
                     ],
@@ -277,9 +278,9 @@ class _AiEditorSheetState extends State<AiEditorSheet> {
                     value: tab,
                     onPick: pickTab,
                     items: [
-                      (AiTab.translate, CupertinoIcons.globe, l.aiTabTranslate),
-                      (AiTab.style, CupertinoIcons.wand_stars, l.aiTabStyle),
-                      (AiTab.fix, CupertinoIcons.textformat_abc_dottedunderline, l.aiTabFix),
+                      (AiTab.translate, Ic.globe, l.aiTabTranslate),
+                      (AiTab.style, Ic.magicWand, l.aiTabStyle),
+                      (AiTab.fix, Ic.spellCheck, l.aiTabFix),
                     ],
                   ),
                 ),
@@ -309,7 +310,7 @@ class _AiEditorSheetState extends State<AiEditorSheet> {
                                     on: style?.id == st.id,
                                     onTap: () => pickStyle(st),
                                   ),
-                                _StyleChip(key: const Key('ai-style-new'), icon: CupertinoIcons.plus, label: l.create, onTap: newStyle),
+                                _StyleChip(key: const Key('ai-style-new'), icon: Ic.plus, label: l.create, onTap: newStyle),
                               ],
                             ),
                           ),
@@ -403,7 +404,7 @@ class _AiEditorSheetState extends State<AiEditorSheet> {
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
                                         Icon(
-                                          emojify ? CupertinoIcons.checkmark_circle_fill : CupertinoIcons.circle,
+                                          emojify ? Ic.picked : Ic.circle,
                                           size: 18,
                                           color: emojify ? p.accent : p.chevron,
                                         ),
@@ -455,7 +456,7 @@ class _AiEditorSheetState extends State<AiEditorSheet> {
                                     await Clipboard.setData(ClipboardData(text: r));
                                     if (context.mounted) showStoryToast(context, l.copied);
                                   },
-                            child: Icon(CupertinoIcons.doc_on_doc, size: 20, color: r == null || busy ? p.chevron : p.accent),
+                            child: Icon(Ic.copy, size: 20, color: r == null || busy ? p.chevron : p.accent),
                           ),
                         ),
                       ],
@@ -890,7 +891,7 @@ class _NewStylePageState extends State<NewStylePage> {
                         decoration: BoxDecoration(color: p.card, shape: BoxShape.circle),
                         alignment: Alignment.center,
                         child: emoji.isEmpty
-                            ? Icon(CupertinoIcons.smiley, size: 40, color: p.chevron)
+                            ? Icon(Ic.smiley, size: 40, color: p.chevron)
                             : Text(emoji, style: const TextStyle(fontSize: 52, fontFamilyFallback: Tokens.emojiFallback)),
                       ),
                     ),
@@ -1039,7 +1040,7 @@ class _AddStylePageState extends State<AddStylePage> {
                             },
                             child: Row(
                               children: [
-                                Icon(CupertinoIcons.arrow_clockwise, size: 13, color: p.accent),
+                                Icon(Ic.rotateRight, size: 13, color: p.accent),
                                 const SizedBox(width: 3),
                                 Text(l.aiStyleAnother, style: Tokens.caption.style.copyWith(color: p.accent)),
                               ],
@@ -1223,7 +1224,7 @@ class MyStylesPage extends StatelessWidget {
         group(context, footer: list.isEmpty ? l.aiMyStylesEmpty : l.aiStyleSendInfo, [
           IosTile(
             key: const Key('my-styles-new'),
-            leading: Icon(CupertinoIcons.add, color: p.accent),
+            leading: Icon(Ic.plus, color: p.accent),
             title: Text(l.aiStyleNew, style: TextStyle(color: p.accent)),
             onTap: () => paneNav(context).push(IosPageRoute<AiStyle>(builder: (_) => const NewStylePage())),
           ),

@@ -14,6 +14,7 @@ import 'ios.dart';
 import 'settings_kit.dart';
 import 'settings_pages.dart' show PeoplePickPage;
 import 'stories.dart' show showStoryToast;
+import '../design/icons.dart';
 
 /// Settings > 개인정보 및 보안 > 원격 비상 삭제.
 class RemoteWipePage extends StatefulWidget {
@@ -78,7 +79,7 @@ class _RemoteWipePageState extends State<RemoteWipePage> {
     return SettingsScaffold(
       title: l.remoteWipe,
       children: [
-        HeaderCard(color: Palette.tileRed, icon: CupertinoIcons.antenna_radiowaves_left_right, title: l.remoteWipe, body: l.remoteWipeInfo),
+        HeaderCard(color: Palette.tileRed, icon: Ic.broadcast, title: l.remoteWipe, body: l.remoteWipeInfo),
         group(context, header: l.wipeFriends, footer: l.wipeFriendsInfo, [
           NavRow(
             key: const Key('wipe-friends'),
@@ -101,7 +102,7 @@ class _RemoteWipePageState extends State<RemoteWipePage> {
             onTap: saveCode,
           ),
         ]),
-        group(context, footer: l.wipeTwoInfo, [PrefSwitch(Safety.twoKey, key: const Key('wipe-two'), title: l.wipeTwo)]),
+        group(context, footer: l.wipeTwoInfo, [PrefSwitch(Safety.twoKey, key: const Key('wipe-two'), title: l.wipeTwo, subtitle: l.wipeTwoDesc)]),
         group(context, header: l.wipeLastMsg, footer: l.wipeLastMsgInfo, [
           field(const Key('wipe-last'), last, l.wipeLastMsgHint, secret: false, lines: 2),
           IosTile(
@@ -147,7 +148,7 @@ class _IdleWipeRowState extends State<IdleWipeRow> {
     return NavRow(
       key: const Key('idle-wipe'),
       color: Palette.tileOrange,
-      icon: CupertinoIcons.hourglass,
+      icon: Ic.hourglass,
       title: l.idleWipe,
       value: now == 0 ? l.stateOff : label(l, now),
       page: (_) => ChoicePage(
@@ -206,7 +207,7 @@ class _WipeRequestPageState extends State<WipeRequestPage> {
     return SettingsScaffold(
       title: l.wipeRequest,
       children: [
-        HeaderCard(color: Palette.tileRed, icon: CupertinoIcons.exclamationmark_shield_fill, title: l.wipeRequest, body: l.wipeRequestInfo(widget.name)),
+        HeaderCard(color: Palette.tileRed, icon: Ic.shieldWarning, title: l.wipeRequest, body: l.wipeRequestInfo(widget.name)),
         group(context, footer: l.wipeRequestNote, [
           CupertinoTextField(
             key: const Key('wipe-request-code'),

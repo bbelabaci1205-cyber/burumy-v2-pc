@@ -40,6 +40,7 @@ import 'l10n/app_localizations.dart';
 import 'src/rust/frb_generated.dart';
 import 'ui/scroll_edge.dart';
 import 'ui/glass.dart';
+import 'ui/tab_trail.dart';
 import 'ui/panic.dart';
 import 'ui/theme_fade.dart';
 import 'ui/bubbles.dart';
@@ -114,6 +115,19 @@ Future<RustBackend> openBackend({bool background = false, int slot = 0}) async {
 
 /// Forgets one account on this phone: its login, its store key (so what
 /// is left on disk can't be read) and, where possible, its files.
+/// Whether this phone keeps anything for a slot (a hidden account's slot
+/// is on no plain list and must never be handed out again, 검수 2026-12-04:
+/// phones and PCs had no such check, only the web preview).
+Future<bool> slotUsed(int slot) async {
+  const keychain = FlutterSecureStorage(iOptions: burumyKeychain);
+  if (await keychain.read(key: _storeKey(slot)) != null) return true;
+  try {
+    return await Directory(await _dataDir(slot)).exists();
+  } catch (_) {
+    return false;
+  }
+}
+
 Future<void> eraseSlot(int slot) async {
   const keychain = FlutterSecureStorage(iOptions: burumyKeychain);
   await keychain.delete(key: slot == 0 ? 'burumy.session' : 'burumy.session.$slot');
@@ -165,6 +179,7 @@ Future<void> main() async {
     onShown: (s) async {
       if (s.backend.loggedIn) await s.afterLogin();
     },
+    slotUsed: slotUsed,
   );
   await accounts.load();
   AppState.startPush = (s) async {
@@ -175,10 +190,13 @@ Future<void> main() async {
         await accounts.wakeOthers(notify: accounts.state.inBackground);
       },
       background: burumyPushInBackground,
+      register: !accounts.hiddenShown.contains(accounts.active),
     );
-    // The other accounts get their wake-ups on this phone too.
-    for (final b in accounts.side.values) {
-      if (b.loggedIn) unawaited(Push.register(b).catchError((_) {}));
+    // The other accounts get their wake-ups on this phone too (not hidden
+    // ones: 검수 2026-12-04).
+    for (final e in accounts.side.entries) {
+      if (accounts.hiddenShown.contains(e.key)) continue;
+      if (e.value.loggedIn) unawaited(Push.register(e.value).catchError((_) {}));
     }
   };
   AppState.showNotices = (b) async {
@@ -289,6 +307,8 @@ class BurumyApp extends StatelessWidget {
           final scale = double.tryParse(s.pref('text_size', '')) ?? 1.0;
           final calm = s.calm;
           Glass.level = s.glassOn ? s.pref('glass', 'normal') : 'solid';
+          // 탭 바꾸기 점 꼬리 (Eric 2026-12-04): on unless switched off or 움직임 효과 is off.
+          TabTrail.on = s.on(TabTrail.pref, fallback: true) && !calm;
           // 테마 만들기 (tip 173): the made theme's accent.
           Brand.custom = brightEnough(hexColor(s.pref('accent_custom', ''), Brand.custom));
           final p = Palette.of(s.family, b);

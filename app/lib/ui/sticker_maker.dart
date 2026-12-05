@@ -20,6 +20,7 @@ import '../l10n/app_localizations.dart';
 import 'common.dart';
 import 'glass.dart';
 import 'ai_age_ui.dart';
+import '../design/icons.dart';
 
 /// Pref with my own stickers: a JSON list of PNGs (base64), newest first.
 const myStickersKey = 'my_stickers';
@@ -249,7 +250,7 @@ class _StickerMakerPageState extends State<StickerMakerPage> {
           key: const Key('maker-close'),
           size: Tokens.closeButton,
           onTap: () => Navigator.pop(context),
-          child: GlassCircle.icon(context, CupertinoIcons.xmark, size: Tokens.closeIcon),
+          child: GlassCircle.icon(context, Ic.close, size: Tokens.closeIcon),
         ),
         trailing: GlassDone(key: const Key('maker-done'), onTap: preview == null || saving ? null : done),
         backgroundColor: p.background,
@@ -347,7 +348,7 @@ class _StickerMakerPageState extends State<StickerMakerPage> {
                         alignment: Alignment.center,
                         decoration: BoxDecoration(color: look.emoji == e ? p.secondaryLabel.withValues(alpha: 0.18) : null, shape: BoxShape.circle),
                         child: e.isEmpty
-                            ? Icon(CupertinoIcons.nosign, size: 22, color: p.secondaryLabel)
+                            ? Icon(Ic.block, size: 22, color: p.secondaryLabel)
                             : Text(e, style: const TextStyle(fontSize: 26, fontFamilyFallback: Tokens.emojiFallback)),
                       ),
                     ),

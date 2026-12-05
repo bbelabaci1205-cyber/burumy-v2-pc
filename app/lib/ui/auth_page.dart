@@ -17,6 +17,7 @@ import 'common.dart';
 import 'ios_route.dart';
 import 'link_pc.dart' show QrLoginPage;
 import 'trust_ui.dart';
+import '../design/icons.dart';
 
 /// How strong a password is, 0 (too short) to 4.
 int passwordStrength(String p) {
@@ -243,7 +244,7 @@ class _AuthPageState extends State<AuthPage> {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Icon(CupertinoIcons.exclamationmark_circle_fill, color: Color(0xFFFFFFFF), size: 18),
+        const Icon(Ic.warningCircle, color: Color(0xFFFFFFFF), size: 18),
         SizedBox(width: Tokens.space[1]),
         Expanded(
           child: Text(
@@ -270,7 +271,7 @@ class _AuthPageState extends State<AuthPage> {
     onPressed: () => setState(() => showPw = !showPw),
     child: Semantics(
       label: L.of(context).authShowPassword,
-      child: Icon(showPw ? CupertinoIcons.eye_slash : CupertinoIcons.eye, color: const Color(0xFFFFFFFF), size: 20),
+      child: Icon(showPw ? Ic.eyeSlash : Ic.eye, color: const Color(0xFFFFFFFF), size: 20),
     ),
   );
 
@@ -311,8 +312,8 @@ class _AuthPageState extends State<AuthPage> {
 
   Widget idTrailing() => switch (idState) {
     _IdState.checking => const CupertinoActivityIndicator(color: Color(0xFFFFFFFF), radius: 8),
-    _IdState.free => const Icon(CupertinoIcons.checkmark_circle_fill, key: Key('auth-id-free'), color: Color(0xFFFFFFFF), size: 22),
-    _IdState.bad => Icon(CupertinoIcons.xmark_circle_fill, color: const Color(0xFFFFFFFF).withValues(alpha: 0.85), size: 22),
+    _IdState.free => const Icon(Ic.picked, key: Key('auth-id-free'), color: Color(0xFFFFFFFF), size: 22),
+    _IdState.bad => Icon(Ic.clear, color: const Color(0xFFFFFFFF).withValues(alpha: 0.85), size: 22),
     _IdState.empty => const SizedBox.shrink(),
   };
 
@@ -423,7 +424,7 @@ class _AuthPageState extends State<AuthPage> {
       child: Row(
         children: [
           Icon(
-            tip ? CupertinoIcons.sparkles : (ok ? CupertinoIcons.checkmark_circle_fill : CupertinoIcons.circle),
+            tip ? Ic.sparkle : (ok ? Ic.picked : Ic.circle),
             color: const Color(0xFFFFFFFF).withValues(alpha: ok || tip ? 1 : 0.6),
             size: 18,
           ),
@@ -467,7 +468,7 @@ class _AuthPageState extends State<AuthPage> {
               action: TextInputAction.done,
               onChanged: (_) => setState(() => error = null),
               onSubmitted: (_) => submit(),
-              trailing: match ? const Icon(CupertinoIcons.checkmark_circle_fill, key: Key('auth-pw-match'), color: Color(0xFFFFFFFF), size: 22) : null,
+              trailing: match ? const Icon(Ic.picked, key: Key('auth-pw-match'), color: Color(0xFFFFFFFF), size: 22) : null,
             ),
           ],
         ),
@@ -574,7 +575,7 @@ class _AuthPageState extends State<AuthPage> {
           SizedBox(height: Tokens.space[3]),
           GlassButton(
             key: const Key('auth-qr'),
-            icon: CupertinoIcons.qrcode,
+            icon: Ic.qrCode,
             text: l.authQrButton,
             onPressed: busy ? null : () => Navigator.of(context).push(IosPageRoute(builder: (_) => const QrLoginPage())),
           ),

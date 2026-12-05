@@ -38,6 +38,7 @@ import 'ios.dart';
 import 'ios_route.dart';
 import 'wide.dart';
 import 'ai_age_ui.dart';
+import '../design/icons.dart';
 
 /// On-device AI writing. Returns null when the phone can't do it. [style]
 /// is "polish" or "shorter".
@@ -214,7 +215,7 @@ class _ArticlePageState extends State<ArticlePage> {
         trailing: GlassCircle(
           key: const Key('article-copy'),
           onTap: copy,
-          child: GlassCircle.icon(context, copied ? CupertinoIcons.checkmark_alt : CupertinoIcons.doc_on_doc),
+          child: GlassCircle.icon(context, copied ? Ic.check : Ic.copy),
         ),
         backgroundColor: p.chatBackground,
         border: null,
@@ -243,7 +244,7 @@ class _ArticlePageState extends State<ArticlePage> {
                   SizedBox(height: Tokens.space[5]),
                   Row(
                     children: [
-                      Icon(CupertinoIcons.lock_fill, size: 13, color: p.secondaryLabel),
+                      Icon(Ic.lock, size: 13, color: p.secondaryLabel),
                       SizedBox(width: Tokens.space[0]),
                       Expanded(
                         child: Text(
@@ -510,13 +511,13 @@ class _ArticleEditorState extends State<ArticleEditor> {
       ('math', l.blockMath),
     ];
     final icons = {
-      'h1': CupertinoIcons.textformat_size,
-      'h2': CupertinoIcons.textformat,
-      'p': CupertinoIcons.text_alignleft,
-      'quote': CupertinoIcons.text_quote,
-      'pull': CupertinoIcons.quote_bubble,
-      'code': CupertinoIcons.chevron_left_slash_chevron_right,
-      'math': CupertinoIcons.function,
+      'h1': Ic.textSize,
+      'h2': Ic.textAa,
+      'p': Ic.textAlignLeft,
+      'quote': Ic.quote,
+      'pull': Ic.quote,
+      'code': Ic.code,
+      'math': Ic.function,
     };
     final t = await showCupertinoModalPopup<String>(
       useRootNavigator: !Wide.on,
@@ -1214,18 +1215,18 @@ class _ArticleEditorState extends State<ArticleEditor> {
         backgroundColor: p.chatBackground,
         resizeToAvoidBottomInset: true,
         navigationBar: GlassTopBar.nav(
-          leading: GlassCircle(key: const Key('article-close'), onTap: close, child: GlassCircle.icon(context, CupertinoIcons.xmark)),
+          leading: GlassCircle(key: const Key('article-close'), onTap: close, child: GlassCircle.icon(context, Ic.close)),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Opacity(
                 opacity: undo.isEmpty ? 0.35 : 1,
-                child: GlassCircle(key: const Key('article-undo'), onTap: doUndo, child: GlassCircle.icon(context, CupertinoIcons.arrow_uturn_left)),
+                child: GlassCircle(key: const Key('article-undo'), onTap: doUndo, child: GlassCircle.icon(context, Ic.undo)),
               ),
               SizedBox(width: Tokens.space[1]),
               Opacity(
                 opacity: redo.isEmpty ? 0.35 : 1,
-                child: GlassCircle(key: const Key('article-redo'), onTap: doRedo, child: GlassCircle.icon(context, CupertinoIcons.arrow_uturn_right)),
+                child: GlassCircle(key: const Key('article-redo'), onTap: doRedo, child: GlassCircle.icon(context, Ic.redo)),
               ),
             ],
           ),
@@ -1295,13 +1296,13 @@ class _ArticleEditorState extends State<ArticleEditor> {
                           padding: EdgeInsets.symmetric(horizontal: Tokens.space[1]),
                           child: Row(
                             children: [
-                              tool('article-ai', CupertinoIcons.sparkles, aiMenu),
-                              tool('article-plus', CupertinoIcons.plus, plusMenu),
-                              tool('article-style', CupertinoIcons.textformat, styleMenu),
-                              tool('article-list', CupertinoIcons.list_bullet, listButton),
-                              tool('article-table', CupertinoIcons.table, addTable),
-                              tool('article-link', CupertinoIcons.link, addLink),
-                              tool('article-photo', CupertinoIcons.photo, addPhoto),
+                              tool('article-ai', Ic.sparkle, aiMenu),
+                              tool('article-plus', Ic.plus, plusMenu),
+                              tool('article-style', Ic.textAa, styleMenu),
+                              tool('article-list', Ic.list, listButton),
+                              tool('article-table', Ic.table, addTable),
+                              tool('article-link', Ic.link, addLink),
+                              tool('article-photo', Ic.image, addPhoto),
                             ],
                           ),
                         ),

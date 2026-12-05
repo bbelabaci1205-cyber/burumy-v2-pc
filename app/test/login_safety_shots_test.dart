@@ -34,8 +34,8 @@ void main() {
       'assets/fonts/Pretendard-SemiBold.otf',
       'assets/fonts/Pretendard-Bold.otf',
     ]);
-    final home = Platform.environment['HOME'];
-    await loadFont('packages/cupertino_icons/CupertinoIcons', ['$home/.pub-cache/hosted/pub.dev/cupertino_icons-1.0.9/assets/CupertinoIcons.ttf']);
+    await loadFont('PhosphorRegular', ['assets/fonts/Phosphor-Regular.ttf']);
+    await loadFont('PhosphorFill', ['assets/fonts/Phosphor-Fill.ttf']);
     await loadFont('CupertinoSystemText', ['assets/fonts/Pretendard-Regular.otf']);
     await loadFont('CupertinoSystemDisplay', ['assets/fonts/Pretendard-Regular.otf']);
   });

@@ -20,6 +20,7 @@ import '../l10n/app_localizations.dart';
 import 'common.dart';
 import 'glass.dart';
 import 'stories.dart' show showStoryToast;
+import '../design/icons.dart';
 
 /// The Live mark: a dot, a ring around it, and a dotted outer ring
 /// (crossed out when the clip is off).
@@ -64,9 +65,9 @@ class _MarkPainter extends CustomPainter {
 }
 
 IconData liveStyleIcon(LiveStyle s) => switch (s) {
-  LiveStyle.loop => CupertinoIcons.repeat,
-  LiveStyle.bounce => CupertinoIcons.arrow_right_arrow_left,
-  _ => CupertinoIcons.circle, // replaced by LiveMark in the menu
+  LiveStyle.loop => Ic.repeat,
+  LiveStyle.bounce => Ic.swap,
+  _ => Ic.circle, // replaced by LiveMark in the menu
 };
 
 String liveStyleName(L l, LiveStyle s) => switch (s) {
@@ -106,7 +107,7 @@ class LiveBadge extends StatelessWidget {
               LiveMark(color: white, off: off),
             SizedBox(width: Tokens.space[0]),
             Text(off ? l.liveLabelOff : l.liveLabel, style: text),
-            if (chevron) ...[SizedBox(width: 2), Icon(CupertinoIcons.chevron_down, size: 10, color: white)],
+            if (chevron) ...[SizedBox(width: 2), Icon(Ic.caretDown, size: 10, color: white)],
           ],
         ),
       ),
@@ -161,7 +162,7 @@ class _LiveMenu extends StatelessWidget {
           padding: EdgeInsets.symmetric(horizontal: Tokens.space[3]),
           child: Row(
             children: [
-              SizedBox(width: 22, child: Icon(CupertinoIcons.checkmark_alt, size: 18, color: s == now ? p.label : const Color(0x00000000))),
+              SizedBox(width: 22, child: Icon(Ic.check, size: 18, color: s == now ? p.label : const Color(0x00000000))),
               SizedBox(width: Tokens.space[1]),
               Expanded(
                 child: Text(liveStyleName(L.of(context), s), style: Tokens.body.style.copyWith(color: p.label)),

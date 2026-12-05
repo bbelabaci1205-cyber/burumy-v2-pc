@@ -45,6 +45,7 @@ import 'zip_view.dart';
 import 'pdf_marks_page.dart';
 import 'stories.dart' show showStoryToast;
 import 'wide.dart';
+import '../design/icons.dart';
 
 /// The coloured square with the file's extension (Telegram / iOS Files).
 /// Colours are iOS system colours by meaning: PDF red, documents blue,
@@ -143,7 +144,7 @@ class FileBubble extends StatelessWidget {
                             alignment: Alignment.center,
                             children: [
                               CupertinoActivityIndicator(color: Color(0xFFFFFFFF), radius: 14),
-                              Icon(CupertinoIcons.xmark, color: Color(0xFFFFFFFF), size: 12),
+                              Icon(Ic.close, color: Color(0xFFFFFFFF), size: 12),
                             ],
                           ),
                         )
@@ -406,10 +407,10 @@ class _FileViewerPageState extends State<FileViewerPage> {
   Future<void> more() async {
     final l = L.of(context);
     final pick = await showPullDown(context, [
-      if (doc.kind == FileKind.pdf) ('find', l.docSearch, CupertinoIcons.search, false),
-      if (doc.kind == FileKind.pdf && !doc.protected) ('marks', marks.isEmpty ? l.pdfMarksTitle : l.pdfMarks(marks.length), CupertinoIcons.pencil_outline, false),
-      if (!doc.protected) ('other', l.docOpenOther, CupertinoIcons.square_arrow_up, false),
-      ('close', l.close, CupertinoIcons.xmark, false),
+      if (doc.kind == FileKind.pdf) ('find', l.docSearch, Ic.search, false),
+      if (doc.kind == FileKind.pdf && !doc.protected) ('marks', marks.isEmpty ? l.pdfMarksTitle : l.pdfMarks(marks.length), Ic.pencilLine, false),
+      if (!doc.protected) ('other', l.docOpenOther, Ic.share, false),
+      ('close', l.close, Ic.close, false),
     ]);
     if (!mounted) return;
     switch (pick) {
@@ -447,13 +448,13 @@ class _FileViewerPageState extends State<FileViewerPage> {
         GlassCircle(
           key: const Key('doc-tuck'),
           onTap: opensInApp(doc.kind) ? tuckAway : close,
-          child: GlassCircle.icon(context, opensInApp(doc.kind) ? CupertinoIcons.chevron_down : CupertinoIcons.xmark),
+          child: GlassCircle.icon(context, opensInApp(doc.kind) ? Ic.caretDown : Ic.close),
         ),
       ],
       trailing: [
         if (doc.kind == FileKind.pdf)
-          GlassCircle(key: const Key('doc-find'), onTap: () => setState(() => searching = true), child: GlassCircle.icon(context, CupertinoIcons.search)),
-        GlassCircle(key: const Key('doc-more'), onTap: more, child: GlassCircle.icon(context, CupertinoIcons.ellipsis)),
+          GlassCircle(key: const Key('doc-find'), onTap: () => setState(() => searching = true), child: GlassCircle.icon(context, Ic.search)),
+        GlassCircle(key: const Key('doc-more'), onTap: more, child: GlassCircle.icon(context, Ic.more)),
       ],
       // Glass capsule like the chat title: name, then size · page.
       middle: LiquidGlass(
@@ -514,7 +515,7 @@ class _FileViewerPageState extends State<FileViewerPage> {
       child: Row(
         children: [
           Expanded(
-            child: CupertinoSearchTextField(
+            child: CupertinoSearchTextField(prefixIcon: const Icon(Ic.search), suffixIcon: const Icon(Ic.clear), 
               key: const Key('doc-search-field'),
               controller: query,
               autofocus: true,
@@ -534,14 +535,14 @@ class _FileViewerPageState extends State<FileViewerPage> {
             padding: EdgeInsets.all(Tokens.space[1]),
             minimumSize: Size.zero,
             onPressed: total == 0 ? null : s.goToPrevMatch,
-            child: const Icon(CupertinoIcons.chevron_up, size: 20),
+            child: const Icon(Ic.caretUp, size: 20),
           ),
           CupertinoButton(
             key: const Key('doc-search-down'),
             padding: EdgeInsets.all(Tokens.space[1]),
             minimumSize: Size.zero,
             onPressed: total == 0 ? null : s.goToNextMatch,
-            child: const Icon(CupertinoIcons.chevron_down, size: 20),
+            child: const Icon(Ic.caretDown, size: 20),
           ),
           CupertinoButton(
             key: const Key('doc-search-cancel'),
@@ -790,7 +791,7 @@ class DocTabsBar extends StatelessWidget {
                       onTap: () => docs.length == 1 ? OpenDocs.instance.close(first.id) : OpenDocs.instance.clear(),
                       child: Padding(
                         padding: EdgeInsets.symmetric(horizontal: Tokens.space[2], vertical: Tokens.space[1]),
-                        child: Icon(CupertinoIcons.xmark, size: 16, color: p.secondaryLabel),
+                        child: Icon(Ic.close, size: 16, color: p.secondaryLabel),
                       ),
                     ),
                   ],
@@ -944,7 +945,7 @@ class _DocCard extends StatelessWidget {
                 onTap: () => OpenDocs.instance.close(doc.id),
                 child: Padding(
                   padding: EdgeInsets.all(Tokens.space[1]),
-                  child: Icon(CupertinoIcons.xmark_circle_fill, size: 22, color: p.chevron),
+                  child: Icon(Ic.clear, size: 22, color: p.chevron),
                 ),
               ),
             ],

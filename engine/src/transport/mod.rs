@@ -596,6 +596,15 @@ pub trait Transport: Clone + Sized + 'static {
     /// A short-lived proof of who I am for our own small services (call
     /// pass, trust list, links …). They check it with the home server.
     async fn identity_token(&self) -> Result<String>;
+    /// Is my account paused, why, until when, my appeal; with `appeal`,
+    /// send one (new engine only; None elsewhere).
+    async fn standing(&self, _appeal: Option<String>) -> Result<Option<AccountStanding>> {
+        Ok(None)
+    }
+    /// The operator's notice every app shows (maintenance etc.).
+    async fn notice(&self) -> Result<Option<ServiceNotice>> {
+        Ok(None)
+    }
     /// An anonymous call ticket for the call-pass service
     /// ("ct1.<ticket>.<output>"): proves "a Burumy user", not who. None on
     /// engines without tickets (the old one uses `identity_token`).
@@ -759,6 +768,13 @@ pub trait Transport: Clone + Sized + 'static {
     /// my log-in password when one is set.
     async fn delete_account(&self, _password: &str) -> Result<()> {
         anyhow::bail!("deleting the account is not available here")
+    }
+    /// Quiet close (account password, Eric 12-04, new engine only): a
+    /// will in every chat, my other devices out, the server told when the
+    /// account ends; then this device forgets the account. `fast` = test
+    /// builds' switch (days become seconds).
+    async fn quiet_close(&self, _fast: bool) -> Result<()> {
+        anyhow::bail!("quiet close is not available here")
     }
 
     /// People I blocked (their messages and invitations do not reach me).
@@ -933,3 +949,26 @@ pub mod matrix;
 pub mod mls;
 pub mod room;
 pub use room::Room;
+
+/// My account's standing (operator pause and appeal).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct AccountStanding {
+    pub paused: bool,
+    /// 0 = for good (when paused).
+    pub until: u64,
+    pub why: String,
+    /// "" none · "open" · "rejected" · "accepted" · "shortened".
+    pub appeal: String,
+    pub answer: String,
+    /// When a new appeal may be sent (0 = now).
+    pub appeal_after: u64,
+}
+
+/// The operator's notice for every app (empty text = none).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ServiceNotice {
+    pub text: String,
+    /// "info" or "maint".
+    pub kind: String,
+    pub until: u64,
+}

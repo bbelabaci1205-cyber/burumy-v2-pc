@@ -32,6 +32,7 @@ import 'ios_route.dart';
 import 'login_safety_ui.dart' show showUndoCountdown;
 import 'message_sheets.dart' show AccentButton;
 import 'settings_kit.dart';
+import '../design/icons.dart';
 
 /// Ring colours by kind (iOS system colours, neighbours never the same).
 Color storeKindColor(String kind) => switch (kind) {
@@ -179,7 +180,7 @@ class KindTick extends StatelessWidget {
         color: on ? color : const Color(0x00000000),
         border: on ? null : Border.all(color: p.chevron, width: 1.5),
       ),
-      child: on ? const Icon(CupertinoIcons.checkmark_alt, size: 16, color: Color(0xFFFFFFFF)) : null,
+      child: on ? const Icon(Ic.check, size: 16, color: Color(0xFFFFFFFF)) : null,
     );
   }
 }
@@ -261,7 +262,7 @@ class _StorageUsagePageState extends State<StorageUsagePage> {
           going.removeAll(kinds);
           freed = true;
         });
-        showInfoBanner(context, l.storageFreed(sizeText(bytes)), l.storageFreedInfo, icon: CupertinoIcons.checkmark_circle_fill);
+        showInfoBanner(context, l.storageFreed(sizeText(bytes)), l.storageFreedInfo, icon: Ic.picked);
         Timer(const Duration(milliseconds: 1600), () {
           if (mounted) setState(() => freed = false);
         });
@@ -317,7 +318,7 @@ class _StorageUsagePageState extends State<StorageUsagePage> {
                   center: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 250),
                     child: freed
-                        ? Icon(CupertinoIcons.checkmark_circle_fill, key: const Key('storage-freed'), size: 64, color: p.tileGreen)
+                        ? Icon(Ic.picked, key: const Key('storage-freed'), size: 64, color: p.tileGreen)
                         : Column(
                             key: ValueKey(picked),
                             mainAxisSize: MainAxisSize.min,
@@ -367,7 +368,7 @@ class _StorageUsagePageState extends State<StorageUsagePage> {
               NavRow(
                 key: const Key('keep-exceptions'),
                 color: Palette.tileIndigo,
-                icon: CupertinoIcons.slider_horizontal_3,
+                icon: Ic.sliders,
                 title: l.keepExceptions,
                 value: '${s.keepExceptions.length}',
                 page: (_) => const KeepExceptionsPage(),
@@ -431,15 +432,15 @@ class _StorageUsagePageState extends State<StorageUsagePage> {
           IosTile(
             key: Key('big-${f.eventId}'),
             leading: iconTile(storeKindColor(f.kind), switch (f.kind) {
-              'photo' => CupertinoIcons.photo_fill,
-              'video' => CupertinoIcons.videocam_fill,
-              'voice' => CupertinoIcons.mic_fill,
-              _ => CupertinoIcons.doc_fill,
+              'photo' => Ic.image,
+              'video' => Ic.video,
+              'voice' => Ic.mic,
+              _ => Ic.file,
             }),
             title: Text(f.name.isEmpty ? storeKindName(l, f.kind) : f.name, maxLines: 1, overflow: TextOverflow.ellipsis),
             subtitle: Text([if (f.size > 0) sizeText(f.size), chats[f.roomId] ?? l.storageGoneChat].join(' · '), maxLines: 1),
             trailing: Icon(
-              bigPicked.contains(f.eventId) ? CupertinoIcons.checkmark_circle_fill : CupertinoIcons.circle,
+              bigPicked.contains(f.eventId) ? Ic.picked : Ic.circle,
               color: bigPicked.contains(f.eventId) ? p.accent : p.secondaryLabel,
             ),
             onTap: () => setState(() => bigPicked.contains(f.eventId) ? bigPicked.remove(f.eventId) : bigPicked.add(f.eventId)),
@@ -553,7 +554,7 @@ class KeepExceptionsPage extends StatelessWidget {
         group(context, footer: l.keepExceptionInfo, [
           IosTile(
             key: const Key('keep-exception-add'),
-            leading: Icon(CupertinoIcons.add, color: p.accent, size: Tokens.listIcon),
+            leading: Icon(Ic.plus, color: p.accent, size: Tokens.listIcon),
             title: Text(l.addException, style: TextStyle(color: p.accent)),
             onTap: () async {
               final room = await Navigator.of(context).push<String>(IosPageRoute(builder: (_) => const _AnyChatPickPage()));
@@ -572,7 +573,7 @@ class KeepExceptionsPage extends StatelessWidget {
               trailing: GestureDetector(
                 key: Key('keep-exception-drop-$r'),
                 onTap: () => s.setKeepDaysOf(r, null),
-                child: Icon(CupertinoIcons.minus_circle, color: p.secondaryLabel, size: 22),
+                child: Icon(Ic.minusCircle, color: p.secondaryLabel, size: 22),
               ),
               onTap: () => pickDays(context, s, r, names[r]?.name ?? ''),
             ),

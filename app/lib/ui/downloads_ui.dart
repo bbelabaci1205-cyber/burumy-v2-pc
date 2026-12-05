@@ -17,6 +17,7 @@ import 'ios.dart';
 import 'ios_route.dart';
 import 'media_bubbles.dart';
 import 'settings_kit.dart';
+import '../design/icons.dart';
 
 String kindName(L l, String kind) => switch (kind) {
   'photo' => l.photo,
@@ -55,7 +56,7 @@ List<Widget> autoDownloadRows(BuildContext context) {
     NavRow(
       key: const Key('auto-dl-cell'),
       color: p.tileGreen,
-      icon: CupertinoIcons.antenna_radiowaves_left_right,
+      icon: Ic.broadcast,
       title: l.autoDlCell,
       subtitle: s.on('auto_dl_cell', fallback: true) ? autoSummary(s, l, 'cell') : l.dlOff,
       page: (_) => const AutoDlNetPage(net: 'cell'),
@@ -63,7 +64,7 @@ List<Widget> autoDownloadRows(BuildContext context) {
     NavRow(
       key: const Key('auto-dl-wifi'),
       color: Palette.tileBlue,
-      icon: CupertinoIcons.wifi,
+      icon: Ic.wifi,
       title: l.autoDlWifi,
       subtitle: s.on('auto_dl_wifi', fallback: true) ? autoSummary(s, l, 'wifi') : l.dlOff,
       page: (_) => const AutoDlNetPage(net: 'wifi'),
@@ -84,7 +85,7 @@ class AutoDlNetPage extends StatelessWidget {
     return SettingsScaffold(
       title: net == 'cell' ? l.autoDlCell : l.autoDlWifi,
       children: [
-        group(context, footer: l.autoDownloadInfo, [PrefSwitch(net == 'cell' ? 'auto_dl_cell' : 'auto_dl_wifi', title: l.dlAutoSwitch, fallback: true)]),
+        group(context, footer: l.autoDownloadInfo, [PrefSwitch(net == 'cell' ? 'auto_dl_cell' : 'auto_dl_wifi', title: l.dlAutoSwitch, subtitle: l.dlAutoSwitchDesc, fallback: true)]),
         if (on)
           group(context, header: l.dlKinds, [
             for (final k in autoKinds)
@@ -174,7 +175,7 @@ Widget autoSaveGroup(BuildContext context) {
   final l = L.of(context);
   final s = AppScope.of(context);
   final p = paletteOf(context);
-  final icons = {'dm': (p.tileGreen, CupertinoIcons.person_fill), 'group': (Palette.tileBlue, CupertinoIcons.person_2_fill), 'channel': (Palette.tileOrange, CupertinoIcons.speaker_2_fill)};
+  final icons = {'dm': (p.tileGreen, Ic.person), 'group': (Palette.tileBlue, Ic.people), 'channel': (Palette.tileOrange, Ic.speaker)};
   String value(String t) {
     final kinds = [if (s.autoSave(t, 'photo')) l.photo, if (s.autoSave(t, 'video')) l.video];
     return kinds.isEmpty ? l.dlOff : kinds.join(', ');
@@ -224,7 +225,7 @@ class AutoSavePage extends StatelessWidget {
             ),
         ]),
         if (s.autoSave(chatType, 'video'))
-          group(context, header: l.dlMaxSize, [
+          group(context, header: l.dlMaxSize, footer: l.autoSaveMaxDesc, [
             Padding(
               padding: EdgeInsets.fromLTRB(Tokens.space[3], Tokens.space[2], Tokens.space[3], Tokens.space[1]),
               child: Column(
@@ -261,9 +262,9 @@ Widget keepGroup(BuildContext context) {
   final s = AppScope.of(context);
   final p = paletteOf(context);
   final icons = {
-    'dm': (p.tileGreen, CupertinoIcons.person_fill),
-    'group': (Palette.tileBlue, CupertinoIcons.person_2_fill),
-    'channel': (Palette.tileOrange, CupertinoIcons.speaker_2_fill),
+    'dm': (p.tileGreen, Ic.person),
+    'group': (Palette.tileBlue, Ic.people),
+    'channel': (Palette.tileOrange, Ic.speaker),
   };
   return KeyedSubtree(
     key: const Key('keep-media'),
@@ -305,9 +306,9 @@ class DownloadListPage extends StatelessWidget {
         final done = d.items.where((x) => !isActive(x.state)).toList();
         Widget row(DownloadItem it) {
           final icon = switch (it.kind) {
-            'photo' => CupertinoIcons.photo_fill,
-            'video' => CupertinoIcons.videocam_fill,
-            _ => CupertinoIcons.doc_fill,
+            'photo' => Ic.image,
+            'video' => Ic.video,
+            _ => Ic.file,
           };
           final status = switch (it.state) {
             DownloadState.running => l.dlRunning,
@@ -334,7 +335,7 @@ class DownloadListPage extends StatelessWidget {
                         child: Padding(
                           padding: EdgeInsets.all(Tokens.space[0]),
                           child: Icon(
-                            it.state == DownloadState.paused ? CupertinoIcons.play_circle_fill : CupertinoIcons.pause_circle_fill,
+                            it.state == DownloadState.paused ? Ic.playCircle : Ic.pauseCircle,
                             size: 28,
                             color: p.accent,
                           ),
@@ -351,7 +352,7 @@ class DownloadListPage extends StatelessWidget {
                             alignment: Alignment.center,
                             children: [
                               if (it.state == DownloadState.running) const CupertinoActivityIndicator(radius: 14),
-                              Icon(it.state == DownloadState.running ? CupertinoIcons.xmark : CupertinoIcons.xmark_circle_fill, size: it.state == DownloadState.running ? 12 : 24, color: it.state == DownloadState.running ? p.label : p.chevron),
+                              Icon(it.state == DownloadState.running ? Ic.close : Ic.clear, size: it.state == DownloadState.running ? 12 : 24, color: it.state == DownloadState.running ? p.label : p.chevron),
                             ],
                           ),
                         ),
@@ -455,7 +456,7 @@ class DownloadsButton extends StatelessWidget {
         child: GlassCircle(
           key: const Key('downloads-button'),
           onTap: () => Navigator.of(context).push(IosPageRoute(builder: (_) => const DownloadListPage())),
-          child: Icon(CupertinoIcons.arrow_down_circle, size: 24, color: p.accent),
+          child: Icon(Ic.download, size: 24, color: p.accent),
         ),
       );
     },

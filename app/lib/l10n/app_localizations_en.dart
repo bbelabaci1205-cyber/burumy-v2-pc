@@ -348,10 +348,10 @@ class LEn extends L {
   String get currentPassword => 'Current password';
 
   @override
-  String get hidePassword => 'Hide Password';
+  String get hidePassword => 'Emergency Password (Hide)';
 
   @override
-  String get deletePassword => 'Delete Password';
+  String get deletePassword => 'Emergency Password (Delete)';
 
   @override
   String get hidePasswordInfo =>
@@ -2597,6 +2597,34 @@ class LEn extends L {
   String get defaultTimerNew => 'New chats';
 
   @override
+  String get timerKinds => 'Apply to';
+
+  @override
+  String get timerKindsInfo =>
+      'Only new chats of the kinds switched on get the default time. For channels it applies to channels you make, and your posts disappear after the time.';
+
+  @override
+  String get timerKindDirect => '1:1 chats';
+
+  @override
+  String get timerKindGroup => 'Groups';
+
+  @override
+  String get timerKindChannel => 'Channels';
+
+  @override
+  String get timerPickKind => 'Pick by kind';
+
+  @override
+  String get timerAllDirect => 'All 1:1 chats';
+
+  @override
+  String get timerAllGroup => 'All groups';
+
+  @override
+  String get timerAllChannel => 'All channels I manage';
+
+  @override
   String get timerApply => 'Apply to existing chats';
 
   @override
@@ -4392,6 +4420,9 @@ class LEn extends L {
   String get topicGeneral => 'General';
 
   @override
+  String get topicAllMessages => 'All messages';
+
+  @override
   String get topicAll => 'All';
 
   @override
@@ -5111,7 +5142,7 @@ class LEn extends L {
   String get months18 => '18 months';
 
   @override
-  String get hideDeleteRow => 'Hide & delete passwords';
+  String get hideDeleteRow => 'Emergency passwords';
 
   @override
   String get privMessages => 'Messages';
@@ -5392,6 +5423,13 @@ class LEn extends L {
   @override
   String get tiltInfo =>
       'Tilt the phone and the chat background moves a little. Uses a bit more battery.';
+
+  @override
+  String get tabTrail => 'Dot Trail on Tab Switch';
+
+  @override
+  String get tabTrailInfo =>
+      'When you switch tabs, the highlight slides over and leaves a trail of dots that vanish when it stops. Off: tabs switch like before.';
 
   @override
   String get appIcon => 'App Icon';
@@ -5713,18 +5751,18 @@ class LEn extends L {
   String get accountsAlready => 'This account is already on this phone';
 
   @override
-  String get accountPassword => 'Account erase password';
+  String get accountPassword => 'Emergency Password (Erase Account)';
 
   @override
   String get accountPasswordInfo =>
-      'Opened with this password, the chosen accounts quietly leave this phone and only the others open. Their accounts stay on the server, so friends see nothing, and you can sign in again later with the ID and backup password.';
+      'Opened with this password, the chosen accounts leave this phone at once and only the others open. Each of them then quietly leaves one chat every two days or so, starting about two weeks later, and ends after the last one. Calls, voice and messages to it meanwhile simply go unanswered. This can\'t be undone.';
 
   @override
   String get accountEraseList => 'Accounts to erase';
 
   @override
   String get accountEraseListInfo =>
-      'You can\'t choose every account; one must stay.';
+      'You can\'t choose every account; one must stay. The list opens only with this password; to change it, set the password again.';
 
   @override
   String get editFirstWords => 'Originally sent';
@@ -7398,7 +7436,7 @@ class LEn extends L {
   String get gateSending => 'Sending your request';
 
   @override
-  String get gateYoureIn => 'You\'re in';
+  String get gateYoureIn => 'You\'re in!';
 
   @override
   String gateYoureInBody(String name) {
@@ -7432,7 +7470,7 @@ class LEn extends L {
   }
 
   @override
-  String get gateTryAgain => 'Not quite. Try again';
+  String get gateTryAgain => 'Not quite. Try another one';
 
   @override
   String get gateAnswerHint => 'Your answer';
@@ -8365,44 +8403,46 @@ class LEn extends L {
   String get idleDays365 => '1 year';
 
   @override
-  String get linkPc => 'Link a PC with QR';
+  String get linkPc => 'Link a device with QR';
 
   @override
   String get linkPcInfo =>
-      'Scan the QR on Burumy for PC with this phone to sign in there without a password.';
+      'Scan the QR on a new phone or PC with this phone to sign in there without a password.';
 
   @override
-  String get linkPcScanTitle => 'Scan the QR on your PC';
+  String get linkPcScanTitle => 'Scan the new device\'s QR';
 
   @override
-  String get linkPcStep1 => 'Open Burumy on your PC.';
+  String get linkPcStep1 => 'Open Burumy on the new phone or PC.';
 
   @override
-  String get linkPcStep2 => 'Choose \'Sign in with QR\' on the sign-in screen.';
+  String get linkPcStep2 =>
+      'Choose \'Connect with my phone (QR)\' on the sign-in screen.';
 
   @override
-  String get linkPcStep3 => 'Point this screen at the QR on your PC.';
+  String get linkPcStep3 => 'Point this screen at that QR.';
 
   @override
   String get linkPcConfirmTitle => 'Sign in on this PC?';
 
   @override
   String linkPcConfirmBody(String device) {
-    return '$device. Only continue if you opened this screen yourself right now. Never scan a QR someone sent you.';
+    return '$device. Once linked it can see your chats (except hidden ones). Only continue if that device is right in front of you.';
   }
 
   @override
-  String get linkPcConfirm => 'Sign in';
+  String get linkPcConfirm => 'Link';
 
   @override
   String get linkPcDone =>
       'Signed in on the PC. Finish the emoji check there to see past chats.';
 
   @override
-  String get linkPcBad => 'That\'s not a Burumy PC sign-in QR';
+  String get linkPcBad => 'That\'s not a Burumy device-link QR';
 
   @override
-  String get linkPcExpired => 'The QR has expired. Show a new one on the PC.';
+  String get linkPcExpired =>
+      'The QR has expired or was already used. Show a new one on the new device.';
 
   @override
   String get linkPcNoCamera => 'This device can\'t scan. Use the phone app.';
@@ -8411,13 +8451,14 @@ class LEn extends L {
   String get qrLoginTitle => 'Sign in with QR';
 
   @override
-  String get qrLoginStep1 => 'Open Burumy on your phone.';
+  String get qrLoginStep1 => 'Open Burumy on the phone you use now.';
 
   @override
-  String get qrLoginStep2 => 'Go to Settings > Devices > Link a PC with QR.';
+  String get qrLoginStep2 =>
+      'Go to Settings > Devices > Link a device with QR.';
 
   @override
-  String get qrLoginStep3 => 'Point your phone at this QR.';
+  String get qrLoginStep3 => 'Point that phone at this QR.';
 
   @override
   String get qrLoginWaiting => 'Waiting for your phone…';
@@ -10847,7 +10888,7 @@ class LEn extends L {
   String get photoSuggestUse => 'Use as my photo';
 
   @override
-  String get photoSuggestPreview => '🖼️ Photo suggestion';
+  String get photoSuggestPreview => 'Photo suggestion';
 
   @override
   String get emojiPhoto => 'Emoji or sticker';
@@ -12085,7 +12126,7 @@ class LEn extends L {
       other: '$years years',
       one: '1 year',
     );
-    return '📷 $_temp0 saved $_temp1 ago today';
+    return '$_temp0 saved $_temp1 ago today';
   }
 
   @override
@@ -12395,8 +12436,33 @@ class LEn extends L {
   }
 
   @override
+  String get chatExpand => 'Expand here';
+
+  @override
+  String get chatFold => 'Fold';
+
+  @override
+  String get chatExpandBack => 'Fold all';
+
+  @override
+  String get chatExpandGather => 'Gather at top';
+
+  @override
+  String get chatExpandRelease => 'Back in place';
+
+  @override
+  String chatExpandCount(int count) {
+    return '$count open';
+  }
+
+  @override
+  String chatExpandFolded(String name) {
+    return 'Folded $name';
+  }
+
+  @override
   String get hideResetNote =>
-      'A forgotten hide password cannot be recovered. If you set the hide password here, any chats hidden now are erased from this phone. Change it after opening with the hide password to keep them.';
+      'A forgotten hide password cannot be recovered. If you set it here, any chats and accounts hidden before are erased from this phone. Change it after opening with the hide password to keep them.';
 
   @override
   String groupCreatedLine(String name) {
@@ -12661,10 +12727,10 @@ class LEn extends L {
 
   @override
   String get linkPcWhereBody =>
-      'Scanning a QR someone sent you lets their PC into your account. Burumy staff never ask you for a QR.';
+      'Scanning a QR someone sent you lets their device into your account. Burumy staff never ask you for a QR.';
 
   @override
-  String get linkPcWhereMine => 'On my own PC screen right now';
+  String get linkPcWhereMine => 'On a device right in front of me';
 
   @override
   String get linkPcWhereSent => 'In a photo, message or site someone sent';
@@ -12672,6 +12738,29 @@ class LEn extends L {
   @override
   String get linkPcScam =>
       'Stopped. A sign-in QR from someone else is a scam to take your account. Don\'t reply to them; report them.';
+
+  @override
+  String get deviceKindNewPhone => 'New phone';
+
+  @override
+  String get linkPhoneConfirmTitle => 'Link this new phone to your account?';
+
+  @override
+  String get linkPhoneDone =>
+      'New phone linked. Your chats will move over shortly. If you see a device you don\'t know, unlink it in Settings > Devices.';
+
+  @override
+  String get qrLoginOnce =>
+      'The QR changes every 2 minutes and works once. Never send a photo of it to anyone.';
+
+  @override
+  String get linkPreviewTry => 'Preview: pretend a new phone is next to you';
+
+  @override
+  String get linkPreviewPhone => 'New phone screen (preview)';
+
+  @override
+  String get linkPreviewScan => 'Scan this QR';
 
   @override
   String get openInNewWindow => 'Open in new window';
@@ -12767,4 +12856,577 @@ class LEn extends L {
   @override
   String get appLockSteps =>
       'How it works\n1. Set a password (different from your sign-in password)\n2. Pick when it locks (right away, 1 min, 5 min, 1 hour)\n3. If you like, add hide and delete passwords';
+
+  @override
+  String get extrasNeutralInfo =>
+      'This page never shows which passwords are set. A tap always opens a new password; setting one clears what was chosen before, and you choose again.';
+
+  @override
+  String get hideTargets => 'Hide';
+
+  @override
+  String get accountsSection => 'Accounts';
+
+  @override
+  String get hideAccountsInfo =>
+      'Chosen accounts show only when you open with the hide password. Opened with the normal password, they are not in the account list and send no notifications, calls or badges. Messages wait on the server for 30 days, so open with the hide password at least once within 30 days.';
+
+  @override
+  String get hideSessionHeader =>
+      'Shown only while opened with the hide password';
+
+  @override
+  String get hideTargetsRow => 'People, Chats & Accounts to Hide';
+
+  @override
+  String get pausedBannerTitle => 'Your account is paused';
+
+  @override
+  String get pausedBannerSub => 'Tap to see why and appeal';
+
+  @override
+  String suspendReasonIs(String why) {
+    return 'Reason: $why';
+  }
+
+  @override
+  String appealAnswer(String text) {
+    return 'The team\'s answer: $text';
+  }
+
+  @override
+  String get appealShortened => 'The team shortened your pause.';
+
+  @override
+  String get appealAccepted =>
+      'The team accepted your appeal and lifted the pause.';
+
+  @override
+  String get noticeMaint => 'Maintenance';
+
+  @override
+  String get noticeInfo => 'Notice';
+
+  @override
+  String undoLeaveIn(int seconds) {
+    return 'Leaving in $seconds s';
+  }
+
+  @override
+  String undoRemoveMemberIn(int seconds) {
+    return 'Removing in $seconds s';
+  }
+
+  @override
+  String undoBanIn(int seconds) {
+    return 'Banning in $seconds s';
+  }
+
+  @override
+  String undoBlockDeleteIn(int seconds) {
+    return 'Blocking and deleting in $seconds s';
+  }
+
+  @override
+  String undoWipeIn(int seconds) {
+    return 'Deleting all their messages in $seconds s';
+  }
+
+  @override
+  String undoDeleteIn(int seconds) {
+    return 'Deleting in $seconds s';
+  }
+
+  @override
+  String undoRemoveIn(int seconds) {
+    return 'Removing in $seconds s';
+  }
+
+  @override
+  String undoDeclineIn(int seconds) {
+    return 'Declining in $seconds s';
+  }
+
+  @override
+  String get undoContactRemoved => 'Removed from contacts';
+
+  @override
+  String get undoFolderDeleted => 'Folder deleted';
+
+  @override
+  String get undoDeleteDone => 'Deleted';
+
+  @override
+  String get lookPreview => 'Preview';
+
+  @override
+  String get lookPreviewIn => 'What time tomorrow? 😊';
+
+  @override
+  String get lookPreviewOut => 'How about 7?';
+
+  @override
+  String get nightModeDesc => 'Easier on the eyes at night: the app turns dark';
+
+  @override
+  String get tiltMoveDesc =>
+      'Tilt the phone and the chat background moves a little';
+
+  @override
+  String get tabTrailDesc => 'Tapping a tab leaves a short trail of dots';
+
+  @override
+  String get bubbleCornersDesc => 'How round the message bubble corners are';
+
+  @override
+  String get cornerLess => 'Slightly round';
+
+  @override
+  String get cornerNormal => 'Normal';
+
+  @override
+  String get cornerMore => 'Very round';
+
+  @override
+  String get textSizeDesc => 'Makes text bigger or smaller across the app';
+
+  @override
+  String get textSizeSmallMark => 'A';
+
+  @override
+  String get doubleTapReactDesc => 'Double-tap a message to react at once';
+
+  @override
+  String get suggestStickersDesc => 'Type one emoji to see matching stickers';
+
+  @override
+  String get suggestEmojiDesc => 'Type \':smile\' to get emoji';
+
+  @override
+  String get bigEmojiDesc => 'Emoji-only messages show big';
+
+  @override
+  String get packDynamicDesc => 'Recently used sticker packs come first';
+
+  @override
+  String get enterSendsDesc => 'Enter sends. Off: Enter starts a new line';
+
+  @override
+  String get swipeReplyDesc => 'Swipe a message left to reply';
+
+  @override
+  String get listTopDesc => 'Off: more room for the chat list';
+
+  @override
+  String get bestFriendDesc => 'A ❤ next to the friend you talk to most';
+
+  @override
+  String get memoriesDesc => 'Shows photos you saved on this day in past years';
+
+  @override
+  String get streaksDesc => 'A flame appears when you talk every day';
+
+  @override
+  String get awayReplyDesc => 'Answers new messages once while you\'re away';
+
+  @override
+  String get linkPreviewsDesc =>
+      'Shows a link\'s title and picture in the message';
+
+  @override
+  String get noIdSearchDesc => 'Strangers can\'t find you by your ID';
+
+  @override
+  String get messageRequestsDesc => 'Keeps first chats from strangers apart';
+
+  @override
+  String get noticeTextHiddenDesc => 'Alerts say only \"New message\"';
+
+  @override
+  String get inAppSoundDesc =>
+      'Plays a sound for new messages while the app is open';
+
+  @override
+  String get inAppVibrateDesc =>
+      'Vibrates for new messages while the app is open';
+
+  @override
+  String get inAppPreviewDesc => 'Shows the message text in in-app alerts';
+
+  @override
+  String get reactionNoticesDesc =>
+      'Tells you when someone reacts to your message';
+
+  @override
+  String get iconBadgeChannelsDesc =>
+      'Counts unread channel posts in the red number';
+
+  @override
+  String get iconBadgeMutedDesc => 'Counts muted chats in the red number too';
+
+  @override
+  String get iconBadgeMessagesDesc => 'Off: counts unread chats instead';
+
+  @override
+  String get lockNameDesc => 'Shows the sender and text on the lock screen';
+
+  @override
+  String get showNoticesDesc => 'Alerts for new messages in these chats';
+
+  @override
+  String get mentionsOnlyDesc => 'Alerts only when someone @mentions you';
+
+  @override
+  String get messagePreviewDesc => 'Shows the message text in alerts';
+
+  @override
+  String get focusScheduleDesc => 'No alerts during the hours you set';
+
+  @override
+  String get timerKindDirectDesc => 'Sets the default timer on new 1:1 chats';
+
+  @override
+  String get timerKindGroupDesc => 'Sets the default timer on new groups';
+
+  @override
+  String get timerKindChannelDesc =>
+      'Sets the default timer on new channels you make';
+
+  @override
+  String get powerSliderDesc =>
+      'Below this battery level, moving effects pause';
+
+  @override
+  String get archiveKeepUnmutedDesc =>
+      'Chats with alerts on stay in the archive too';
+
+  @override
+  String get archiveKeepFolderDesc =>
+      'Chats in a folder stay in the archive too';
+
+  @override
+  String get folderTagsDesc => 'Shows folder name tags under each chat';
+
+  @override
+  String get folderIconOnlyDesc => 'The folder tab shows only its emoji';
+
+  @override
+  String get dlAutoSwitchDesc =>
+      'Downloads photos, videos and files on this network';
+
+  @override
+  String get readerSwitchDesc => 'Adds a Reader button under link cards';
+
+  @override
+  String get wipeTwoDesc => 'Wipes only when two trusted friends ask';
+
+  @override
+  String get pcSafetyRowSwitchDesc =>
+      'Shows the \'Protect this PC\' row in the chat list';
+
+  @override
+  String get chatBackupSwitchDesc =>
+      'Keeps an encrypted copy of your chats on our server';
+
+  @override
+  String get deviceSheetCallsDesc => 'Calls ring on this device too';
+
+  @override
+  String get chatLinkKeyDesc => 'Puts the first-chat code into the link';
+
+  @override
+  String get settingsSearchHint => 'Search settings (e.g. text, alerts, lock)';
+
+  @override
+  String get settingsSearchNone => 'No matching settings';
+
+  @override
+  String get settingsSearchNoneTip =>
+      'Try another word, like text, sound or lock';
+
+  @override
+  String settingsSearchCount(int n) {
+    return '$n results · tap to go right there';
+  }
+
+  @override
+  String get autoSaveMaxDesc => 'Videos bigger than this aren\'t saved';
+
+  @override
+  String get settingsGroupMine => 'Mine';
+
+  @override
+  String get settingsGroupChats => 'Chats';
+
+  @override
+  String get settingsGroupSecurity => 'Security';
+
+  @override
+  String get settingsGroupDesign => 'Design';
+
+  @override
+  String get settingsGroupHelp => 'Help';
+
+  @override
+  String get devicesLinked => 'Linked devices';
+
+  @override
+  String get badgeApplyRow => 'Apply for a badge';
+
+  @override
+  String get jqRight => 'That\'s right!';
+
+  @override
+  String jqRest(String time) {
+    return 'Too many wrong picks. Try again in $time';
+  }
+
+  @override
+  String jqIntro(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count questions',
+      one: '1 question',
+    );
+    return 'Answer $_temp0 to join';
+  }
+
+  @override
+  String get jqIntroTerms => 'Agree to the rules to join';
+
+  @override
+  String get jqTermsTitle => 'Group rules';
+
+  @override
+  String get jqTermsAgree => 'I\'ve read the rules and will follow them';
+
+  @override
+  String get jqAgreeAndStart => 'Agree and start';
+
+  @override
+  String get jqAgreeAndJoin => 'Agree and join';
+
+  @override
+  String get jqPrivacy =>
+      'Your answers go locked to this group\'s admins\' phones only. The server can\'t see them';
+
+  @override
+  String get jqPreviewTag => 'Preview';
+
+  @override
+  String get jqPreviewNote => 'This is a preview. Nothing is sent';
+
+  @override
+  String get jqPreviewDone => 'People who pass see this and are in right away';
+
+  @override
+  String get jqPreviewRow => 'Preview what joiners see';
+
+  @override
+  String get jqPreviewInfo =>
+      'Try the screen people see when they ask to join.';
+
+  @override
+  String get jqChecking => 'Checking';
+
+  @override
+  String get jqInBody => 'You got every question right. Say hello';
+
+  @override
+  String get jqInBodyChannel =>
+      'You got every question right. New posts will come to you';
+
+  @override
+  String get jqWaitingBody =>
+      'An admin\'s phone checks it as soon as it\'s on. The chat shows up in your list once you\'re in';
+
+  @override
+  String get jqGo => 'Answer and join';
+
+  @override
+  String get jqTermsGo => 'Read the rules and join';
+
+  @override
+  String get gateTermsTitle => 'Before joining';
+
+  @override
+  String get gateTerms => 'Agree to rules';
+
+  @override
+  String get gateTermsNone => 'None';
+
+  @override
+  String get gateTermsOn => 'On';
+
+  @override
+  String get gateTermsInfo =>
+      'Write rules here and people read and agree to them before the questions.';
+
+  @override
+  String get gateTermsEditInfo =>
+      'Only people with the link can see them. Leave empty to skip this step. Up to 1,000 characters.';
+
+  @override
+  String get gateTermsHint =>
+      'e.g. Be kind to each other\nNo ads or promotion\nDon\'t ask for private details';
+
+  @override
+  String get gateHeaderPhones =>
+      'When someone asks to join, an admin\'s phone checks within seconds. Every answer right: they\'re in. Wrong: they\'re not. The server can\'t see answers.';
+
+  @override
+  String get gateOnInfoPhones =>
+      'When on, admins\' phones handle requests by the rules below. With at least one admin phone on, people get in within seconds.';
+
+  @override
+  String get gateQuestionsInfoPhones =>
+      'Asked when someone requests to join. Quiz picks are checked right away and can be changed; after several wrong picks they wait a moment. Only people with the link see the questions; answers go locked to admins\' phones. Up to 5.';
+
+  @override
+  String get jqJoin => 'Join';
+
+  @override
+  String get quietFold => 'Quiet list';
+
+  @override
+  String get quietFoldInfo =>
+      'Chats you choose fold into one \'Later\' row at the bottom of the list, so family and close friends stay on top. Alerts still come. Kept on this phone only.';
+
+  @override
+  String get quietFoldSwitch => 'Use quiet list';
+
+  @override
+  String get quietFoldFooter =>
+      'Tap the \'Later\' row at the bottom of the list to show the folded chats; press and hold it to rest the list for a while.';
+
+  @override
+  String get quietFoldWhen => 'When';
+
+  @override
+  String get quietFoldAlways => 'Always';
+
+  @override
+  String get quietFoldTime => 'Set times';
+
+  @override
+  String get quietFoldFrom => 'From';
+
+  @override
+  String get quietFoldTo => 'To';
+
+  @override
+  String get quietFoldTimeInfo =>
+      'An end before the start runs to the next morning. It starts on the coloured days.';
+
+  @override
+  String get quietFoldWhat => 'What folds';
+
+  @override
+  String get quietFoldWhatInfo =>
+      'Turn each on or off. Pinned chats fold only when picked by hand.';
+
+  @override
+  String get quietFoldMuted => 'Muted chats';
+
+  @override
+  String get quietFoldGroups => 'Groups';
+
+  @override
+  String get quietFoldChannels => 'Channels';
+
+  @override
+  String get quietFoldPick => 'Pick chats one by one';
+
+  @override
+  String quietFoldPicked(int count) {
+    return '$count picked';
+  }
+
+  @override
+  String get quietFoldPickInfo =>
+      'Ticked chats fold. Put any chat in or keep it out, whatever its kind.';
+
+  @override
+  String get quietFoldMention => 'Bring up chats that mention me';
+
+  @override
+  String get quietFoldMentionInfo =>
+      'When off, the folded row only shows an @.';
+
+  @override
+  String quietFoldRowTitle(int count) {
+    return '$count chats for later';
+  }
+
+  @override
+  String quietFoldUntil(String time) {
+    return 'until $time';
+  }
+
+  @override
+  String get quietFoldRest => 'Quiet list resting';
+
+  @override
+  String get quietFoldRestSub => 'Tap to fold again';
+
+  @override
+  String get quietFoldRested => 'Quiet list off for now';
+
+  @override
+  String get quietFoldResumed => 'Folded quietly again';
+
+  @override
+  String get quietFoldAdd => 'Add to quiet list';
+
+  @override
+  String get quietFoldRemove => 'Remove from quiet list';
+
+  @override
+  String quietFoldAdded(String name) {
+    return 'Added $name to the quiet list';
+  }
+
+  @override
+  String quietFoldRemoved(String name) {
+    return 'Removed $name from the quiet list';
+  }
+
+  @override
+  String get quietFoldWhyPicked => 'Picked by you';
+
+  @override
+  String get quietFoldWhyKept => 'Kept out by you';
+
+  @override
+  String get quietFoldWhyPinned => 'Pinned, stays on top';
+
+  @override
+  String get quietFoldWhyMuted => 'Folds because it\'s muted';
+
+  @override
+  String get quietFoldWhyGroup => 'Folds because it\'s a group';
+
+  @override
+  String get quietFoldWhyChannel => 'Folds because it\'s a channel';
+
+  @override
+  String get quietFoldSearch => 'Find a chat';
+
+  @override
+  String get quietFoldDesc => 'Folds chosen chats into one line at the bottom';
+
+  @override
+  String get settingsAiAsk => 'Ask AI';
+
+  @override
+  String get settingsAiThinking => 'AI is thinking…';
+
+  @override
+  String get settingsAiFail =>
+      'AI can\'t answer right now. Pick from the results below';
+
+  @override
+  String get settingsAiPrivacy =>
+      'Only this phone\'s own AI reads your question. Nothing is sent to a server';
 }

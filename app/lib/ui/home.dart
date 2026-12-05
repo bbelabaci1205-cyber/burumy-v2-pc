@@ -28,6 +28,8 @@ import 'settings_page.dart';
 import 'share_in.dart';
 import 'wide.dart';
 import 'pc_safety.dart';
+import 'undo.dart';
+import '../design/icons.dart';
 
 class HomeTabs extends StatefulWidget {
   const HomeTabs({super.key, this.wide = false});
@@ -64,6 +66,9 @@ class _HomeTabsState extends State<HomeTabs> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState st) {
     if (st == AppLifecycleState.resumed && Features.shareLinks) unawaited(ShareInbox.check());
+    // 되돌리기 (Eric 2026-12-04): whatever still waits for its 5 seconds
+    // happens now, so a delete or leave is never lost when the app closes.
+    if (st == AppLifecycleState.hidden || st == AppLifecycleState.paused || st == AppLifecycleState.detached) unawaited(Undo.flushAll());
     // iPhone web (Eric 2026-11-28, 대화 테이블): leaving the app with the
     // keyboard up made the page come back the wrong size (Flutter web keeps
     // the old size while typing). Put the keyboard away when we go.
@@ -116,16 +121,16 @@ class _HomeTabsState extends State<HomeTabs> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final l = L.of(context);
     final tabs = [
-      GlassTab(CupertinoIcons.person_crop_circle, CupertinoIcons.person_crop_circle_fill, l.tabContacts, key: const Key('tab-contacts')),
-      GlassTab(CupertinoIcons.phone, CupertinoIcons.phone_fill, l.tabCalls, key: const Key('tab-calls')),
+      GlassTab(Ic.contacts, Ic.contactsOn, l.tabContacts, key: const Key('tab-contacts')),
+      GlassTab(Ic.phone, Ic.phoneOn, l.tabCalls, key: const Key('tab-calls')),
       GlassTab(
-        CupertinoIcons.chat_bubble_2,
-        CupertinoIcons.chat_bubble_2_fill,
+        Ic.chats,
+        Ic.chatsOn,
         l.tabChats,
         key: const Key('tab-chats'),
         badge: badgeCount(AppScope.of(context).chats, AppScope.of(context).settings),
       ),
-      GlassTab(CupertinoIcons.gear, CupertinoIcons.gear_solid, l.tabSettings, key: const Key('tab-settings')),
+      GlassTab(Ic.settings, Ic.settingsOn, l.tabSettings, key: const Key('tab-settings')),
     ];
     const pages = [ContactsPage(), CallsPage(), ChatListPage(), SettingsPage()];
     // Writing on a 대화 테이블: the tab bar steps aside for the keyboard.

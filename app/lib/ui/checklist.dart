@@ -9,6 +9,7 @@ import '../l10n/app_localizations.dart';
 import 'common.dart';
 import 'ios.dart';
 import 'glass.dart';
+import '../design/icons.dart';
 
 class CreateChecklistPage extends StatefulWidget {
   const CreateChecklistPage({super.key, required this.roomId, required this.isGroup});
@@ -118,7 +119,7 @@ class _CreateChecklistPageState extends State<CreateChecklistPage> {
                     onChanged: (_) => setState(() {}),
                     prefix: Padding(
                       padding: EdgeInsets.only(left: Tokens.space[2]),
-                      child: Icon(CupertinoIcons.circle, size: Tokens.listIcon, color: p.secondaryLabel),
+                      child: Icon(Ic.circle, size: Tokens.listIcon, color: p.secondaryLabel),
                     ),
                     suffix: items.length > 1
                         ? CupertinoButton(
@@ -128,14 +129,14 @@ class _CreateChecklistPageState extends State<CreateChecklistPage> {
                               items.removeAt(i).dispose();
                               focus.removeAt(i).dispose();
                             }),
-                            child: Icon(CupertinoIcons.minus_circle_fill, color: Palette.tileRed, size: Tokens.listIcon),
+                            child: Icon(Ic.remove, color: Palette.tileRed, size: Tokens.listIcon),
                           )
                         : null,
                   ),
                 if (items.length < maxItems)
                   IosTile(
                     key: const Key('checklist-add'),
-                    leading: Icon(CupertinoIcons.add_circled_solid, color: p.accent),
+                    leading: Icon(Ic.plusCircle, color: p.accent),
                     title: Text(l.checklistAddItem, style: Tokens.body.style.copyWith(color: p.accent)),
                     onTap: addItem,
                   ),
@@ -252,7 +253,7 @@ class _ChecklistBubbleState extends State<ChecklistBubble> {
                     AnimatedSwitcher(
                       duration: const Duration(milliseconds: 160),
                       child: Icon(
-                        it.doneBy != null ? CupertinoIcons.checkmark_circle_fill : CupertinoIcons.circle,
+                        it.doneBy != null ? Ic.picked : Ic.circle,
                         key: ValueKey(it.doneBy != null),
                         size: 22,
                         color: fg.withValues(alpha: it.doneBy != null ? 1 : (canMark ? 0.7 : 0.4)),
@@ -295,7 +296,7 @@ class _ChecklistBubbleState extends State<ChecklistBubble> {
                 padding: EdgeInsets.only(right: Tokens.space[1]),
                 minimumSize: const Size(32, 32),
                 onPressed: submit,
-                child: Icon(CupertinoIcons.arrow_up_circle_fill, color: fg, size: 26),
+                child: Icon(Ic.upload, color: fg, size: 26),
               ),
             )
           else if (canAdd)
@@ -307,7 +308,7 @@ class _ChecklistBubbleState extends State<ChecklistBubble> {
                 padding: const EdgeInsets.symmetric(vertical: 5),
                 child: Row(
                   children: [
-                    Icon(CupertinoIcons.add, size: 22, color: fg.withValues(alpha: 0.8)),
+                    Icon(Ic.plus, size: 22, color: fg.withValues(alpha: 0.8)),
                     SizedBox(width: Tokens.space[1]),
                     Text(l.checklistAddItem, style: Tokens.body.style.copyWith(color: fg.withValues(alpha: 0.8))),
                   ],

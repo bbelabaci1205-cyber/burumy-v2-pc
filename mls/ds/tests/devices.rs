@@ -39,7 +39,7 @@ async fn link_a_new_phone_with_qr() {
 
     // New laptop shows a QR; the phone scans it.
     let mut req = Device::link_request(&ds).await.unwrap();
-    assert!(req.qr.starts_with("burumy-link:v1:"));
+    assert!(req.qr.starts_with("burumy-link:v2:"));
     assert!(req.qr.len() < 200, "short enough to scan: {}", req.qr.len());
     let ds2 = match Device::finish_link(&mut req, ds.clone(), mem()).await.unwrap() {
         Ok(_) => panic!("nothing was sent yet"),
@@ -186,4 +186,54 @@ async fn a_new_recovery_code_cancels_the_old_one() {
     assert_ne!(old, new);
     assert!(Device::recover(&old, "x", ds.clone(), mem()).await.is_err());
     assert!(Device::recover(&new, "y", ds.clone(), mem()).await.is_ok());
+}
+
+// QR 새 기기 로그인 (2026-12-04): one QR lets one device in, once; an old
+// photo of a QR, a made-up QR or a PC posing under a phone name is refused.
+#[tokio::test]
+async fn link_qr_rules() {
+    use burumy_mls::{LINK_QR_SECS, LinkKind, LinkQr};
+    let ds = Local(Arc::new(Ds::new()));
+    let path = std::env::temp_dir().join(format!("burumy-linkqr-{}.db", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    let mut a = Device::create("alice", "phone", ds.clone(), burumy_mls::Db::open(&path, "p").unwrap()).await.unwrap();
+
+    // Kind and time ride in the QR.
+    let mut req = Device::link_request(&ds).await.unwrap();
+    let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    let q = LinkQr::read(&req.qr, now()).unwrap();
+    assert_eq!(q.kind, LinkKind::Phone);
+    let pc = Device::link_request_as(&ds, LinkKind::Pc).await.unwrap();
+    assert_eq!(LinkQr::read(&pc.qr, now()).unwrap().kind, LinkKind::Pc);
+
+    // Too old (a screenshot from earlier) or from the future: refused.
+    assert_eq!(LinkQr::read(&req.qr, q.made + LINK_QR_SECS + 121).err(), Some("link QR expired"));
+    assert_eq!(LinkQr::read(&req.qr, q.made - 121).err(), Some("link QR expired"));
+    assert!(LinkQr::read(&req.qr, q.made + LINK_QR_SECS).is_ok());
+    // Old formats and junk: refused.
+    for bad in ["", "hello", "burumy-link:v1:AAAA.10", "burumy-link:v0:{}", &req.qr.replace(".p.", ".x."), &format!("{}.9", req.qr)] {
+        assert!(LinkQr::read(bad, now()).is_err(), "{bad}");
+        assert!(a.send_link(bad, "d1").await.is_err(), "{bad}");
+    }
+    // A PC must get a PC name (so 'PC에서 숨기기' covers it).
+    assert!(a.send_link(&pc.qr, "d1").await.is_err());
+    // My own name or a name already in use: refused.
+    assert!(a.send_link(&req.qr, "phone").await.is_err());
+
+    // Once: the second scan of the same QR is refused.
+    a.send_link(&req.qr, "d1").await.unwrap();
+    assert!(a.send_link(&req.qr, "d2").await.is_err());
+    let mut n = match Device::finish_link(&mut req, ds.clone(), mem()).await.unwrap() {
+        Ok(n) => n,
+        Err(_) => panic!("link not received"),
+    };
+    assert_eq!(n.identity(), "alice/d1");
+    a.sync().await.unwrap();
+    n.sync().await.unwrap();
+    assert!(a.my_devices().contains(&"d1".to_string()));
+    // Still refused after a restart of the old phone (kept in its state).
+    drop(a);
+    let mut a = Device::open(ds.clone(), burumy_mls::Db::open(&path, "p").unwrap()).unwrap().unwrap();
+    assert!(a.send_link(&req.qr, "d3").await.is_err());
+    let _ = std::fs::remove_file(&path);
 }

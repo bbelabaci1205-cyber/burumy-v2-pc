@@ -23,6 +23,7 @@ import '../l10n/app_localizations.dart';
 import 'common.dart';
 import 'glass.dart';
 import 'story_video.dart';
+import '../design/icons.dart';
 
 /// Round videos are sent as files named like this.
 const videoNotePrefix = 'videonote';
@@ -224,7 +225,7 @@ class _VideoNotePageState extends State<VideoNotePage> {
                 child: GlassCircle(
                   key: const Key('video-note-close'),
                   onTap: () => Navigator.of(context).pop(false),
-                  child: Icon(CupertinoIcons.xmark, color: flash ? const Color(0xFF000000) : white, size: 20),
+                  child: Icon(Ic.close, color: flash ? const Color(0xFF000000) : white, size: 20),
                 ),
               ),
             ),
@@ -294,8 +295,8 @@ class _VideoNotePageState extends State<VideoNotePage> {
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(CupertinoIcons.lock_fill, color: white, size: 16),
-                          Icon(CupertinoIcons.chevron_up, color: white, size: 12),
+                          Icon(Ic.lock, color: white, size: 16),
+                          Icon(Ic.caretUp, color: white, size: 12),
                         ],
                       ),
                     ),
@@ -331,7 +332,7 @@ class _VideoNotePageState extends State<VideoNotePage> {
         setState(() => flash = !flash);
         await s.setOn('vn_flash', flash);
       },
-      child: Icon(flash ? CupertinoIcons.bolt_fill : CupertinoIcons.bolt_slash_fill, color: flash ? Palette.tileYellow : white, size: 20),
+      child: Icon(flash ? Ic.flash : Ic.flashOff, color: flash ? Palette.tileYellow : white, size: 20),
     );
   }
 
@@ -438,7 +439,7 @@ class _RoundVideoBubbleState extends State<RoundVideoBubble> {
                     : Center(
                         child: loading
                             ? const CupertinoActivityIndicator(color: Color(0xFFFFFFFF))
-                            : const Icon(CupertinoIcons.play_fill, color: Color(0xFFFFFFFF), size: 34),
+                            : const Icon(Ic.play, color: Color(0xFFFFFFFF), size: 34),
                       ),
               ),
             ),
@@ -631,7 +632,7 @@ class _OnceRoundPlayerPageState extends State<OnceRoundPlayerPage> with SingleTi
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(CupertinoIcons.trash, color: white, size: 18),
+                        const Icon(Ic.trash, color: white, size: 18),
                         SizedBox(width: Tokens.space[1]),
                         Text(l.onceRoundClose, style: Tokens.body.style.copyWith(color: white)),
                       ],

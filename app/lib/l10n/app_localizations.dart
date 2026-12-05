@@ -748,13 +748,13 @@ abstract class L {
   /// No description provided for @hidePassword.
   ///
   /// In ko, this message translates to:
-  /// **'숨김 비밀번호'**
+  /// **'비상 비밀번호(숨김)'**
   String get hidePassword;
 
   /// No description provided for @deletePassword.
   ///
   /// In ko, this message translates to:
-  /// **'삭제 비밀번호'**
+  /// **'비상 비밀번호(삭제)'**
   String get deletePassword;
 
   /// No description provided for @hidePasswordInfo.
@@ -802,7 +802,7 @@ abstract class L {
   /// No description provided for @releaseHidden.
   ///
   /// In ko, this message translates to:
-  /// **'숨긴 사람 다시 보이기'**
+  /// **'비상 시 숨긴 사람 다시 보이기'**
   String get releaseHidden;
 
   /// No description provided for @releaseHiddenDone.
@@ -2626,7 +2626,7 @@ abstract class L {
   /// No description provided for @privacyInfo.
   ///
   /// In ko, this message translates to:
-  /// **'앱 잠금, 숨김·삭제 비밀번호, 대화 복구 키 같은 보안 기능을 관리해요.'**
+  /// **'앱 잠금, 비상 비밀번호(숨김·삭제), 대화 복구 키 같은 보안 기능을 관리해요.'**
   String get privacyInfo;
 
   /// No description provided for @contactsAddById.
@@ -3160,7 +3160,7 @@ abstract class L {
   /// No description provided for @hiddenChats.
   ///
   /// In ko, this message translates to:
-  /// **'숨긴 대화방'**
+  /// **'목록에서 숨긴 대화방'**
   String get hiddenChats;
 
   /// No description provided for @hiddenChatsInfo.
@@ -4680,6 +4680,60 @@ abstract class L {
   /// In ko, this message translates to:
   /// **'새 대화'**
   String get defaultTimerNew;
+
+  /// No description provided for @timerKinds.
+  ///
+  /// In ko, this message translates to:
+  /// **'적용할 대화'**
+  String get timerKinds;
+
+  /// No description provided for @timerKindsInfo.
+  ///
+  /// In ko, this message translates to:
+  /// **'켠 종류의 새 대화에만 기본 시간이 걸려요. 채널은 내가 만든 채널에 걸리고, 내가 올린 글이 정한 시간 뒤 지워져요.'**
+  String get timerKindsInfo;
+
+  /// No description provided for @timerKindDirect.
+  ///
+  /// In ko, this message translates to:
+  /// **'1:1 대화'**
+  String get timerKindDirect;
+
+  /// No description provided for @timerKindGroup.
+  ///
+  /// In ko, this message translates to:
+  /// **'그룹'**
+  String get timerKindGroup;
+
+  /// No description provided for @timerKindChannel.
+  ///
+  /// In ko, this message translates to:
+  /// **'채널'**
+  String get timerKindChannel;
+
+  /// No description provided for @timerPickKind.
+  ///
+  /// In ko, this message translates to:
+  /// **'종류로 고르기'**
+  String get timerPickKind;
+
+  /// No description provided for @timerAllDirect.
+  ///
+  /// In ko, this message translates to:
+  /// **'1:1 대화 모두'**
+  String get timerAllDirect;
+
+  /// No description provided for @timerAllGroup.
+  ///
+  /// In ko, this message translates to:
+  /// **'그룹 모두'**
+  String get timerAllGroup;
+
+  /// No description provided for @timerAllChannel.
+  ///
+  /// In ko, this message translates to:
+  /// **'내가 관리하는 채널 모두'**
+  String get timerAllChannel;
 
   /// No description provided for @timerApply.
   ///
@@ -7138,13 +7192,13 @@ abstract class L {
   /// No description provided for @emergencyMsgHidden.
   ///
   /// In ko, this message translates to:
-  /// **'숨김 비밀번호로 열면 이 메시지가 사라져요'**
+  /// **'비상 비밀번호(숨김)로 열면 이 메시지가 사라져요'**
   String get emergencyMsgHidden;
 
   /// No description provided for @emergencyMarked.
   ///
   /// In ko, this message translates to:
-  /// **'삭제 비밀번호로 열면 이 메시지가 지워져요'**
+  /// **'비상 비밀번호(삭제)로 열면 이 메시지가 지워져요'**
   String get emergencyMarked;
 
   /// No description provided for @emergencyUnmarked.
@@ -7156,7 +7210,7 @@ abstract class L {
   /// No description provided for @emergencyHidden.
   ///
   /// In ko, this message translates to:
-  /// **'숨김 비밀번호로 열면 이 대화방이 사라져요'**
+  /// **'비상 비밀번호(숨김)로 열면 이 대화방이 사라져요'**
   String get emergencyHidden;
 
   /// No description provided for @emergencyUnhidden.
@@ -7938,6 +7992,12 @@ abstract class L {
   /// In ko, this message translates to:
   /// **'일반'**
   String get topicGeneral;
+
+  /// No description provided for @topicAllMessages.
+  ///
+  /// In ko, this message translates to:
+  /// **'모든 메시지'**
+  String get topicAllMessages;
 
   /// No description provided for @topicAll.
   ///
@@ -8722,7 +8782,7 @@ abstract class L {
   /// No description provided for @emergencyRoomMarked.
   ///
   /// In ko, this message translates to:
-  /// **'삭제 비밀번호로 열면 이 대화방이 지워져요'**
+  /// **'비상 비밀번호(삭제)로 열면 이 대화방이 지워져요'**
   String get emergencyRoomMarked;
 
   /// No description provided for @folderAddedTo.
@@ -9202,7 +9262,7 @@ abstract class L {
   /// No description provided for @hideDeleteRow.
   ///
   /// In ko, this message translates to:
-  /// **'숨김·삭제 비밀번호'**
+  /// **'비상 비밀번호(숨김·삭제)'**
   String get hideDeleteRow;
 
   /// No description provided for @privMessages.
@@ -9720,6 +9780,18 @@ abstract class L {
   /// In ko, this message translates to:
   /// **'휴대폰을 기울이면 대화 배경이 살짝 움직여요. 배터리를 조금 더 써요.'**
   String get tiltInfo;
+
+  /// No description provided for @tabTrail.
+  ///
+  /// In ko, this message translates to:
+  /// **'탭 바꿀 때 점 꼬리'**
+  String get tabTrail;
+
+  /// No description provided for @tabTrailInfo.
+  ///
+  /// In ko, this message translates to:
+  /// **'아래 탭을 옮기면 선택 표시가 점 꼬리를 남기며 움직이고, 멈추면 점은 사라져요. 끄면 예전처럼 바로 바뀌어요.'**
+  String get tabTrailInfo;
 
   /// No description provided for @appIcon.
   ///
@@ -10318,13 +10390,13 @@ abstract class L {
   /// No description provided for @accountPassword.
   ///
   /// In ko, this message translates to:
-  /// **'계정 삭제 비밀번호'**
+  /// **'비상 비밀번호(계정 삭제)'**
   String get accountPassword;
 
   /// No description provided for @accountPasswordInfo.
   ///
   /// In ko, this message translates to:
-  /// **'이 비밀번호로 열면 고른 계정이 이 휴대폰에서 조용히 사라지고, 남은 계정만 열려요. 서버의 계정은 그대로라 친구에게는 아무것도 보이지 않아요. 나중에 아이디와 백업 비밀번호로 다시 로그인할 수 있어요.'**
+  /// **'이 비밀번호로 열면 고른 계정이 이 휴대폰에서 바로 사라지고, 남은 계정만 열려요. 그 계정은 약 2주 뒤부터 이틀쯤에 한 방씩 조용히 나가고, 마지막 방을 나간 뒤 없어져요. 그동안 그 계정으로 오는 전화·음성·문자는 아무도 받지 않아요. 되돌릴 수 없어요.'**
   String get accountPasswordInfo;
 
   /// No description provided for @accountEraseList.
@@ -10336,7 +10408,7 @@ abstract class L {
   /// No description provided for @accountEraseListInfo.
   ///
   /// In ko, this message translates to:
-  /// **'모든 계정을 고를 수는 없어요. 하나는 남아야 해요.'**
+  /// **'모든 계정을 고를 수는 없어요. 하나는 남아야 해요. 고른 목록은 이 비밀번호로만 열려서, 바꾸려면 비밀번호를 새로 정해요.'**
   String get accountEraseListInfo;
 
   /// No description provided for @editFirstWords.
@@ -13228,7 +13300,7 @@ abstract class L {
   /// No description provided for @gateYoureIn.
   ///
   /// In ko, this message translates to:
-  /// **'들어왔어요'**
+  /// **'들어왔어요!'**
   String get gateYoureIn;
 
   /// No description provided for @gateYoureInBody.
@@ -13282,7 +13354,7 @@ abstract class L {
   /// No description provided for @gateTryAgain.
   ///
   /// In ko, this message translates to:
-  /// **'아니에요. 다시 골라 보세요'**
+  /// **'아쉬워요. 다시 골라 보세요'**
   String get gateTryAgain;
 
   /// No description provided for @gateAnswerHint.
@@ -14932,37 +15004,37 @@ abstract class L {
   /// No description provided for @linkPc.
   ///
   /// In ko, this message translates to:
-  /// **'QR로 PC 연결'**
+  /// **'QR로 기기 연결'**
   String get linkPc;
 
   /// No description provided for @linkPcInfo.
   ///
   /// In ko, this message translates to:
-  /// **'PC 부루미 화면의 QR을 이 휴대폰으로 찍으면 비밀번호 없이 바로 로그인돼요.'**
+  /// **'새 휴대폰이나 PC에 뜬 QR을 이 휴대폰으로 찍으면 비밀번호 없이 바로 로그인돼요.'**
   String get linkPcInfo;
 
   /// No description provided for @linkPcScanTitle.
   ///
   /// In ko, this message translates to:
-  /// **'PC 화면의 QR 찍기'**
+  /// **'새 기기 화면의 QR 찍기'**
   String get linkPcScanTitle;
 
   /// No description provided for @linkPcStep1.
   ///
   /// In ko, this message translates to:
-  /// **'PC에서 부루미를 열어요.'**
+  /// **'새 휴대폰이나 PC에서 부루미를 열어요.'**
   String get linkPcStep1;
 
   /// No description provided for @linkPcStep2.
   ///
   /// In ko, this message translates to:
-  /// **'로그인 화면의 \'QR로 로그인\'을 눌러요.'**
+  /// **'로그인 화면의 \'내 폰으로 QR 연결\'을 눌러요.'**
   String get linkPcStep2;
 
   /// No description provided for @linkPcStep3.
   ///
   /// In ko, this message translates to:
-  /// **'이 화면으로 PC의 QR을 찍어요.'**
+  /// **'이 화면으로 그 QR을 찍어요.'**
   String get linkPcStep3;
 
   /// No description provided for @linkPcConfirmTitle.
@@ -14974,13 +15046,13 @@ abstract class L {
   /// No description provided for @linkPcConfirmBody.
   ///
   /// In ko, this message translates to:
-  /// **'{device}. 내가 지금 직접 띄운 화면이 맞을 때만 눌러요. 누가 보내 준 QR이면 절대 찍지 마세요.'**
+  /// **'{device}. 연결하면 그 기기에서 내 대화를 볼 수 있어요(숨긴 대화는 빼고). 지금 내 앞에 있는 기기가 맞을 때만 눌러요.'**
   String linkPcConfirmBody(String device);
 
   /// No description provided for @linkPcConfirm.
   ///
   /// In ko, this message translates to:
-  /// **'로그인'**
+  /// **'연결'**
   String get linkPcConfirm;
 
   /// No description provided for @linkPcDone.
@@ -14992,13 +15064,13 @@ abstract class L {
   /// No description provided for @linkPcBad.
   ///
   /// In ko, this message translates to:
-  /// **'부루미 PC 로그인 QR이 아니에요'**
+  /// **'부루미 기기 연결 QR이 아니에요'**
   String get linkPcBad;
 
   /// No description provided for @linkPcExpired.
   ///
   /// In ko, this message translates to:
-  /// **'QR 시간이 지났어요. PC에서 새 QR을 띄워 주세요.'**
+  /// **'QR 시간이 지났거나 이미 쓴 QR이에요. 새 기기에서 새 QR을 띄워 주세요.'**
   String get linkPcExpired;
 
   /// No description provided for @linkPcNoCamera.
@@ -15016,25 +15088,25 @@ abstract class L {
   /// No description provided for @qrLoginStep1.
   ///
   /// In ko, this message translates to:
-  /// **'휴대폰에서 부루미를 열어요.'**
+  /// **'쓰던 휴대폰에서 부루미를 열어요.'**
   String get qrLoginStep1;
 
   /// No description provided for @qrLoginStep2.
   ///
   /// In ko, this message translates to:
-  /// **'설정 > 기기 > QR로 PC 연결을 눌러요.'**
+  /// **'설정 > 기기 > QR로 기기 연결을 눌러요.'**
   String get qrLoginStep2;
 
   /// No description provided for @qrLoginStep3.
   ///
   /// In ko, this message translates to:
-  /// **'휴대폰으로 이 QR을 찍어요.'**
+  /// **'쓰던 휴대폰으로 이 QR을 찍어요.'**
   String get qrLoginStep3;
 
   /// No description provided for @qrLoginWaiting.
   ///
   /// In ko, this message translates to:
-  /// **'휴대폰에서 확인하기를 기다리는 중…'**
+  /// **'쓰던 휴대폰에서 확인하기를 기다리는 중…'**
   String get qrLoginWaiting;
 
   /// No description provided for @qrLoginNew.
@@ -16654,7 +16726,7 @@ abstract class L {
   /// No description provided for @qrLoginHeading.
   ///
   /// In ko, this message translates to:
-  /// **'휴대폰으로 QR을 찍어 로그인'**
+  /// **'쓰던 휴대폰으로 QR을 찍어 로그인'**
   String get qrLoginHeading;
 
   /// No description provided for @searchTabChats.
@@ -19162,7 +19234,7 @@ abstract class L {
   /// No description provided for @photoSuggestPreview.
   ///
   /// In ko, this message translates to:
-  /// **'🖼️ 사진 제안'**
+  /// **'사진 제안'**
   String get photoSuggestPreview;
 
   /// No description provided for @emojiPhoto.
@@ -21202,7 +21274,7 @@ abstract class L {
   /// No description provided for @memoriesPreview.
   ///
   /// In ko, this message translates to:
-  /// **'📷 {years}년 전 오늘 저장한 사진 {count}개가 있어요'**
+  /// **'{years}년 전 오늘 저장한 사진 {count}개가 있어요'**
   String memoriesPreview(int years, int count);
 
   /// No description provided for @memoriesOpen.
@@ -21745,10 +21817,52 @@ abstract class L {
   /// **'{name} 테이블을 닫았어요'**
   String chatTableClosed(String name);
 
+  /// No description provided for @chatExpand.
+  ///
+  /// In ko, this message translates to:
+  /// **'펼치기'**
+  String get chatExpand;
+
+  /// No description provided for @chatFold.
+  ///
+  /// In ko, this message translates to:
+  /// **'접기'**
+  String get chatFold;
+
+  /// No description provided for @chatExpandBack.
+  ///
+  /// In ko, this message translates to:
+  /// **'돌아가기'**
+  String get chatExpandBack;
+
+  /// No description provided for @chatExpandGather.
+  ///
+  /// In ko, this message translates to:
+  /// **'위로 모으기'**
+  String get chatExpandGather;
+
+  /// No description provided for @chatExpandRelease.
+  ///
+  /// In ko, this message translates to:
+  /// **'제자리로'**
+  String get chatExpandRelease;
+
+  /// No description provided for @chatExpandCount.
+  ///
+  /// In ko, this message translates to:
+  /// **'{count}개 펼침'**
+  String chatExpandCount(int count);
+
+  /// No description provided for @chatExpandFolded.
+  ///
+  /// In ko, this message translates to:
+  /// **'{name} 대화를 접었어요'**
+  String chatExpandFolded(String name);
+
   /// No description provided for @hideResetNote.
   ///
   /// In ko, this message translates to:
-  /// **'숨김 비밀번호는 잊으면 되찾을 수 없어요. 숨김 비밀번호를 여기서 새로 정하면, 지금 숨겨 둔 대화가 있을 경우 이 휴대폰에서 지워져요. 숨김 비밀번호로 연 상태에서 바꾸면 그대로 남아요.'**
+  /// **'비상 비밀번호(숨김)는 잊으면 되찾을 수 없어요. 여기서 새로 정하면, 전에 숨겨 둔 대화와 계정이 있을 경우 이 휴대폰에서 지워져요. 비상 비밀번호(숨김)로 연 상태에서 바꾸면 그대로 남아요.'**
   String get hideResetNote;
 
   /// No description provided for @groupCreatedLine.
@@ -22198,13 +22312,13 @@ abstract class L {
   /// No description provided for @linkPcWhereBody.
   ///
   /// In ko, this message translates to:
-  /// **'누가 보내 준 QR을 찍으면 그 사람 PC가 내 계정에 들어와요. 부루미 직원도 QR을 보내 달라고 하지 않아요.'**
+  /// **'누가 보내 준 QR을 찍으면 그 사람 기기가 내 계정에 들어와요. 부루미 직원도 QR을 보내 달라고 하지 않아요.'**
   String get linkPcWhereBody;
 
   /// No description provided for @linkPcWhereMine.
   ///
   /// In ko, this message translates to:
-  /// **'지금 내 PC 화면에 있어요'**
+  /// **'지금 내 앞의 기기 화면에 있어요'**
   String get linkPcWhereMine;
 
   /// No description provided for @linkPcWhereSent.
@@ -22218,6 +22332,48 @@ abstract class L {
   /// In ko, this message translates to:
   /// **'멈췄어요. 남이 보낸 로그인 QR은 계정을 뺏는 사기예요. 보낸 사람에게 답하지 말고 신고해 주세요.'**
   String get linkPcScam;
+
+  /// No description provided for @deviceKindNewPhone.
+  ///
+  /// In ko, this message translates to:
+  /// **'새 휴대폰'**
+  String get deviceKindNewPhone;
+
+  /// No description provided for @linkPhoneConfirmTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'이 새 휴대폰을 내 계정에 연결할까요?'**
+  String get linkPhoneConfirmTitle;
+
+  /// No description provided for @linkPhoneDone.
+  ///
+  /// In ko, this message translates to:
+  /// **'새 휴대폰을 연결했어요. 대화가 곧 그쪽으로 옮겨 가요. 모르는 기기가 보이면 설정 > 기기에서 바로 끊을 수 있어요.'**
+  String get linkPhoneDone;
+
+  /// No description provided for @qrLoginOnce.
+  ///
+  /// In ko, this message translates to:
+  /// **'QR은 2분마다 바뀌고 한 번만 쓸 수 있어요. 사진으로 찍어 남에게 보내지 마세요.'**
+  String get qrLoginOnce;
+
+  /// No description provided for @linkPreviewTry.
+  ///
+  /// In ko, this message translates to:
+  /// **'미리보기: 옆에 새 휴대폰이 있다고 치고 해 보기'**
+  String get linkPreviewTry;
+
+  /// No description provided for @linkPreviewPhone.
+  ///
+  /// In ko, this message translates to:
+  /// **'새 휴대폰 화면 (미리보기)'**
+  String get linkPreviewPhone;
+
+  /// No description provided for @linkPreviewScan.
+  ///
+  /// In ko, this message translates to:
+  /// **'이 QR 찍기'**
+  String get linkPreviewScan;
 
   /// No description provided for @openInNewWindow.
   ///
@@ -22366,7 +22522,7 @@ abstract class L {
   /// No description provided for @appLockIntroOn.
   ///
   /// In ko, this message translates to:
-  /// **'앱 잠금이 켜져 있어요. 아래에서 비밀번호를 바꾸고, 숨김·삭제 비밀번호와 자동 잠금 시간을 정할 수 있어요.'**
+  /// **'앱 잠금이 켜져 있어요. 아래에서 비밀번호를 바꾸고, 비상 비밀번호(숨김·삭제)와 자동 잠금 시간을 정할 수 있어요.'**
   String get appLockIntroOn;
 
   /// No description provided for @passwordTips.
@@ -22378,8 +22534,998 @@ abstract class L {
   /// No description provided for @appLockSteps.
   ///
   /// In ko, this message translates to:
-  /// **'이렇게 쓰면 돼요\n1. 비밀번호를 정해요 (로그인 비밀번호와 다르게)\n2. 자동 잠금 시간을 골라요 (바로·1분·5분·1시간)\n3. 원하면 숨김·삭제 비밀번호도 정해요'**
+  /// **'이렇게 쓰면 돼요\n1. 비밀번호를 정해요 (로그인 비밀번호와 다르게)\n2. 자동 잠금 시간을 골라요 (바로·1분·5분·1시간)\n3. 원하면 비상 비밀번호(숨김·삭제)도 정해요'**
   String get appLockSteps;
+
+  /// No description provided for @extrasNeutralInfo.
+  ///
+  /// In ko, this message translates to:
+  /// **'여기서는 어떤 비밀번호가 정해져 있는지 보이지 않아요. 누르면 언제나 새로 정하는 화면이 나와요. 새로 정하면 전에 고른 대상은 지워지고 처음부터 다시 골라요.'**
+  String get extrasNeutralInfo;
+
+  /// No description provided for @hideTargets.
+  ///
+  /// In ko, this message translates to:
+  /// **'숨길 대상'**
+  String get hideTargets;
+
+  /// No description provided for @accountsSection.
+  ///
+  /// In ko, this message translates to:
+  /// **'계정'**
+  String get accountsSection;
+
+  /// No description provided for @hideAccountsInfo.
+  ///
+  /// In ko, this message translates to:
+  /// **'고른 계정은 비상 비밀번호(숨김)로 열 때만 보여요. 보통 비밀번호로 열면 계정 목록에도 없고 알림·전화·배지도 오지 않아요. 메시지는 서버에 30일만 보관되니 30일 안에 한 번은 비상 비밀번호(숨김)로 열어 주세요.'**
+  String get hideAccountsInfo;
+
+  /// No description provided for @hideSessionHeader.
+  ///
+  /// In ko, this message translates to:
+  /// **'비상 비밀번호(숨김)로 연 동안만 보여요'**
+  String get hideSessionHeader;
+
+  /// No description provided for @hideTargetsRow.
+  ///
+  /// In ko, this message translates to:
+  /// **'비상 시 숨길 사람·대화·계정'**
+  String get hideTargetsRow;
+
+  /// No description provided for @pausedBannerTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'계정이 정지됐어요'**
+  String get pausedBannerTitle;
+
+  /// No description provided for @pausedBannerSub.
+  ///
+  /// In ko, this message translates to:
+  /// **'누르면 이유를 보고 이의신청할 수 있어요'**
+  String get pausedBannerSub;
+
+  /// No description provided for @suspendReasonIs.
+  ///
+  /// In ko, this message translates to:
+  /// **'이유: {why}'**
+  String suspendReasonIs(String why);
+
+  /// No description provided for @appealAnswer.
+  ///
+  /// In ko, this message translates to:
+  /// **'운영팀 답: {text}'**
+  String appealAnswer(String text);
+
+  /// No description provided for @appealShortened.
+  ///
+  /// In ko, this message translates to:
+  /// **'운영팀이 정지 기간을 줄였어요.'**
+  String get appealShortened;
+
+  /// No description provided for @appealAccepted.
+  ///
+  /// In ko, this message translates to:
+  /// **'운영팀이 이의신청을 받아들여서 정지가 풀렸어요.'**
+  String get appealAccepted;
+
+  /// No description provided for @noticeMaint.
+  ///
+  /// In ko, this message translates to:
+  /// **'점검 안내'**
+  String get noticeMaint;
+
+  /// No description provided for @noticeInfo.
+  ///
+  /// In ko, this message translates to:
+  /// **'알림'**
+  String get noticeInfo;
+
+  /// No description provided for @undoLeaveIn.
+  ///
+  /// In ko, this message translates to:
+  /// **'{seconds}초 뒤 나가요'**
+  String undoLeaveIn(int seconds);
+
+  /// No description provided for @undoRemoveMemberIn.
+  ///
+  /// In ko, this message translates to:
+  /// **'{seconds}초 뒤 내보내요'**
+  String undoRemoveMemberIn(int seconds);
+
+  /// No description provided for @undoBanIn.
+  ///
+  /// In ko, this message translates to:
+  /// **'{seconds}초 뒤 차단하고 내보내요'**
+  String undoBanIn(int seconds);
+
+  /// No description provided for @undoBlockDeleteIn.
+  ///
+  /// In ko, this message translates to:
+  /// **'{seconds}초 뒤 차단하고 지워요'**
+  String undoBlockDeleteIn(int seconds);
+
+  /// No description provided for @undoWipeIn.
+  ///
+  /// In ko, this message translates to:
+  /// **'{seconds}초 뒤 메시지를 모두 지우고 내보내요'**
+  String undoWipeIn(int seconds);
+
+  /// No description provided for @undoDeleteIn.
+  ///
+  /// In ko, this message translates to:
+  /// **'{seconds}초 뒤 지워요'**
+  String undoDeleteIn(int seconds);
+
+  /// No description provided for @undoRemoveIn.
+  ///
+  /// In ko, this message translates to:
+  /// **'{seconds}초 뒤 빼요'**
+  String undoRemoveIn(int seconds);
+
+  /// No description provided for @undoDeclineIn.
+  ///
+  /// In ko, this message translates to:
+  /// **'{seconds}초 뒤 거절해요'**
+  String undoDeclineIn(int seconds);
+
+  /// No description provided for @undoContactRemoved.
+  ///
+  /// In ko, this message translates to:
+  /// **'연락처에서 지웠어요'**
+  String get undoContactRemoved;
+
+  /// No description provided for @undoFolderDeleted.
+  ///
+  /// In ko, this message translates to:
+  /// **'폴더를 지웠어요'**
+  String get undoFolderDeleted;
+
+  /// No description provided for @undoDeleteDone.
+  ///
+  /// In ko, this message translates to:
+  /// **'지웠어요'**
+  String get undoDeleteDone;
+
+  /// No description provided for @lookPreview.
+  ///
+  /// In ko, this message translates to:
+  /// **'미리보기'**
+  String get lookPreview;
+
+  /// No description provided for @lookPreviewIn.
+  ///
+  /// In ko, this message translates to:
+  /// **'내일 몇 시에 볼까요? 😊'**
+  String get lookPreviewIn;
+
+  /// No description provided for @lookPreviewOut.
+  ///
+  /// In ko, this message translates to:
+  /// **'7시 어때요?'**
+  String get lookPreviewOut;
+
+  /// No description provided for @nightModeDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'밤에 눈이 덜 부셔요. 앱이 어두운 색으로 바뀌어요'**
+  String get nightModeDesc;
+
+  /// No description provided for @tiltMoveDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'폰을 기울이면 대화 배경이 살짝 움직여요'**
+  String get tiltMoveDesc;
+
+  /// No description provided for @tabTrailDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'아래 탭을 누르면 점 꼬리가 따라와요'**
+  String get tabTrailDesc;
+
+  /// No description provided for @bubbleCornersDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'말풍선 모서리를 얼마나 둥글게 할지 정해요'**
+  String get bubbleCornersDesc;
+
+  /// No description provided for @cornerLess.
+  ///
+  /// In ko, this message translates to:
+  /// **'조금 둥글게'**
+  String get cornerLess;
+
+  /// No description provided for @cornerNormal.
+  ///
+  /// In ko, this message translates to:
+  /// **'보통'**
+  String get cornerNormal;
+
+  /// No description provided for @cornerMore.
+  ///
+  /// In ko, this message translates to:
+  /// **'많이 둥글게'**
+  String get cornerMore;
+
+  /// No description provided for @textSizeDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'앱 전체 글자가 커지거나 작아져요'**
+  String get textSizeDesc;
+
+  /// No description provided for @textSizeSmallMark.
+  ///
+  /// In ko, this message translates to:
+  /// **'가'**
+  String get textSizeSmallMark;
+
+  /// No description provided for @doubleTapReactDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'메시지를 두 번 누르면 반응이 바로 붙어요'**
+  String get doubleTapReactDesc;
+
+  /// No description provided for @suggestStickersDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'이모지 하나만 쓰면 어울리는 스티커가 떠요'**
+  String get suggestStickersDesc;
+
+  /// No description provided for @suggestEmojiDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'\':웃음\'처럼 쓰면 이모지를 골라 줘요'**
+  String get suggestEmojiDesc;
+
+  /// No description provided for @bigEmojiDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'이모지만 보내면 크게 보여요'**
+  String get bigEmojiDesc;
+
+  /// No description provided for @packDynamicDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'최근에 쓴 스티커 묶음이 앞으로 와요'**
+  String get packDynamicDesc;
+
+  /// No description provided for @enterSendsDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'엔터를 누르면 바로 보내요. 끄면 줄이 바뀌어요'**
+  String get enterSendsDesc;
+
+  /// No description provided for @swipeReplyDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'메시지를 왼쪽으로 밀면 답장을 써요'**
+  String get swipeReplyDesc;
+
+  /// No description provided for @listTopDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'끄면 대화 목록이 더 넓어져요'**
+  String get listTopDesc;
+
+  /// No description provided for @bestFriendDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'가장 많이 대화한 친구 이름 옆에 ❤가 붙어요'**
+  String get bestFriendDesc;
+
+  /// No description provided for @memoriesDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'몇 년 전 오늘 저장한 사진을 알려 줘요'**
+  String get memoriesDesc;
+
+  /// No description provided for @streaksDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'매일 대화하면 이름 옆에 불꽃이 생겨요'**
+  String get streaksDesc;
+
+  /// No description provided for @awayReplyDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'자리 비운 동안 새 메시지에 한 번 자동으로 답해요'**
+  String get awayReplyDesc;
+
+  /// No description provided for @linkPreviewsDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'링크의 제목과 사진을 메시지에 함께 보여 줘요'**
+  String get linkPreviewsDesc;
+
+  /// No description provided for @noIdSearchDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'모르는 사람이 내 아이디로 검색해도 안 나와요'**
+  String get noIdSearchDesc;
+
+  /// No description provided for @messageRequestsDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'모르는 사람이 보낸 첫 대화를 따로 모아요'**
+  String get messageRequestsDesc;
+
+  /// No description provided for @noticeTextHiddenDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'알림에 \'새 메시지\'만 보여요'**
+  String get noticeTextHiddenDesc;
+
+  /// No description provided for @inAppSoundDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'앱을 쓰는 중에 새 메시지가 오면 소리가 나요'**
+  String get inAppSoundDesc;
+
+  /// No description provided for @inAppVibrateDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'앱을 쓰는 중에 새 메시지가 오면 진동해요'**
+  String get inAppVibrateDesc;
+
+  /// No description provided for @inAppPreviewDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'앱 안 알림에 메시지 내용도 보여요'**
+  String get inAppPreviewDesc;
+
+  /// No description provided for @reactionNoticesDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'누가 내 메시지에 반응을 달면 알려 줘요'**
+  String get reactionNoticesDesc;
+
+  /// No description provided for @iconBadgeChannelsDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'채널의 안 읽은 글도 빨간 숫자에 세요'**
+  String get iconBadgeChannelsDesc;
+
+  /// No description provided for @iconBadgeMutedDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'알림 끈 대화도 빨간 숫자에 세요'**
+  String get iconBadgeMutedDesc;
+
+  /// No description provided for @iconBadgeMessagesDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'끄면 안 읽은 대화 수로 세요'**
+  String get iconBadgeMessagesDesc;
+
+  /// No description provided for @lockNameDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'잠금 화면 알림에 보낸 사람과 내용이 보여요'**
+  String get lockNameDesc;
+
+  /// No description provided for @showNoticesDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'이런 대화에 새 메시지가 오면 알려 줘요'**
+  String get showNoticesDesc;
+
+  /// No description provided for @mentionsOnlyDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'누가 나를 @로 부를 때만 알림이 와요'**
+  String get mentionsOnlyDesc;
+
+  /// No description provided for @messagePreviewDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'알림에 메시지 내용이 보여요'**
+  String get messagePreviewDesc;
+
+  /// No description provided for @focusScheduleDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'정한 시간에는 알림이 오지 않아요'**
+  String get focusScheduleDesc;
+
+  /// No description provided for @timerKindDirectDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'새 1:1 대화에 기본 시간을 걸어요'**
+  String get timerKindDirectDesc;
+
+  /// No description provided for @timerKindGroupDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'새 그룹에 기본 시간을 걸어요'**
+  String get timerKindGroupDesc;
+
+  /// No description provided for @timerKindChannelDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'내가 만든 새 채널에 기본 시간을 걸어요'**
+  String get timerKindChannelDesc;
+
+  /// No description provided for @powerSliderDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'배터리가 이보다 적으면 움직이는 효과를 멈춰요'**
+  String get powerSliderDesc;
+
+  /// No description provided for @archiveKeepUnmutedDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'알림 켠 대화도 보관함에 그대로 남아요'**
+  String get archiveKeepUnmutedDesc;
+
+  /// No description provided for @archiveKeepFolderDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'폴더에 넣은 대화도 보관함에 그대로 남아요'**
+  String get archiveKeepFolderDesc;
+
+  /// No description provided for @folderTagsDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'대화방 아래에 폴더 이름 태그가 보여요'**
+  String get folderTagsDesc;
+
+  /// No description provided for @folderIconOnlyDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'폴더 탭에 이름 없이 이모지만 보여요'**
+  String get folderIconOnlyDesc;
+
+  /// No description provided for @dlAutoSwitchDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'이 연결에서 사진·영상·파일을 자동으로 받아요'**
+  String get dlAutoSwitchDesc;
+
+  /// No description provided for @readerSwitchDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'링크 카드 아래에 \'읽기 모드\' 버튼이 생겨요'**
+  String get readerSwitchDesc;
+
+  /// No description provided for @wipeTwoDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'믿는 친구 두 명이 요청해야 지워져요'**
+  String get wipeTwoDesc;
+
+  /// No description provided for @pcSafetyRowSwitchDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'대화 목록에 \'이 PC 지키기\' 줄을 보여 줘요'**
+  String get pcSafetyRowSwitchDesc;
+
+  /// No description provided for @chatBackupSwitchDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'대화를 암호화해서 서버에 보관해요'**
+  String get chatBackupSwitchDesc;
+
+  /// No description provided for @deviceSheetCallsDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'이 기기에서도 전화가 울려요'**
+  String get deviceSheetCallsDesc;
+
+  /// No description provided for @chatLinkKeyDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'링크에 첫 대화 암호를 함께 넣어요'**
+  String get chatLinkKeyDesc;
+
+  /// No description provided for @settingsSearchHint.
+  ///
+  /// In ko, this message translates to:
+  /// **'설정 검색 (예: 글자, 알림, 잠금)'**
+  String get settingsSearchHint;
+
+  /// No description provided for @settingsSearchNone.
+  ///
+  /// In ko, this message translates to:
+  /// **'찾는 설정이 없어요'**
+  String get settingsSearchNone;
+
+  /// No description provided for @settingsSearchNoneTip.
+  ///
+  /// In ko, this message translates to:
+  /// **'다른 말로 찾아보세요. 예: 글자, 소리, 잠금'**
+  String get settingsSearchNoneTip;
+
+  /// No description provided for @settingsSearchCount.
+  ///
+  /// In ko, this message translates to:
+  /// **'검색 결과 {n}개 · 누르면 바로 그 자리로 가요'**
+  String settingsSearchCount(int n);
+
+  /// No description provided for @autoSaveMaxDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'이보다 큰 영상은 저장하지 않아요'**
+  String get autoSaveMaxDesc;
+
+  /// No description provided for @settingsGroupMine.
+  ///
+  /// In ko, this message translates to:
+  /// **'내 것'**
+  String get settingsGroupMine;
+
+  /// No description provided for @settingsGroupChats.
+  ///
+  /// In ko, this message translates to:
+  /// **'대화'**
+  String get settingsGroupChats;
+
+  /// No description provided for @settingsGroupSecurity.
+  ///
+  /// In ko, this message translates to:
+  /// **'보안'**
+  String get settingsGroupSecurity;
+
+  /// No description provided for @settingsGroupDesign.
+  ///
+  /// In ko, this message translates to:
+  /// **'디자인'**
+  String get settingsGroupDesign;
+
+  /// No description provided for @settingsGroupHelp.
+  ///
+  /// In ko, this message translates to:
+  /// **'도움'**
+  String get settingsGroupHelp;
+
+  /// No description provided for @devicesLinked.
+  ///
+  /// In ko, this message translates to:
+  /// **'연결된 기기'**
+  String get devicesLinked;
+
+  /// No description provided for @badgeApplyRow.
+  ///
+  /// In ko, this message translates to:
+  /// **'공식 배지 신청'**
+  String get badgeApplyRow;
+
+  /// No description provided for @jqRight.
+  ///
+  /// In ko, this message translates to:
+  /// **'맞았어요!'**
+  String get jqRight;
+
+  /// No description provided for @jqRest.
+  ///
+  /// In ko, this message translates to:
+  /// **'여러 번 틀렸어요. {time} 뒤에 다시 골라요'**
+  String jqRest(String time);
+
+  /// No description provided for @jqIntro.
+  ///
+  /// In ko, this message translates to:
+  /// **'질문 {count}개에 답하면 들어갈 수 있어요'**
+  String jqIntro(int count);
+
+  /// No description provided for @jqIntroTerms.
+  ///
+  /// In ko, this message translates to:
+  /// **'규칙에 동의하면 들어갈 수 있어요'**
+  String get jqIntroTerms;
+
+  /// No description provided for @jqTermsTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'모임 규칙'**
+  String get jqTermsTitle;
+
+  /// No description provided for @jqTermsAgree.
+  ///
+  /// In ko, this message translates to:
+  /// **'규칙을 읽었고 지킬게요'**
+  String get jqTermsAgree;
+
+  /// No description provided for @jqAgreeAndStart.
+  ///
+  /// In ko, this message translates to:
+  /// **'동의하고 시작하기'**
+  String get jqAgreeAndStart;
+
+  /// No description provided for @jqAgreeAndJoin.
+  ///
+  /// In ko, this message translates to:
+  /// **'동의하고 들어가기'**
+  String get jqAgreeAndJoin;
+
+  /// No description provided for @jqPrivacy.
+  ///
+  /// In ko, this message translates to:
+  /// **'답은 잠겨서 이 모임 관리자 폰에만 가요. 서버는 볼 수 없어요'**
+  String get jqPrivacy;
+
+  /// No description provided for @jqPreviewTag.
+  ///
+  /// In ko, this message translates to:
+  /// **'미리 보기'**
+  String get jqPreviewTag;
+
+  /// No description provided for @jqPreviewNote.
+  ///
+  /// In ko, this message translates to:
+  /// **'미리 보기예요. 답을 골라도 아무것도 보내지 않아요'**
+  String get jqPreviewNote;
+
+  /// No description provided for @jqPreviewDone.
+  ///
+  /// In ko, this message translates to:
+  /// **'들어오는 사람은 이 화면을 보고 바로 모임에 들어와요'**
+  String get jqPreviewDone;
+
+  /// No description provided for @jqPreviewRow.
+  ///
+  /// In ko, this message translates to:
+  /// **'들어오는 화면 미리 보기'**
+  String get jqPreviewRow;
+
+  /// No description provided for @jqPreviewInfo.
+  ///
+  /// In ko, this message translates to:
+  /// **'신청하는 사람이 보는 화면을 그대로 풀어 볼 수 있어요.'**
+  String get jqPreviewInfo;
+
+  /// No description provided for @jqChecking.
+  ///
+  /// In ko, this message translates to:
+  /// **'확인하고 있어요'**
+  String get jqChecking;
+
+  /// No description provided for @jqInBody.
+  ///
+  /// In ko, this message translates to:
+  /// **'질문을 모두 맞혔어요. 이제 함께 이야기해요'**
+  String get jqInBody;
+
+  /// No description provided for @jqInBodyChannel.
+  ///
+  /// In ko, this message translates to:
+  /// **'질문을 모두 맞혔어요. 이제 새 글을 받아 볼 수 있어요'**
+  String get jqInBodyChannel;
+
+  /// No description provided for @jqWaitingBody.
+  ///
+  /// In ko, this message translates to:
+  /// **'관리자 폰이 켜지면 바로 확인하고 들여보내 줘요. 들어가면 대화 목록에 나타나요'**
+  String get jqWaitingBody;
+
+  /// No description provided for @jqGo.
+  ///
+  /// In ko, this message translates to:
+  /// **'질문에 답하고 들어가기'**
+  String get jqGo;
+
+  /// No description provided for @jqTermsGo.
+  ///
+  /// In ko, this message translates to:
+  /// **'규칙 보고 들어가기'**
+  String get jqTermsGo;
+
+  /// No description provided for @gateTermsTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'들어오기 전'**
+  String get gateTermsTitle;
+
+  /// No description provided for @gateTerms.
+  ///
+  /// In ko, this message translates to:
+  /// **'규칙 동의'**
+  String get gateTerms;
+
+  /// No description provided for @gateTermsNone.
+  ///
+  /// In ko, this message translates to:
+  /// **'없음'**
+  String get gateTermsNone;
+
+  /// No description provided for @gateTermsOn.
+  ///
+  /// In ko, this message translates to:
+  /// **'켜짐'**
+  String get gateTermsOn;
+
+  /// No description provided for @gateTermsInfo.
+  ///
+  /// In ko, this message translates to:
+  /// **'규칙을 써 두면 신청하는 사람이 질문 전에 읽고 동의해요.'**
+  String get gateTermsInfo;
+
+  /// No description provided for @gateTermsEditInfo.
+  ///
+  /// In ko, this message translates to:
+  /// **'링크를 가진 사람만 볼 수 있어요. 비우면 동의 단계 없이 바로 질문으로 가요. 최대 1,000자.'**
+  String get gateTermsEditInfo;
+
+  /// No description provided for @gateTermsHint.
+  ///
+  /// In ko, this message translates to:
+  /// **'예: 서로 존중해요\n광고·홍보 글은 올리지 않아요\n개인 정보를 묻지 않아요'**
+  String get gateTermsHint;
+
+  /// No description provided for @gateHeaderPhones.
+  ///
+  /// In ko, this message translates to:
+  /// **'신청이 오면 관리자 폰이 몇 초 안에 확인해요. 질문을 다 맞히면 바로 들여보내고, 틀리면 들이지 않아요. 서버는 답을 볼 수 없어요.'**
+  String get gateHeaderPhones;
+
+  /// No description provided for @gateOnInfoPhones.
+  ///
+  /// In ko, this message translates to:
+  /// **'켜면 관리자 폰이 아래 규칙대로 신청을 받아요. 관리자 폰이 하나라도 켜져 있으면 몇 초 안에 들어와요.'**
+  String get gateOnInfoPhones;
+
+  /// No description provided for @gateQuestionsInfoPhones.
+  ///
+  /// In ko, this message translates to:
+  /// **'신청할 때 답해요. 객관식은 맞았는지 바로 알려 주고 다시 고를 수 있어요. 여러 번 틀리면 잠깐 쉬었다 골라요. 질문은 링크를 가진 사람만 보고, 답은 잠겨서 관리자 폰에만 가요. 최대 5개.'**
+  String get gateQuestionsInfoPhones;
+
+  /// No description provided for @jqJoin.
+  ///
+  /// In ko, this message translates to:
+  /// **'들어가기'**
+  String get jqJoin;
+
+  /// No description provided for @quietFold.
+  ///
+  /// In ko, this message translates to:
+  /// **'조용한 목록'**
+  String get quietFold;
+
+  /// No description provided for @quietFoldInfo.
+  ///
+  /// In ko, this message translates to:
+  /// **'고른 대화를 목록 맨 아래 ‘나중에 볼 대화’ 한 줄로 접어요. 가족과 친한 사람이 위에 남아요. 알림은 그대로 와요. 이 휴대폰에만 저장돼요.'**
+  String get quietFoldInfo;
+
+  /// No description provided for @quietFoldSwitch.
+  ///
+  /// In ko, this message translates to:
+  /// **'조용한 목록 쓰기'**
+  String get quietFoldSwitch;
+
+  /// No description provided for @quietFoldFooter.
+  ///
+  /// In ko, this message translates to:
+  /// **'목록 아래 ‘나중에 볼 대화’ 줄을 누르면 접힌 대화가 펼쳐지고, 길게 누르면 잠깐 쉬었다가 다시 접어요.'**
+  String get quietFoldFooter;
+
+  /// No description provided for @quietFoldWhen.
+  ///
+  /// In ko, this message translates to:
+  /// **'언제 접을까요'**
+  String get quietFoldWhen;
+
+  /// No description provided for @quietFoldAlways.
+  ///
+  /// In ko, this message translates to:
+  /// **'항상'**
+  String get quietFoldAlways;
+
+  /// No description provided for @quietFoldTime.
+  ///
+  /// In ko, this message translates to:
+  /// **'시간 정하기'**
+  String get quietFoldTime;
+
+  /// No description provided for @quietFoldFrom.
+  ///
+  /// In ko, this message translates to:
+  /// **'시작'**
+  String get quietFoldFrom;
+
+  /// No description provided for @quietFoldTo.
+  ///
+  /// In ko, this message translates to:
+  /// **'끝'**
+  String get quietFoldTo;
+
+  /// No description provided for @quietFoldTimeInfo.
+  ///
+  /// In ko, this message translates to:
+  /// **'끝 시간이 시작보다 이르면 다음 날 아침까지예요. 색칠한 요일에 시작해요.'**
+  String get quietFoldTimeInfo;
+
+  /// No description provided for @quietFoldWhat.
+  ///
+  /// In ko, this message translates to:
+  /// **'무엇을 접을까요'**
+  String get quietFoldWhat;
+
+  /// No description provided for @quietFoldWhatInfo.
+  ///
+  /// In ko, this message translates to:
+  /// **'하나씩 켜고 끌 수 있어요. 고정한 대화는 직접 고를 때만 접혀요.'**
+  String get quietFoldWhatInfo;
+
+  /// No description provided for @quietFoldMuted.
+  ///
+  /// In ko, this message translates to:
+  /// **'알림 끈 대화'**
+  String get quietFoldMuted;
+
+  /// No description provided for @quietFoldGroups.
+  ///
+  /// In ko, this message translates to:
+  /// **'단체방'**
+  String get quietFoldGroups;
+
+  /// No description provided for @quietFoldChannels.
+  ///
+  /// In ko, this message translates to:
+  /// **'채널'**
+  String get quietFoldChannels;
+
+  /// No description provided for @quietFoldPick.
+  ///
+  /// In ko, this message translates to:
+  /// **'대화 하나씩 고르기'**
+  String get quietFoldPick;
+
+  /// No description provided for @quietFoldPicked.
+  ///
+  /// In ko, this message translates to:
+  /// **'{count}개 고름'**
+  String quietFoldPicked(int count);
+
+  /// No description provided for @quietFoldPickInfo.
+  ///
+  /// In ko, this message translates to:
+  /// **'체크한 대화가 접혀요. 종류와 상관없이 넣거나 뺄 수 있어요.'**
+  String get quietFoldPickInfo;
+
+  /// No description provided for @quietFoldMention.
+  ///
+  /// In ko, this message translates to:
+  /// **'나를 부르면 위로 꺼내기'**
+  String get quietFoldMention;
+
+  /// No description provided for @quietFoldMentionInfo.
+  ///
+  /// In ko, this message translates to:
+  /// **'꺼 두면 접힌 줄에 @ 표시만 떠요.'**
+  String get quietFoldMentionInfo;
+
+  /// No description provided for @quietFoldRowTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'나중에 볼 대화 {count}개'**
+  String quietFoldRowTitle(int count);
+
+  /// No description provided for @quietFoldUntil.
+  ///
+  /// In ko, this message translates to:
+  /// **'{time}까지'**
+  String quietFoldUntil(String time);
+
+  /// No description provided for @quietFoldRest.
+  ///
+  /// In ko, this message translates to:
+  /// **'조용한 목록 쉬는 중'**
+  String get quietFoldRest;
+
+  /// No description provided for @quietFoldRestSub.
+  ///
+  /// In ko, this message translates to:
+  /// **'누르면 다시 접어요'**
+  String get quietFoldRestSub;
+
+  /// No description provided for @quietFoldRested.
+  ///
+  /// In ko, this message translates to:
+  /// **'조용한 목록을 잠깐 껐어요'**
+  String get quietFoldRested;
+
+  /// No description provided for @quietFoldResumed.
+  ///
+  /// In ko, this message translates to:
+  /// **'다시 조용히 접었어요'**
+  String get quietFoldResumed;
+
+  /// No description provided for @quietFoldAdd.
+  ///
+  /// In ko, this message translates to:
+  /// **'조용한 목록에 넣기'**
+  String get quietFoldAdd;
+
+  /// No description provided for @quietFoldRemove.
+  ///
+  /// In ko, this message translates to:
+  /// **'조용한 목록에서 빼기'**
+  String get quietFoldRemove;
+
+  /// No description provided for @quietFoldAdded.
+  ///
+  /// In ko, this message translates to:
+  /// **'{name} 대화를 조용한 목록에 넣었어요'**
+  String quietFoldAdded(String name);
+
+  /// No description provided for @quietFoldRemoved.
+  ///
+  /// In ko, this message translates to:
+  /// **'{name} 대화를 조용한 목록에서 뺐어요'**
+  String quietFoldRemoved(String name);
+
+  /// No description provided for @quietFoldWhyPicked.
+  ///
+  /// In ko, this message translates to:
+  /// **'직접 넣었어요'**
+  String get quietFoldWhyPicked;
+
+  /// No description provided for @quietFoldWhyKept.
+  ///
+  /// In ko, this message translates to:
+  /// **'직접 뺐어요'**
+  String get quietFoldWhyKept;
+
+  /// No description provided for @quietFoldWhyPinned.
+  ///
+  /// In ko, this message translates to:
+  /// **'고정한 대화라 위에 있어요'**
+  String get quietFoldWhyPinned;
+
+  /// No description provided for @quietFoldWhyMuted.
+  ///
+  /// In ko, this message translates to:
+  /// **'알림 끈 대화라 접혀요'**
+  String get quietFoldWhyMuted;
+
+  /// No description provided for @quietFoldWhyGroup.
+  ///
+  /// In ko, this message translates to:
+  /// **'단체방이라 접혀요'**
+  String get quietFoldWhyGroup;
+
+  /// No description provided for @quietFoldWhyChannel.
+  ///
+  /// In ko, this message translates to:
+  /// **'채널이라 접혀요'**
+  String get quietFoldWhyChannel;
+
+  /// No description provided for @quietFoldSearch.
+  ///
+  /// In ko, this message translates to:
+  /// **'대화 찾기'**
+  String get quietFoldSearch;
+
+  /// No description provided for @quietFoldDesc.
+  ///
+  /// In ko, this message translates to:
+  /// **'고른 대화를 목록 맨 아래 한 줄로 접어요'**
+  String get quietFoldDesc;
+
+  /// No description provided for @settingsAiAsk.
+  ///
+  /// In ko, this message translates to:
+  /// **'AI에게 물어보기'**
+  String get settingsAiAsk;
+
+  /// No description provided for @settingsAiThinking.
+  ///
+  /// In ko, this message translates to:
+  /// **'AI가 생각하고 있어요…'**
+  String get settingsAiThinking;
+
+  /// No description provided for @settingsAiFail.
+  ///
+  /// In ko, this message translates to:
+  /// **'지금은 AI가 답하기 어려워요. 아래 결과에서 골라 주세요'**
+  String get settingsAiFail;
+
+  /// No description provided for @settingsAiPrivacy.
+  ///
+  /// In ko, this message translates to:
+  /// **'질문은 이 폰 안의 AI만 읽어요. 서버로 보내지 않아요'**
+  String get settingsAiPrivacy;
 }
 
 class _LDelegate extends LocalizationsDelegate<L> {

@@ -18,6 +18,7 @@ import 'name_colors.dart';
 import 'settings_kit.dart';
 import 'wide.dart';
 import 'chat_row_actions.dart' show showInfoBanner;
+import '../design/icons.dart';
 
 /// Tests hand in a photo instead of the gallery.
 @visibleForTesting
@@ -118,7 +119,7 @@ class _NameColorPageState extends State<NameColorPage> {
           alignment: Alignment.center,
           decoration: BoxDecoration(shape: BoxShape.circle, color: c ?? p.secondaryLabel.withValues(alpha: 0.18)),
           child: on
-              ? const Icon(CupertinoIcons.checkmark_alt, color: Color(0xFFFFFFFF), size: 22)
+              ? const Icon(Ic.check, color: Color(0xFFFFFFFF), size: 22)
               : (c == null ? Text('A', style: Tokens.body.style.copyWith(color: p.secondaryLabel)) : null),
         ),
       );
@@ -193,7 +194,7 @@ class _RoomNamePageState extends State<RoomNamePage> {
       navigationBar: GlassTopBar.nav(
         leading: const GlassBack(close: true),
         middle: Text(l.roomName),
-        trailing: AccentCircle(key: const Key('room-name-save'), icon: CupertinoIcons.checkmark_alt, onTap: save),
+        trailing: AccentCircle(key: const Key('room-name-save'), icon: Ic.check, onTap: save),
         backgroundColor: p.background,
         border: null,
       ),

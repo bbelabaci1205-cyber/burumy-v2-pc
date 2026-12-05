@@ -19,6 +19,7 @@ import 'common.dart';
 import 'ios.dart';
 import 'qr_watch.dart' show scanQr;
 import 'settings_kit.dart';
+import '../design/icons.dart';
 
 /// The link a QR code carries for me. The web address waits for the domain.
 /// With [until] (5분 QR) the app that reads it refuses it after that time.
@@ -219,7 +220,7 @@ class _QrPageState extends State<QrPage> {
           group(context, footer: l.qrShortFooter, [
             IosTile(
               key: const Key('qr-short-row'),
-              leading: iconTile(Palette.tileOrange, CupertinoIcons.timer),
+              leading: iconTile(Palette.tileOrange, Ic.timer),
               title: Text(l.qrShort),
               trailing: IosSwitch(
                 key: const Key('qr-short'),
@@ -231,7 +232,7 @@ class _QrPageState extends State<QrPage> {
             if (expired)
               IosTile(
                 key: const Key('qr-short-again'),
-                leading: iconTile(p.accent, CupertinoIcons.arrow_clockwise),
+                leading: iconTile(p.accent, Ic.rotateRight),
                 title: Text(l.qrShortAgain),
                 onTap: startShort,
               ),
@@ -242,7 +243,7 @@ class _QrPageState extends State<QrPage> {
             if (until == null)
               IosTile(
                 key: const Key('qr-copy'),
-                leading: iconTile(Palette.tileBlue, CupertinoIcons.doc_on_doc_fill),
+                leading: iconTile(Palette.tileBlue, Ic.copy),
                 title: Text(copied ? l.copied : l.copy),
                 onTap: () {
                   Clipboard.setData(ClipboardData(text: id));
@@ -253,7 +254,7 @@ class _QrPageState extends State<QrPage> {
             if (mine && Features.shareLinks)
               IosTile(
                 key: const Key('qr-scan'),
-                leading: iconTile(Palette.tileIndigo, CupertinoIcons.qrcode_viewfinder),
+                leading: iconTile(Palette.tileIndigo, Ic.scan),
                 title: Text(l.qrScan),
                 onTap: () => scanQr(context),
               ),

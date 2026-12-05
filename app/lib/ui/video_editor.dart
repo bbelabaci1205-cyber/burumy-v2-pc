@@ -21,6 +21,7 @@ import '../core/video_edit.dart';
 import '../design/tokens.dart';
 import '../l10n/app_localizations.dart';
 import 'ios_route.dart';
+import '../design/icons.dart';
 
 /// What the editor gives back: the cut / turn, and whether the sound is off.
 typedef VideoEditResult = ({VideoEdit edit, bool muted});
@@ -316,11 +317,11 @@ class VideoEditorPageState extends State<VideoEditorPage> with SingleTickerProvi
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
                   if (!widget.trimOnly) ...[
-                    tool(const Key('vedit-rotate'), CupertinoIcons.rotate_left, l.videoRotate, turns != 0, rotate),
-                    tool(const Key('vedit-flip'), CupertinoIcons.arrow_right_arrow_left, l.videoFlip, flip, mirror),
-                    tool(const Key('vedit-sound'), muted ? CupertinoIcons.speaker_slash_fill : CupertinoIcons.speaker_2_fill, l.videoSound, muted, toggleSound),
+                    tool(const Key('vedit-rotate'), Ic.rotateLeft, l.videoRotate, turns != 0, rotate),
+                    tool(const Key('vedit-flip'), Ic.swap, l.videoFlip, flip, mirror),
+                    tool(const Key('vedit-sound'), muted ? Ic.speakerOff : Ic.speaker, l.videoSound, muted, toggleSound),
                   ],
-                  tool(const Key('vedit-reset'), CupertinoIcons.arrow_counterclockwise, l.editorReset, false, changed ? reset : null),
+                  tool(const Key('vedit-reset'), Ic.rotateLeft, l.editorReset, false, changed ? reset : null),
                 ],
               ),
             ),
@@ -351,7 +352,7 @@ class VideoEditorPageState extends State<VideoEditorPage> with SingleTickerProvi
   /// The video, turned and mirrored as it will be sent.
   Widget picture() {
     final v = c;
-    if (failed) return const Icon(CupertinoIcons.play_circle, color: _white, size: 56);
+    if (failed) return const Icon(Ic.playCircleLine, color: _white, size: 56);
     final size = v == null ? const Size(16, 9) : v.value.size;
     Widget body = v == null
         ? (frames.isNotEmpty
@@ -382,7 +383,7 @@ class VideoEditorPageState extends State<VideoEditorPage> with SingleTickerProvi
               width: 64,
               height: 64,
               decoration: const BoxDecoration(color: Color(0x66000000), shape: BoxShape.circle),
-              child: const Icon(CupertinoIcons.play_fill, color: _white, size: 30),
+              child: const Icon(Ic.play, color: _white, size: 30),
             ),
           ),
       ],
@@ -501,7 +502,7 @@ class VideoEditorPageState extends State<VideoEditorPage> with SingleTickerProvi
                       ),
                     ),
                     alignment: Alignment.center,
-                    child: Icon(start ? CupertinoIcons.chevron_left : CupertinoIcons.chevron_right, size: 13, color: _black),
+                    child: Icon(start ? Ic.caretLeft : Ic.caretRight, size: 13, color: _black),
                   ),
                 ),
               ),

@@ -214,6 +214,10 @@ class AppState extends ChangeNotifier {
   /// The app lock screen is up.
   bool locked = false;
 
+  /// The hide password, kept in memory only during a hide session (to
+  /// save which accounts are hidden). Never written anywhere.
+  String? sessionSecret;
+
   /// Called on start (and when the app comes back after a while).
   Future<void> checkLock() async {
     locked = loggedIn && await backend.lockIsSet();
@@ -236,14 +240,21 @@ class AppState extends ChangeNotifier {
     if (role == null) {
       // The wrong-try limit erased this account's chats (the count starts
       // again at 0): the other accounts' chats go too.
-      if (a != null && a.side.isNotEmpty && await backend.lockFails() == 0) await a.eraseOthers();
+      // Hidden accounts (on no list now) go too, even with one account shown
+      // (검수 2026-12-04 W1).
+      if (a != null && await backend.lockFails() == 0) await a.eraseOthers();
       return false;
     }
+    // Hide session: kept in memory for this session only, to save which
+    // accounts are hidden (Settings > 앱 잠금). Any other session forgets it.
+    final note = backend.takeLockNote();
+    sessionSecret = role == 'hide' ? password : null;
     if (role == 'account') {
-      // Fourth password: the chosen accounts leave this phone; what is left
-      // opens as usual (another account may now be on screen).
+      // Fourth password: the chosen accounts leave this phone (and quietly
+      // leave their chats later); what is left opens as usual (another
+      // account may now be on screen).
       if (a != null) {
-        await a.eraseChosen();
+        await a.sessionOpened('account', note);
         if (!identical(a.state, this)) {
           a.state.locked = false;
           await a.state.backend.startSession('normal');
@@ -254,11 +265,24 @@ class AppState extends ChangeNotifier {
       await backend.startSession('normal');
     } else {
       await backend.startSession(role);
-      if (a != null && role != 'normal') await a.startSessionOthers(role);
+      if (a != null) {
+        if (role != 'normal') await a.startSessionOthers(role);
+        // Hide: hidden accounts come on the list. Normal / delete: they
+        // go off it (the one on screen may change).
+        await a.sessionOpened(role, note);
+        if (!identical(a.state, this)) {
+          a.state.locked = false;
+          a.state.sessionSecret = sessionSecret;
+          await a.state.backend.startSession(role);
+          await a.state.afterLogin();
+          return true;
+        }
+      }
     }
     locked = false;
     await afterLogin();
     if (role == 'delete') await _dropQuietTraces();
+    if (role != 'hide') await dropUnshownLayout();
     unawaited(backend.runDueLeaves().then((_) {}, onError: (_) {}));
     return true;
   }
@@ -272,6 +296,24 @@ class AppState extends ChangeNotifier {
       if (m != null && !shown.contains(m.group(1))) await setPref(k, '');
     }
     await setPref(recentSearchPref, '');
+  }
+
+  /// Chats opened on a table / in the list (대화 테이블, 대화 펼치기) that
+  /// this session does not show: their ids leave the settings, so a chat
+  /// opened in a hide session leaves no trace after it (검수 2026-12-04).
+  Future<void> dropUnshownLayout() async {
+    final shown = chats.map((c) => c.roomId).toSet();
+    for (final k in const ['chat_expand', 'chat_tables']) {
+      final v = pref(k, '');
+      if (v.isEmpty) continue;
+      final keep = v.split(',').where((x) => x.isNotEmpty && shown.contains(x)).join(',');
+      if (keep != v) await setPref(k, keep);
+    }
+    final t = pref('chat_tables_tucked', '');
+    if (t.isNotEmpty) {
+      final keep = t.split(',').where((x) => shown.contains(x.split(':').skip(1).join(':'))).join(',');
+      if (keep != t) await setPref('chat_tables_tucked', keep);
+    }
   }
 
   /// In a hide-password session nothing typed is kept for later: no
@@ -370,12 +412,13 @@ class AppState extends ChangeNotifier {
   }
 
   /// Makes a chat and, when it is new, gives it my default
-  /// disappearing-message time (Settings > Privacy).
-  Future<String> makeChat(Future<String> Function() make) async {
+  /// disappearing-message time (Settings > Privacy), if that kind of chat
+  /// ('direct', 'group' or 'channel') is switched on there.
+  Future<String> makeChat(Future<String> Function() make, {String kind = 'direct'}) async {
     final known = {for (final c in chats) c.roomId};
     final id = await make();
     final secs = int.tryParse(pref('default_timer', '0')) ?? 0;
-    if (secs > 0 && !known.contains(id)) {
+    if (secs > 0 && timerKindOn(kind) && !known.contains(id)) {
       try {
         await backend.setTimer(id, secs);
         timers[id] = secs;
@@ -383,6 +426,10 @@ class AppState extends ChangeNotifier {
     }
     return id;
   }
+
+  /// Which kinds of new chats get the default time: 1:1 and groups on,
+  /// channels off until switched on (Eric 12-04).
+  bool timerKindOn(String kind) => on('default_timer_$kind', fallback: kind != 'channel');
 
   /// 자동 삭제 time per chat (seconds), for the "1w" mark on chat photos
   /// (Telegram tip 364). Read at most once a minute; set at once when I

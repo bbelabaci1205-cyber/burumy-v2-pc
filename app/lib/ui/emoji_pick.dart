@@ -12,7 +12,9 @@ import '../design/tokens.dart';
 import 'common.dart';
 import '../l10n/app_localizations.dart';
 import '../stickers/sticker_words.dart' show emojiGroups;
+import 'emoji_art.dart';
 import 'glass.dart';
+import '../design/icons.dart';
 
 TextStyle emojiStyle(double size) => TextStyle(fontSize: size, fontFamilyFallback: Tokens.emojiFallback);
 
@@ -61,7 +63,7 @@ class _EmojiSearchBarState extends State<EmojiSearchBar> {
             child: Row(
               children: [
                 SizedBox(width: Tokens.space[2]),
-                Icon(CupertinoIcons.search, size: 18, color: p.secondaryLabel),
+                Icon(Ic.search, size: 18, color: p.secondaryLabel),
                 Expanded(
                   child: CupertinoTextField(
                     key: const Key('emoji-search-field'),
@@ -78,17 +80,21 @@ class _EmojiSearchBarState extends State<EmojiSearchBar> {
                       widget.onFeeling(null);
                       widget.onQuery(v);
                     },
-                    suffix: typing
+                    // A feeling chip chosen: the same ✕ brings every emoji back
+                    // (Eric 2026-12-05: "전체 다시 보는 게 안 나와").
+                    suffix: typing || widget.feeling != null
                         ? CupertinoButton(
+                            key: const Key('emoji-search-clear'),
                             padding: EdgeInsets.symmetric(horizontal: Tokens.space[2]),
                             minimumSize: Size.zero,
                             onPressed: () {
                               c.clear();
                               focus.unfocus();
                               widget.onQuery('');
+                              widget.onFeeling(null);
                               setState(() {});
                             },
-                            child: Icon(CupertinoIcons.xmark_circle_fill, size: 18, color: p.secondaryLabel),
+                            child: Icon(Ic.clear, size: 18, color: p.secondaryLabel),
                           )
                         : null,
                   ),
@@ -99,7 +105,8 @@ class _EmojiSearchBarState extends State<EmojiSearchBar> {
           if (!typing)
             Positioned(
               left: 96,
-              right: Tokens.space[1],
+              // Room for the ✕ while a feeling is chosen.
+              right: widget.feeling != null ? 18 + Tokens.space[2] * 2 : Tokens.space[1],
               top: 0,
               bottom: 0,
               child: ListView(
@@ -195,15 +202,15 @@ Future<void> showEmojiZoom(BuildContext context, String emoji, {VoidCallback? on
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(emoji, style: emojiStyle(120)),
+                    BigEmojiArt(emoji, size: 120),
                     if (words.isNotEmpty) ...[SizedBox(height: Tokens.space[1]), Text(words, style: Tokens.preview.style.copyWith(color: p.secondaryLabel))],
                     SizedBox(height: Tokens.space[3]),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        button('emoji-zoom-copy', CupertinoIcons.doc_on_doc, l.copy, () => Clipboard.setData(ClipboardData(text: emoji))),
-                        if (onSend != null) button('emoji-zoom-send', CupertinoIcons.arrow_up, l.send, onSend),
-                        if (onStatus != null) button('emoji-zoom-status', CupertinoIcons.person_crop_circle_badge_checkmark, l.emojiSetStatus, onStatus),
+                        button('emoji-zoom-copy', Ic.copy, l.copy, () => Clipboard.setData(ClipboardData(text: emoji))),
+                        if (onSend != null) button('emoji-zoom-send', Ic.arrowUp, l.send, onSend),
+                        if (onStatus != null) button('emoji-zoom-status', Ic.personCheck, l.emojiSetStatus, onStatus),
                       ],
                     ),
                   ],
@@ -268,7 +275,7 @@ class _EmojiPickSheetState extends State<_EmojiPickSheet> {
                         child: GlassCircle(
                           key: const Key('emoji-pick-close'),
                           onTap: () => Navigator.pop(context),
-                          child: GlassCircle.icon(context, CupertinoIcons.xmark, size: Tokens.closeIcon),
+                          child: GlassCircle.icon(context, Ic.close, size: Tokens.closeIcon),
                         ),
                       ),
                       Text(

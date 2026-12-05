@@ -292,6 +292,33 @@ WorldScript mlsWorldScript(FakeBackend b, {List<int> photo = const [], Set<Strin
       if (msgs.any((m) => m.id == id)) add(DateTime(2100), {'room': key, 'from': by, 'op': 'pin', 'to': id});
     }
   }
+  // 들어오기 전 퀴즈 (2026-12-05): someone else's group with the join
+  // helper on, which a friend's link in a chat points to. Made by that
+  // friend (their phone in the page is the admin's phone that checks the
+  // answers and lets the person in); the person is not in it.
+  for (final e in b.outside.entries) {
+    final cfg = b.roomConfigs[e.value.roomId];
+    if (cfg == null || !GateSettings.from(cfg).on) continue;
+    final key = 'gate:${e.key}';
+    final by = _user(b.rooms.values.expand((ms) => ms).where((m) => !m.mine && (m.body ?? '').contains('/c/${e.key}')).map((m) => m.sender).firstOrNull ?? '@sujin:test');
+    person(by, null);
+    rooms[key] = {
+      'kind': 'group',
+      'name': e.value.name,
+      'by': by,
+      'with': [by],
+      if (e.value.about.isNotEmpty) 'about': e.value.about,
+    };
+    var i = 0;
+    for (final op in [
+      {'op': 'public_link', 'code': e.key},
+      {'op': 'approval'},
+      {'op': 'config', 'key': 'join_questions', 'value': cfg['join_questions']},
+      {'op': 'config', 'key': 'gate', 'value': cfg['gate']},
+    ]) {
+      add(DateTime(2000), {'room': key, 'from': by, ...op, 'catch_up': '$key#${i++}'});
+    }
+  }
   // Stories and friend-feed posts (times are from the real now, kept so).
   final now = DateTime.now();
   for (final st in b.storyList) {

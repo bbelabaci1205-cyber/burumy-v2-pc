@@ -36,12 +36,14 @@ import '../l10n/app_localizations.dart';
 import 'ai_editor.dart' show MyStylesPage, myStyles;
 import 'app_lock_page.dart';
 import 'common.dart';
+import 'tab_trail.dart' show TabTrail;
 import 'app_icon.dart';
 import 'links.dart';
 import 'ios.dart';
 import 'glass.dart';
 import 'chat_row_actions.dart';
 import 'archive_settings.dart' show ArchiveSettingsPage;
+import 'quiet_fold_ui.dart' show QuietFoldPage, quietFoldValue;
 import 'data_usage_page.dart';
 import 'storage_page.dart';
 import 'downloads_ui.dart';
@@ -68,6 +70,7 @@ import '../core/ai_age.dart';
 import 'ai_age_ui.dart';
 import 'panel.dart';
 import 'pc_safety.dart';
+import '../design/icons.dart';
 
 // ---------------------------------------------------------------- appearance
 
@@ -88,8 +91,6 @@ class AppearancePage extends StatelessWidget {
     final l = L.of(context);
     final s = AppScope.of(context);
     final p = paletteOf(context);
-    final size = double.tryParse(s.pref('text_size', '')) ?? 1.0;
-    final corner = double.tryParse(s.pref('bubble_radius', '')) ?? Tokens.radius[2] + 2;
     final theme = s.pref('chat_theme', 'plain');
     final hasPhoto = chatPhoto(s) != null;
     final darkNow = p.dark;
@@ -162,33 +163,30 @@ class AppearancePage extends StatelessWidget {
     return SettingsScaffold(
       title: l.settingsAppearance,
       children: [
-        HeaderCard(color: Palette.tileCyan, icon: CupertinoIcons.paintbrush_fill, title: l.settingsAppearance, body: l.appearanceInfo),
-        group(context, header: l.colorTheme, [
-          // Preview: two bubbles on the chosen background.
-          SizedBox(
-            height: 150,
-            child: ChatWallpaper(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: _PreviewBubble(text: l.bubbleSample, mine: false, radius: corner),
-                    ),
-                    const SizedBox(height: 8),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: _PreviewBubble(text: l.textSizePreviewReply, mine: true, radius: corner),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+        // 미리보기 (Eric 2026-12-05): sample chat on top; every change below
+        // (corners, text size, theme, night mode) shows here at once.
+        const LookPreview(),
+        group(context, [
+          cornerSlider(context),
+          textSizeSlider(context),
+          IosTile(
+            leading: iconTile(Palette.tileIndigo, Ic.moon),
+            title: Text(l.nightMode),
+            subtitle: Text(l.nightModeDesc, maxLines: 2, style: Tokens.caption.style),
+            trailing: IosSwitch(key: const Key('night-switch'), value: darkNow, activeTrackColor: p.accent, onChanged: (_) => toggleNight(s, darkNow)),
           ),
+          NavRow(
+            key: const Key('auto-night'),
+            color: Palette.tilePurple,
+            icon: Ic.contrast,
+            title: l.autoNight,
+            value: autoNightValue(l, s),
+            page: (_) => const AutoNightPage(),
+          ),
+        ]),
+        group(context, header: l.colorTheme, [
           SizedBox(
-            height: 136,
+            height: 140,
             child: ListView(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
@@ -200,7 +198,7 @@ class AppearancePage extends StatelessWidget {
           NavRow(
             key: const Key('pick-bg'),
             color: Palette.tileTeal,
-            icon: CupertinoIcons.photo_fill,
+            icon: Ic.image,
             title: l.pickBackground,
             value: wallName(l, theme),
             page: (_) => const WallpaperPage(),
@@ -208,14 +206,14 @@ class AppearancePage extends StatelessWidget {
           NavRow(
             key: const Key('all-bg'),
             color: Palette.tileIndigo,
-            icon: CupertinoIcons.square_grid_2x2_fill,
+            icon: Ic.grid,
             title: l.allBackgrounds,
             page: (_) => const AllBackgroundsPage(),
           ),
           NavRow(
             key: const Key('name-color-row'),
             color: Palette.tilePink,
-            icon: CupertinoIcons.textformat,
+            icon: Ic.textAa,
             title: l.personLook,
             page: (_) => const PersonLookPage(),
           ),
@@ -225,9 +223,9 @@ class AppearancePage extends StatelessWidget {
         // 프로필 모양 (Eric 2026-11-26): people, groups and channels each.
         group(context, header: l.avatarShape, footer: l.avatarShapeInfo, [
           for (final (room, channel, title, tile, icon) in [
-            (false, false, l.avatarShapePeople, Palette.tileBlue, CupertinoIcons.person_fill),
-            (true, false, l.avatarShapeGroups, Palette.tileOrange, CupertinoIcons.person_2_fill),
-            (true, true, l.avatarShapeChannels, Palette.tileIndigo, CupertinoIcons.speaker_2_fill),
+            (false, false, l.avatarShapePeople, Palette.tileBlue, Ic.person),
+            (true, false, l.avatarShapeGroups, Palette.tileOrange, Ic.people),
+            (true, true, l.avatarShapeChannels, Palette.tileIndigo, Ic.speaker),
           ])
             IosTile(
               key: Key('shape-${Avatar.prefKey(room, channel)}'),
@@ -259,48 +257,29 @@ class AppearancePage extends StatelessWidget {
           ),
         ]),
         group(context, footer: l.tiltInfo, [
-          PrefSwitch('tilt', key: const Key('tilt-switch'), title: l.tiltMove, color: Palette.tileOrange, icon: CupertinoIcons.move),
+          PrefSwitch('tilt', key: const Key('tilt-switch'), title: l.tiltMove, subtitle: l.tiltMoveDesc, color: Palette.tileOrange, icon: Ic.move),
         ]),
-        group(context, [
-          IosTile(
-            leading: iconTile(Palette.tileIndigo, CupertinoIcons.moon_fill),
-            title: Text(l.nightMode),
-            trailing: IosSwitch(key: const Key('night-switch'), value: darkNow, activeTrackColor: p.accent, onChanged: (_) => toggleNight(s, darkNow)),
-          ),
-          NavRow(
-            key: const Key('auto-night'),
-            color: Palette.tilePurple,
-            icon: CupertinoIcons.circle_lefthalf_fill,
-            title: l.autoNight,
-            value: autoNightValue(l, s),
-            page: (_) => const AutoNightPage(),
-          ),
-        ]),
-        group(context, [
-          NavRow(
-            key: const Key('text-size-row'),
-            color: Palette.tileBlue,
-            icon: CupertinoIcons.textformat_size,
-            title: l.textSize,
-            value: size == 1.0 ? l.textSizeDefault : '${(size * 100).round()}%',
-            page: (_) => const TextSizePage(),
-          ),
-          NavRow(
-            key: const Key('corner-row'),
+        // 탭 바꾸기 점 꼬리 (Eric 2026-12-04): on by default; off = the old bar.
+        group(context, footer: l.tabTrailInfo, [
+          PrefSwitch(
+            TabTrail.pref,
+            key: const Key('tab-trail-switch'),
+            title: l.tabTrail,
+            subtitle: l.tabTrailDesc,
+            fallback: true,
             color: Palette.tileTeal,
-            icon: CupertinoIcons.square_on_square,
-            title: l.bubbleCorners,
-            value: corner.toStringAsFixed(0),
-            page: (_) => const CornerPage(),
+            icon: Ic.more,
           ),
+        ]),
+        group(context, [
           NavRow(
             color: Palette.tileOrange,
-            icon: CupertinoIcons.battery_25,
+            icon: Ic.batteryLow,
             title: l.powerSaving,
             value: powerLabel(l, s.powerBelow),
             page: (_) => const PowerSavingPage(),
           ),
-          NavRow(color: Palette.tilePink, icon: CupertinoIcons.smiley_fill, title: l.stickersEmoji, page: (_) => const StickersEmojiPage()),
+          NavRow(color: Palette.tilePink, icon: Ic.smiley, title: l.stickersEmoji, page: (_) => const StickersEmojiPage()),
         ]),
         // Android only for now (iPhone needs the app in the App Store first).
         if (AppIconPicker.supported) group(context, header: l.appIcon, footer: l.appIconInfo, const [AppIconPicker()]),
@@ -331,125 +310,104 @@ class _PreviewBubble extends StatelessWidget {
   }
 }
 
-/// Appearance > Text size: a chat preview and a slider.
-class TextSizePage extends StatelessWidget {
-  const TextSizePage({super.key});
+/// 미리보기 (Eric 2026-12-05): two sample bubbles on my chat background.
+/// Bubble corners, text size, colour theme, accent and night mode all read
+/// from the settings, so any change shows here straight away.
+class LookPreview extends StatelessWidget {
+  const LookPreview({super.key});
 
   @override
   Widget build(BuildContext context) {
     final l = L.of(context);
     final s = AppScope.of(context);
-    final p = paletteOf(context);
     final size = double.tryParse(s.pref('text_size', '')) ?? 1.0;
     final corner = double.tryParse(s.pref('bubble_radius', '')) ?? Tokens.radius[2] + 2;
-    return SettingsScaffold(
-      title: l.textSize,
-      children: [
-        group(context, [
-          SizedBox(
-            height: 190,
-            child: ChatWallpaper(
-              child: MediaQuery(
-                // the app already scales text; show the raw preview here
-                data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: _PreviewBubble(text: l.textSizePreview, mine: false, radius: corner, scale: size),
-                      ),
-                      const SizedBox(height: 8),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: _PreviewBubble(text: l.textSizePreviewReply, mine: true, radius: corner, scale: size),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: Tokens.space[3], vertical: Tokens.space[2]),
-            child: Row(
-              children: [
-                Text('A', style: TextStyle(fontSize: 13, color: p.label)),
-                Expanded(
-                  child: CupertinoSlider(
-                    key: const Key('text-size'),
-                    value: size.clamp(0.85, 1.3),
-                    min: 0.85,
-                    max: 1.3,
-                    divisions: 9,
-                    activeColor: p.accent,
-                    onChanged: (v) => s.setPref('text_size', (v - 1.0).abs() < 0.01 ? '' : v.toStringAsFixed(2)),
-                  ),
-                ),
-                Text('A', style: TextStyle(fontSize: 22, color: p.label)),
-              ],
-            ),
-          ),
-        ]),
-      ],
-    );
-  }
-}
-
-/// Appearance > Message corners: a chat preview and a slider.
-class CornerPage extends StatelessWidget {
-  const CornerPage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final l = L.of(context);
-    final s = AppScope.of(context);
-    final p = paletteOf(context);
-    final corner = double.tryParse(s.pref('bubble_radius', '')) ?? Tokens.radius[2] + 2;
-    return SettingsScaffold(
-      title: l.bubbleCorners,
-      children: [
-        group(context, [
-          SizedBox(
-            height: 160,
-            child: ChatWallpaper(
+    return group(context, header: l.lookPreview, [
+      ConstrainedBox(
+        key: const Key('look-preview'),
+        // grows with big text so the bubbles never spill out
+        constraints: const BoxConstraints(minHeight: 150),
+        child: ChatWallpaper(
+          child: MediaQuery(
+            // the app already scales text; the bubbles show the raw size
+            data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
+            child: Align(
               child: Padding(
                 padding: const EdgeInsets.all(14),
                 child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Align(
                       alignment: Alignment.centerLeft,
-                      child: _PreviewBubble(text: l.textSizePreview, mine: false, radius: corner),
+                      child: _PreviewBubble(text: l.lookPreviewIn, mine: false, radius: corner, scale: size),
                     ),
                     const SizedBox(height: 8),
                     Align(
                       alignment: Alignment.centerRight,
-                      child: _PreviewBubble(text: l.textSizePreviewReply, mine: true, radius: corner),
+                      child: _PreviewBubble(text: l.lookPreviewOut, mine: true, radius: corner, scale: size),
                     ),
                   ],
                 ),
               ),
             ),
           ),
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: Tokens.space[3], vertical: Tokens.space[2]),
-            child: CupertinoSlider(
-              key: const Key('bubble-radius'),
-              value: corner.clamp(4, 22),
-              min: 4,
-              max: 22,
-              divisions: 9,
-              activeColor: p.accent,
-              onChanged: (v) => s.setPref('bubble_radius', v.toStringAsFixed(0)),
-            ),
-          ),
-        ]),
-      ],
-    );
+        ),
+      ),
+    ]);
   }
+}
+
+/// 말풍선 둥글기: 4–22 pt corners, in words.
+Widget cornerSlider(BuildContext context) {
+  final l = L.of(context);
+  final s = AppScope.of(context);
+  final p = paletteOf(context);
+  final corner = double.tryParse(s.pref('bubble_radius', '')) ?? Tokens.radius[2] + 2;
+  return SliderRow(
+    key: const Key('corner-row'),
+    title: l.bubbleCorners,
+    value: corner <= 8 ? l.cornerLess : (corner >= 16 ? l.cornerMore : l.cornerNormal),
+    info: l.bubbleCornersDesc,
+    slider: CupertinoSlider(
+      key: const Key('bubble-radius'),
+      value: corner.clamp(4, 22),
+      min: 4,
+      max: 22,
+      divisions: 9,
+      activeColor: p.accent,
+      onChanged: (v) => s.setPref('bubble_radius', v.toStringAsFixed(0)),
+    ),
+  );
+}
+
+/// 텍스트 크기: 85–130 % for the whole app.
+Widget textSizeSlider(BuildContext context) {
+  final l = L.of(context);
+  final s = AppScope.of(context);
+  final p = paletteOf(context);
+  final size = double.tryParse(s.pref('text_size', '')) ?? 1.0;
+  return MediaQuery(
+    // the little and big 가 stay the same size whatever is picked
+    data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
+    child: SliderRow(
+      key: const Key('text-size-row'),
+      title: l.textSize,
+      value: (size - 1.0).abs() < 0.01 ? l.textSizeDefault : '${(size * 100).round()}%',
+      info: l.textSizeDesc,
+      start: Text(l.textSizeSmallMark, style: TextStyle(fontSize: 13, color: p.label)),
+      end: Text(l.textSizeSmallMark, style: TextStyle(fontSize: 22, color: p.label)),
+      slider: CupertinoSlider(
+        key: const Key('text-size'),
+        value: size.clamp(0.85, 1.3),
+        min: 0.85,
+        max: 1.3,
+        divisions: 9,
+        activeColor: p.accent,
+        onChanged: (v) => s.setPref('text_size', (v - 1.0).abs() < 0.01 ? '' : v.toStringAsFixed(2)),
+      ),
+    ),
+  );
 }
 
 const quickReactions = ['❤️', '👍', '😂', '🔥', '😮', '😢', '🙏', '🎉'];
@@ -466,43 +424,43 @@ class StickersEmojiPage extends StatelessWidget {
     return SettingsScaffold(
       title: l.stickersEmoji,
       children: [
-        HeaderCard(color: Palette.tilePink, icon: CupertinoIcons.smiley_fill, title: l.stickersEmoji, body: l.stickersHeaderInfo),
+        HeaderCard(color: Palette.tilePink, icon: Ic.smiley, title: l.stickersEmoji, body: l.stickersHeaderInfo),
         group(context, footer: l.doubleTapInfo, [
           PrefChoice(
             'quick_reaction',
             title: l.quickReaction,
             fallback: '❤️',
             color: Palette.tileRed,
-            icon: CupertinoIcons.heart_fill,
+            icon: Ic.heart,
             options: [for (final e in quickReactions) (e, e)],
           ),
-          PrefSwitch('double_tap_react', title: l.doubleTapReact, fallback: true, color: Palette.tileBlue, icon: CupertinoIcons.hand_point_right_fill),
+          PrefSwitch('double_tap_react', title: l.doubleTapReact, subtitle: l.doubleTapReactDesc, fallback: true, color: Palette.tileBlue, icon: Ic.pointing),
         ]),
         if (Features.emojiStickers) ...[
           group(context, [
             NavRow(
               key: const Key('my-sets-row'),
               color: Palette.tilePurple,
-              icon: CupertinoIcons.square_stack_3d_up_fill,
+              icon: Ic.stack,
               title: l.setsTitle,
               page: (_) => const MySetsPage(),
             ),
             NavRow(
               key: const Key('browse-sets-row'),
               color: Palette.tileOrange,
-              icon: CupertinoIcons.flame_fill,
+              icon: Ic.flame,
               title: Features.ownWay ? l.shopOpen : l.setsBrowse,
               page: (_) => const BrowseSetsPage(),
             ),
           ]),
           group(context, footer: l.suggestInfo, [
-            PrefSwitch('suggest_stickers', title: l.suggestStickers, fallback: true, color: Palette.tileTeal, icon: CupertinoIcons.sparkles),
-            PrefSwitch('suggest_emoji', title: l.suggestEmoji, fallback: true, color: Palette.tileYellow, icon: CupertinoIcons.textformat_abc),
+            PrefSwitch('suggest_stickers', title: l.suggestStickers, subtitle: l.suggestStickersDesc, fallback: true, color: Palette.tileTeal, icon: Ic.sparkle),
+            PrefSwitch('suggest_emoji', title: l.suggestEmoji, subtitle: l.suggestEmojiDesc, fallback: true, color: Palette.tileYellow, icon: Ic.textAbc),
           ]),
         ],
         group(context, footer: l.packDynamicInfo, [
-          PrefSwitch('big_emoji', title: l.bigEmoji, fallback: true, color: Palette.tileOrange, icon: CupertinoIcons.smiley_fill),
-          PrefSwitch('pack_dynamic', title: l.packDynamic, fallback: true, color: Palette.tilePurple, icon: CupertinoIcons.arrow_up_arrow_down),
+          PrefSwitch('big_emoji', title: l.bigEmoji, subtitle: l.bigEmojiDesc, fallback: true, color: Palette.tileOrange, icon: Ic.smiley),
+          PrefSwitch('pack_dynamic', title: l.packDynamic, subtitle: l.packDynamicDesc, fallback: true, color: Palette.tilePurple, icon: Ic.sort),
         ]),
         const PackList(),
         group(context, [
@@ -594,7 +552,7 @@ class PackList extends StatelessWidget {
                                 child: Padding(
                                   key: Key('pack-drag-${pack.id}'),
                                   padding: EdgeInsets.symmetric(horizontal: Tokens.space[2], vertical: Tokens.space[2]),
-                                  child: Icon(CupertinoIcons.line_horizontal_3, size: Tokens.listIcon, color: p.secondaryLabel),
+                                  child: Icon(Ic.menu, size: Tokens.listIcon, color: p.secondaryLabel),
                                 ),
                               ),
                             ],
@@ -645,7 +603,7 @@ class PowerSavingPage extends StatelessWidget {
     return SettingsScaffold(
       title: l.powerSaving,
       children: [
-        HeaderCard(color: Palette.tileOrange, icon: CupertinoIcons.battery_25, title: l.powerSaving, body: l.powerSavingInfo),
+        HeaderCard(color: Palette.tileOrange, icon: Ic.batteryLow, title: l.powerSaving, body: l.powerSavingInfo),
         group(context, footer: l.powerModeInfo, [
           // Telegram 382: a battery slider (꺼짐 … 50% … 항상).
           const PowerSlider(),
@@ -655,21 +613,21 @@ class PowerSavingPage extends StatelessWidget {
               title: Text('${s.battery}%'),
               additionalInfo: Text(s.calm ? l.stateOn : l.stateOff),
               leading: Icon(
-                s.battery! < below ? CupertinoIcons.battery_25 : CupertinoIcons.battery_100,
+                s.battery! < below ? Ic.batteryLow : Ic.batteryFull,
                 color: s.calm ? Palette.tileOrange : paletteOf(context).accent,
               ),
             ),
         ]),
         // Telegram: the heavy jobs one by one; all stop when the battery is low.
         group(context, header: l.powerJobs, footer: l.powerJobsInfo, [
-          PrefSwitch('ui_effects', title: l.uiEffects, subtitle: l.uiEffectsInfo, fallback: true, color: Palette.tilePurple, icon: CupertinoIcons.sparkles),
+          PrefSwitch('ui_effects', title: l.uiEffects, subtitle: l.uiEffectsInfo, fallback: true, color: Palette.tilePurple, icon: Ic.sparkle),
           PrefSwitch(
             'ps_glass',
             title: l.psGlass,
             subtitle: l.psGlassSub,
             fallback: true,
             color: Palette.tileCyan,
-            icon: CupertinoIcons.square_stack_3d_up_fill,
+            icon: Ic.stack,
           ),
           PrefSwitch(
             'autoplay_gif',
@@ -677,7 +635,7 @@ class PowerSavingPage extends StatelessWidget {
             subtitle: l.autoplayGifInfo,
             fallback: true,
             color: Palette.tileOrange,
-            icon: CupertinoIcons.play_rectangle_fill,
+            icon: Ic.filmStrip,
           ),
           PrefSwitch(
             'ps_preload',
@@ -685,9 +643,9 @@ class PowerSavingPage extends StatelessWidget {
             subtitle: l.psPreloadSub,
             fallback: true,
             color: Palette.tileBlue,
-            icon: CupertinoIcons.arrow_down_circle_fill,
+            icon: Ic.download,
           ),
-          PrefSwitch('tilt', title: l.tiltMove, subtitle: l.psTiltSub, color: Palette.tileRed, icon: CupertinoIcons.move),
+          PrefSwitch('tilt', title: l.tiltMove, subtitle: l.psTiltSub, color: Palette.tileRed, icon: Ic.move),
         ]),
       ],
     );
@@ -709,14 +667,14 @@ class LanguagePage extends StatelessWidget {
     return SettingsScaffold(
       title: l.settingsLanguage,
       children: [
-        HeaderCard(color: Palette.tileBlue, icon: CupertinoIcons.globe, title: l.settingsLanguage, body: l.languageHeaderInfo),
+        HeaderCard(color: Palette.tileBlue, icon: Ic.globe, title: l.settingsLanguage, body: l.languageHeaderInfo),
         group(context, header: l.translate, footer: kIsWeb ? '${l.trFooter} ${l.trWebDemo}' : l.trFooter, [
-          PrefSwitch(TrPrefs.button, title: l.trShowButton, subtitle: l.trShowButtonSub, color: Palette.tileBlue, icon: CupertinoIcons.globe),
-          PrefSwitch(TrPrefs.chat, title: l.trChat, subtitle: l.trChatSub, fallback: true, color: Palette.tileIndigo, icon: CupertinoIcons.text_bubble_fill),
+          PrefSwitch(TrPrefs.button, title: l.trShowButton, subtitle: l.trShowButtonSub, color: Palette.tileBlue, icon: Ic.globe),
+          PrefSwitch(TrPrefs.chat, title: l.trChat, subtitle: l.trChatSub, fallback: true, color: Palette.tileIndigo, icon: Ic.chatText),
           NavRow(
             key: const Key('tr-skip-row'),
             color: Palette.tileOrange,
-            icon: CupertinoIcons.nosign,
+            icon: Ic.block,
             title: l.trSkip,
             value: skipSummary(s, context),
             page: (_) => const TrSkipPage(),
@@ -727,7 +685,7 @@ class LanguagePage extends StatelessWidget {
             IosTile(
               key: Key('pick-$v'),
               title: Text(label),
-              trailing: v == now ? Icon(CupertinoIcons.check_mark, color: p.accent, size: 20) : null,
+              trailing: v == now ? Icon(Ic.check, color: p.accent, size: 20) : null,
               onTap: () => s.setLocale(v == 'system' ? null : Locale(v)),
             ),
         ]),
@@ -748,7 +706,7 @@ class ChatSettingsPage extends StatelessWidget {
     return SettingsScaffold(
       title: l.settingsChatsPage,
       children: [
-        HeaderCard(color: p.tileGreen, icon: CupertinoIcons.chat_bubble_fill, title: l.settingsChatsPage, body: l.chatsHeaderInfo),
+        HeaderCard(color: p.tileGreen, icon: Ic.chat, title: l.settingsChatsPage, body: l.chatsHeaderInfo),
         // v1 order: messages, chat list, AI, media and reactions.
         group(context, header: l.chatsMessages, [
           PrefSwitch(
@@ -758,10 +716,10 @@ class ChatSettingsPage extends StatelessWidget {
             subtitle: l.formattingSub,
             fallback: true,
             color: Palette.tileBlue,
-            icon: CupertinoIcons.textformat,
+            icon: Ic.textAa,
           ),
-          PrefSwitch('enter_send', title: l.enterSends, color: p.tileGreen, icon: CupertinoIcons.return_icon),
-          PrefSwitch('swipe_reply', title: l.swipeReply, fallback: true, color: Palette.tileOrange, icon: CupertinoIcons.arrowshape_turn_up_left_fill),
+          PrefSwitch('enter_send', title: l.enterSends, subtitle: l.enterSendsDesc, color: p.tileGreen, icon: Ic.enter),
+          PrefSwitch('swipe_reply', title: l.swipeReply, subtitle: l.swipeReplyDesc, fallback: true, color: Palette.tileOrange, icon: Ic.reply),
           // 임시 글 이어쓰기 (tip 241): drafts to my other devices, encrypted.
           PrefSwitch(
             draftSyncKey,
@@ -770,21 +728,21 @@ class ChatSettingsPage extends StatelessWidget {
             subtitle: l.draftSyncSub,
             fallback: true,
             color: Palette.tileIndigo,
-            icon: CupertinoIcons.device_laptop,
+            icon: Ic.laptop,
           ),
           // 다른 앱 대화 가져오기 (tips 244 + 254).
           if (Features.chatImport)
             NavRow(
               key: const Key('import-row'),
               color: Palette.tileTeal,
-              icon: CupertinoIcons.tray_arrow_down_fill,
+              icon: Ic.saveDown,
               title: l.importRow,
               subtitle: l.importRowSub,
               onTap: () => openChatImport(context),
             ),
         ]),
         group(context, header: l.chatsList, footer: l.listTopInfo, [
-          PrefSwitch('list_top', title: l.listTop, color: Palette.tileTeal, icon: CupertinoIcons.search),
+          PrefSwitch('list_top', title: l.listTop, subtitle: l.listTopDesc, color: Palette.tileTeal, icon: Ic.search),
           // 당겨서 카메라 (우리식).
           if (Features.ownWay)
             PrefSwitch(
@@ -794,20 +752,31 @@ class ChatSettingsPage extends StatelessWidget {
               subtitle: l.pullCameraInfo,
               fallback: true,
               color: Palette.tileIndigo,
-              icon: CupertinoIcons.camera_fill,
+              icon: Ic.camera,
+            ),
+          // 조용한 목록 (Eric 2026-12-04).
+          if (Features.quietFold)
+            NavRow(
+              key: const Key('quiet-fold-row-settings'),
+              color: Palette.tilePurple,
+              icon: Ic.moon,
+              title: l.quietFold,
+              subtitle: l.quietFoldDesc,
+              value: quietFoldValue(l, AppScope.of(context)),
+              page: (_) => const QuietFoldPage(),
             ),
           // 보관함 설정 (tip 187).
           NavRow(
             key: const Key('archive-settings-row'),
             color: Palette.tileGrey,
-            icon: CupertinoIcons.archivebox_fill,
+            icon: Ic.archive,
             title: l.archiveSettings,
             page: (_) => const ArchiveSettingsPage(),
           ),
           NavRow(
             key: const Key('swipe-actions-row'),
             color: Palette.tileBlue,
-            icon: CupertinoIcons.hand_draw_fill,
+            icon: Ic.draw,
             title: l.swipeSettings,
             page: (_) => const SwipeActionsPage(),
           ),
@@ -817,7 +786,7 @@ class ChatSettingsPage extends StatelessWidget {
             title: l.listMedia,
             subtitle: l.listMediaSub,
             color: Palette.tileOrange,
-            icon: CupertinoIcons.photo_fill,
+            icon: Ic.image,
           ),
         ]),
         group(context, footer: l.streakInfo, const [StreakSwitchTile()]),
@@ -828,9 +797,10 @@ class ChatSettingsPage extends StatelessWidget {
               BestFriend.pref,
               key: const Key('best-friend-switch'),
               title: l.bestFriendSwitch,
+              subtitle: l.bestFriendDesc,
               fallback: true,
               color: Palette.tileRed,
-              icon: CupertinoIcons.heart_fill,
+              icon: Ic.heart,
             ),
           ]),
           group(context, footer: l.memoriesInfo, [
@@ -838,9 +808,10 @@ class ChatSettingsPage extends StatelessWidget {
               Memories.pref,
               key: const Key('memories-switch'),
               title: l.memoriesSwitch,
+              subtitle: l.memoriesDesc,
               fallback: true,
               color: Palette.tileYellow,
-              icon: CupertinoIcons.clock_fill,
+              icon: Ic.clock,
             ),
           ]),
         ],
@@ -856,7 +827,7 @@ class ChatSettingsPage extends StatelessWidget {
                 subtitle: l.aiFriendSwitchSub,
                 fallback: true,
                 color: Palette.tilePurple,
-                icon: CupertinoIcons.sparkles,
+                icon: Ic.sparkle,
               ),
             PrefSwitch(
               'ai_editor',
@@ -865,12 +836,12 @@ class ChatSettingsPage extends StatelessWidget {
               subtitle: l.aiEditorSwitchSub,
               fallback: true,
               color: Palette.tileIndigo,
-              icon: CupertinoIcons.wand_stars,
+              icon: Ic.magicWand,
             ),
             NavRow(
               key: const Key('my-styles-row'),
               color: Palette.tilePurple,
-              icon: CupertinoIcons.smiley_fill,
+              icon: Ic.smiley,
               title: l.aiMyStyles,
               value: '${myStyles(AppScope.of(context)).length}',
               page: (_) => const MyStylesPage(),
@@ -884,14 +855,14 @@ class ChatSettingsPage extends StatelessWidget {
                 subtitle: l.postSummarySwitchSub,
                 fallback: true,
                 color: Palette.tileOrange,
-                icon: CupertinoIcons.text_badge_star,
+                icon: Ic.sticker,
               ),
             // Android: Google's AI is 18+ only (core/ai_age.dart).
             if (AiAge.applies)
               NavRow(
                 key: const Key('ai-age-row'),
                 color: Palette.tileTeal,
-                icon: CupertinoIcons.person_crop_circle_badge_checkmark,
+                icon: Ic.personCheck,
                 title: L.of(context).aiAgeRow,
                 subtitle: L.of(context).aiAgeRowSub,
                 value: aiAgeValue(context, AppScope.of(context)),
@@ -908,7 +879,7 @@ class ChatSettingsPage extends StatelessWidget {
             subtitle: l.scamWarningSub,
             fallback: true,
             color: Palette.tileRed,
-            icon: CupertinoIcons.exclamationmark_shield_fill,
+            icon: Ic.shieldWarning,
           ),
           PrefSwitch(
             'plan_pick',
@@ -916,15 +887,15 @@ class ChatSettingsPage extends StatelessWidget {
             title: l.planPick,
             subtitle: l.planPickSub,
             color: Palette.tileOrange,
-            icon: CupertinoIcons.calendar,
+            icon: Ic.calendar,
           ),
         ]),
         group(context, header: l.chatsMediaReactions, [
-          PrefSwitch('double_tap_react', title: l.doubleTapReact, fallback: true, color: Palette.tileRed, icon: CupertinoIcons.heart_fill),
+          PrefSwitch('double_tap_react', title: l.doubleTapReact, subtitle: l.doubleTapReactDesc, fallback: true, color: Palette.tileRed, icon: Ic.heart),
           NavRow(
             key: const Key('quick-replies-row'),
             color: Palette.tileYellow,
-            icon: CupertinoIcons.text_bubble_fill,
+            icon: Ic.chatText,
             title: l.quickReplies,
             value: '${quickReplies(AppScope.of(context)).length}',
             page: (_) => const QuickRepliesPage(),
@@ -932,7 +903,7 @@ class ChatSettingsPage extends StatelessWidget {
           NavRow(
             key: const Key('away-row'),
             color: Palette.tileIndigo,
-            icon: CupertinoIcons.moon_zzz_fill,
+            icon: Ic.sleep,
             title: l.awayReply,
             value: AppScope.of(context).on('away_on') ? l.stateOn : l.stateOff,
             page: (_) => const AwayReplyPage(),
@@ -942,7 +913,7 @@ class ChatSettingsPage extends StatelessWidget {
           NavRow(
             key: const Key('hidden-chats-row'),
             color: Palette.tileGrey,
-            icon: CupertinoIcons.eye_slash_fill,
+            icon: Ic.eyeSlash,
             title: l.hiddenChats,
             value: '${AppScope.of(context).chats.where((c) => AppScope.of(context).on(hiddenKey(c.roomId))).length}',
             page: (_) => const HiddenChatsPage(),
@@ -950,7 +921,7 @@ class ChatSettingsPage extends StatelessWidget {
           NavRow(
             key: const Key('tidy-row'),
             color: Palette.tileOrange,
-            icon: CupertinoIcons.sparkles,
+            icon: Ic.sparkle,
             title: l.tidyChats,
             value: '${quietChats(AppScope.of(context).chats, AppScope.of(context).backend.clock).length}',
             page: (_) => const TidyChatsPage(),
@@ -1003,7 +974,7 @@ class _QuickRepliesPageState extends State<QuickRepliesPage> {
               trailing: GestureDetector(
                 key: Key('quick-remove-$i'),
                 onTap: () => save(s, [...list]..removeAt(i)),
-                child: const Icon(CupertinoIcons.minus_circle_fill, color: Palette.tileRed, size: 22),
+                child: const Icon(Ic.remove, color: Palette.tileRed, size: 22),
               ),
             ),
           if (list.length < 20)
@@ -1024,7 +995,7 @@ class _QuickRepliesPageState extends State<QuickRepliesPage> {
                   GestureDetector(
                     key: const Key('quick-add'),
                     onTap: add,
-                    child: Icon(CupertinoIcons.add_circled_solid, color: p.accent, size: 24),
+                    child: Icon(Ic.plusCircle, color: p.accent, size: 24),
                   ),
                 ],
               ),
@@ -1069,6 +1040,7 @@ class _AwayReplyPageState extends State<AwayReplyPage> {
         group(context, footer: l.awayReplyInfo, [
           IosTile(
             title: Text(l.awayReply),
+            subtitle: Text(l.awayReplyDesc, maxLines: 2, style: Tokens.caption.style),
             trailing: IosSwitch(
               key: const Key('away-switch'),
               value: s.on('away_on'),
@@ -1169,13 +1141,13 @@ class _DataPageState extends State<DataPage> {
     return SettingsScaffold(
       title: l.dataStorage,
       children: [
-        HeaderCard(color: Palette.tileTeal, icon: CupertinoIcons.chart_pie_fill, title: l.dataStorage, body: l.dataInfo),
+        HeaderCard(color: Palette.tileTeal, icon: Ic.chartPie, title: l.dataStorage, body: l.dataInfo),
         group(context, header: l.storageUsage, footer: l.storageInfo, [
           // 206 · 367 · 371 · 243: ring by kind, auto clean, limit, by chat.
           NavRow(
             key: const Key('storage-row'),
             color: Palette.tileTeal,
-            icon: CupertinoIcons.chart_pie_fill,
+            icon: Ic.chartPie,
             title: l.storageTitle,
             value: !read ? null : sizeText(Downloads.instance.keptFiles(AppScope.of(context)).fold<int>(0, (a, f) => a + f.size) + (u?.cache ?? 0)),
             onTap: () async {
@@ -1187,7 +1159,7 @@ class _DataPageState extends State<DataPage> {
           NavRow(
             key: const Key('data-usage-row'),
             color: Palette.tileIndigo,
-            icon: CupertinoIcons.arrow_up_arrow_down,
+            icon: Ic.sort,
             title: l.dataUsageTitle,
             page: (_) => const DataUsagePage(),
           ),
@@ -1195,7 +1167,7 @@ class _DataPageState extends State<DataPage> {
           NavRow(
             key: const Key('dl-list'),
             color: Palette.tileBlue,
-            icon: CupertinoIcons.arrow_down_circle_fill,
+            icon: Ic.download,
             title: l.dlList,
             page: (_) => const DownloadListPage(),
           ),
@@ -1211,7 +1183,7 @@ class _DataPageState extends State<DataPage> {
               final changed = !s.on('auto_dl_cell', fallback: true) || !s.on('auto_dl_wifi', fallback: true) || s.autoRulesChanged;
               return IosTile(
                 key: const Key('auto-dl-reset'),
-                leading: Icon(CupertinoIcons.arrow_counterclockwise, color: p.secondaryLabel),
+                leading: Icon(Ic.rotateLeft, color: p.secondaryLabel),
                 title: Text(l.autoDlReset, style: TextStyle(color: changed ? p.accent : p.secondaryLabel)),
                 onTap: changed
                     ? () async {
@@ -1231,7 +1203,7 @@ class _DataPageState extends State<DataPage> {
             subtitle: l.autoplayGifSub,
             fallback: true,
             color: Palette.tileOrange,
-            icon: CupertinoIcons.play_rectangle_fill,
+            icon: Ic.filmStrip,
           ),
           // Tip 204: downloaded videos move in the chat without sound.
           PrefSwitch(
@@ -1240,15 +1212,15 @@ class _DataPageState extends State<DataPage> {
             subtitle: l.autoplayVideoSub,
             fallback: true,
             color: Palette.tilePink,
-            icon: CupertinoIcons.videocam_fill,
+            icon: Ic.video,
           ),
           const LinkPreviewSwitchTile(),
           // 표준 / HD (tip 529): the + sheet's HD starts from this.
           if (Features.photoSend)
-            PrefSwitch('photo_hd', title: l.photoHdSetting, subtitle: l.photoHdSettingSub, color: Palette.tileIndigo, icon: CupertinoIcons.photo_fill),
+            PrefSwitch('photo_hd', title: l.photoHdSetting, subtitle: l.photoHdSettingSub, color: Palette.tileIndigo, icon: Ic.image),
         ]),
         group(context, header: l.callsHeader, [
-          PrefSwitch('low_data_calls', title: l.lowDataCalls, subtitle: l.lowDataCallsSub, color: p.tileGreen, icon: CupertinoIcons.phone_fill),
+          PrefSwitch('low_data_calls', title: l.lowDataCalls, subtitle: l.lowDataCallsSub, color: p.tileGreen, icon: Ic.phoneOn),
         ]),
       ],
     );
@@ -1315,13 +1287,13 @@ class _PrivacyPageState extends State<PrivacyPage> {
     return SettingsScaffold(
       title: l.settingsPrivacy,
       children: [
-        HeaderCard(color: Palette.tileBlue, icon: CupertinoIcons.lock_shield_fill, title: l.settingsPrivacy, body: l.privacyInfo),
+        HeaderCard(color: Palette.tileBlue, icon: Ic.security, title: l.settingsPrivacy, body: l.privacyInfo),
         // 1. Security: locks, keys and devices together.
         group(context, header: l.settingsSecurity, [
           NavRow(
             key: const Key('blocked-row'),
             color: Palette.tileRed,
-            icon: CupertinoIcons.hand_raised_fill,
+            icon: Ic.hand,
             title: l.blockedUsers,
             value: blockedCount == null || blockedCount == 0 ? null : '$blockedCount',
             onTap: () => open(const BlockedPage()),
@@ -1329,7 +1301,7 @@ class _PrivacyPageState extends State<PrivacyPage> {
           NavRow(
             key: const Key('app-lock'),
             color: Palette.tilePurple,
-            icon: CupertinoIcons.lock_fill,
+            icon: Ic.lock,
             title: l.appLock,
             value: lockSet == true ? l.appLockOn : l.appLockOff,
             onTap: () => openCard(const AppLockPage()),
@@ -1338,35 +1310,35 @@ class _PrivacyPageState extends State<PrivacyPage> {
             NavRow(
               key: const Key('pc-safety-row'),
               color: Palette.tileOrange,
-              icon: CupertinoIcons.desktopcomputer,
+              icon: Ic.desktop,
               title: l.pcSafetyTitle,
               onTap: () => openCard(const PcSafetyPage()),
             ),
           NavRow(
             key: const Key('hide-delete-row'),
             color: Palette.tileBlue,
-            icon: CupertinoIcons.eye_slash_fill,
+            icon: Ic.eyeSlash,
             title: l.hideDeleteRow,
             onTap: () => openCard(const AppLockPage()),
           ),
           NavRow(
             key: const Key('verify-row'),
             color: paletteOf(context).tileGreen,
-            icon: CupertinoIcons.checkmark_shield_fill,
+            icon: Ic.shieldCheck,
             title: l.verifyThisDevice,
             value: verified == null ? null : (verified! ? l.verifiedDone : l.verifyNeeded),
             onTap: () => open(const KeysPage()),
           ),
-          NavRow(color: Palette.tileTeal, icon: CupertinoIcons.arrow_clockwise_circle_fill, title: l.recoveryKeyTitle, onTap: () => showBackupSheet(context)),
+          NavRow(color: Palette.tileTeal, icon: Ic.rotateRight, title: l.recoveryKeyTitle, onTap: () => showBackupSheet(context)),
           NavRow(
             key: const Key('password-row'),
             color: Palette.tileOrange,
-            icon: CupertinoIcons.textformat_abc,
+            icon: Ic.textAbc,
             title: l.changePassword,
             onTap: () => open(const ChangePasswordPage()),
           ),
-          NavRow(color: paletteOf(context).tileBlack, icon: CupertinoIcons.device_laptop, title: l.devices, onTap: () => open(const DevicesPage())),
-          NavRow(color: Palette.tileIndigo, icon: CupertinoIcons.lock_shield, title: l.encryptionKeys, onTap: () => open(const KeysPage())),
+          NavRow(color: paletteOf(context).tileBlack, icon: Ic.laptop, title: l.devices, onTap: () => open(const DevicesPage())),
+          NavRow(color: Palette.tileIndigo, icon: Ic.security, title: l.encryptionKeys, onTap: () => open(const KeysPage())),
         ]),
         // Delete my account (Eric 12-03): removes it from the server too.
         group(context, footer: l.deleteAccountFooter, [
@@ -1389,7 +1361,7 @@ class _PrivacyPageState extends State<PrivacyPage> {
             'lock_after',
             title: l.autoLock,
             color: Palette.tilePurple,
-            icon: CupertinoIcons.timer,
+            icon: Ic.timer,
             fallback: '60',
             options: [('5', l.autoLockNow), ('60', l.autoLock1m), ('300', l.autoLock5m), ('3600', l.autoLock1h)],
           ),
@@ -1397,7 +1369,7 @@ class _PrivacyPageState extends State<PrivacyPage> {
             NavRow(
               key: const Key('remote-wipe-row'),
               color: Palette.tileRed,
-              icon: CupertinoIcons.antenna_radiowaves_left_right,
+              icon: Ic.broadcast,
               title: l.remoteWipe,
               value: Safety.friends(s.settings).isEmpty || s.pref(Safety.codeKey, '').isEmpty ? l.stateOff : l.stateOn,
               onTap: () => open(const RemoteWipePage()),
@@ -1473,12 +1445,12 @@ class _PrivacyPageState extends State<PrivacyPage> {
         ]),
         // 4b. 아이디 검색 막기 (v1): our server hides me from strangers' search.
         group(context, footer: l.noIdSearchInfo, [
-          PrefSwitch('no_id_search', title: l.noIdSearch, onChanged: (v) => s.backend.setIdSearchHidden(v).then((_) => s.loadFindCode()).catchError((_) {})),
+          PrefSwitch('no_id_search', title: l.noIdSearch, subtitle: l.noIdSearchDesc, onChanged: (v) => s.backend.setIdSearchHidden(v).then((_) => s.loadFindCode()).catchError((_) {})),
           NavRow(key: const Key('id-key-row'), title: l.idKey, value: s.pref(IdKey.pref, '').isEmpty ? l.stateOff : l.stateOn, page: (_) => const IdKeyPage()),
         ]),
         // 4c. 메시지 요청 (v1): strangers' 1:1 chats wait in their own row.
         group(context, footer: l.messageRequestsSwitchInfo, [
-          PrefSwitch('message_requests', key: const Key('pref-message_requests'), title: l.messageRequests, fallback: true),
+          PrefSwitch('message_requests', key: const Key('pref-message_requests'), title: l.messageRequests, subtitle: l.messageRequestsDesc, fallback: true),
           // 모르는 사람 새 대화 자동 보관 (tip 343): only when requests are
           // off (requests already keep strangers out of the list).
           if (Features.loginSafety && !s.on('message_requests', fallback: true))
@@ -1549,7 +1521,7 @@ class WhoPage extends StatelessWidget {
             IosTile(
               key: Key('pick-$v'),
               title: Text(label),
-              trailing: v == now ? Icon(CupertinoIcons.check_mark, color: p.accent, size: 20) : null,
+              trailing: v == now ? Icon(Ic.check, color: p.accent, size: 20) : null,
               onTap: () => s.setPref(prefKey, v),
             ),
         ]),
@@ -1621,7 +1593,7 @@ class _PeoplePickPageState extends State<PeoplePickPage> {
                 key: Key('person-$id'),
                 leading: Avatar(name: known[id] ?? id, size: 30),
                 title: Text(known[id] ?? displayId(id)),
-                trailing: picked.contains(id) ? Icon(CupertinoIcons.check_mark, color: p.accent, size: 20) : null,
+                trailing: picked.contains(id) ? Icon(Ic.check, color: p.accent, size: 20) : null,
                 onTap: () => setState(() {
                   if (picked.contains(id)) {
                     picked.remove(id);
@@ -1702,7 +1674,7 @@ class _BlockedPageState extends State<BlockedPage> {
         group(context, footer: l.blockedInfo, [
           IosTile(
             key: const Key('block-add'),
-            leading: Icon(CupertinoIcons.person_badge_minus, color: p.accent),
+            leading: Icon(Ic.userMinus, color: p.accent),
             title: Text(l.blockSomeone, style: TextStyle(color: p.accent)),
             onTap: () async {
               await Navigator.of(context).push(IosPageRoute(builder: (_) => const BlockByIdPage()));
@@ -1843,7 +1815,7 @@ class _DevicesPageState extends State<DevicesPage> {
       trailing: Features.loginSafety ? const IosChevron() : null,
       leadingSize: Tokens.listIcon + Tokens.space[3],
       leading: iconTile(d.thisDevice ? Palette.tileBlue : (d.verified ? p.tileGreen : Palette.tileGrey), deviceIcon(d.name)),
-      title: Text(d.name.isEmpty ? d.id : d.name, style: const TextStyle(fontWeight: FontWeight.w500)),
+      title: Text(d.name.isEmpty ? d.id : deviceTitle(l, d.name), style: const TextStyle(fontWeight: FontWeight.w500)),
       subtitle: Text(
         [
           d.verified ? l.deviceVerified : l.deviceNotVerified,
@@ -1873,7 +1845,7 @@ class _DevicesPageState extends State<DevicesPage> {
             group(context, header: l.pcGroup, footer: l.pcButtonsInfo, [
               IosTile(
                 key: const Key('pc-lock-now'),
-                leading: iconTile(Palette.tileOrange, CupertinoIcons.lock_fill),
+                leading: iconTile(Palette.tileOrange, Ic.lock),
                 title: Text(l.pcLockNow),
                 onTap: () async {
                   try {
@@ -1884,7 +1856,7 @@ class _DevicesPageState extends State<DevicesPage> {
               ),
               IosTile(
                 key: const Key('pc-unlink'),
-                leading: iconTile(Palette.tileRed, CupertinoIcons.xmark_circle_fill),
+                leading: iconTile(Palette.tileRed, Ic.clear),
                 title: Text(l.pcUnlink, style: const TextStyle(color: Palette.tileRed)),
                 onTap: () async {
                   final ids = [...pcs];
@@ -1921,11 +1893,20 @@ class _DevicesPageState extends State<DevicesPage> {
 }
 
 /// Phone, computer or tablet, from the device's name.
+/// New engine device names read as words (QR 새 기기 로그인, 12-04):
+/// pc1a2b3c = a PC or browser, d1a2b3c4 = a phone; the last 4 tell two
+/// apart. Other names as they are.
+String deviceTitle(L l, String name) {
+  if (RegExp(r'^pc[0-9a-f]{6}$').hasMatch(name)) return '${l.deviceKindPc} · ${name.substring(name.length - 4)}';
+  if (RegExp(r'^d[0-9a-f]{8}$').hasMatch(name)) return '${l.deviceKindPhone} · ${name.substring(name.length - 4)}';
+  return name;
+}
+
 IconData deviceIcon(String name) {
   final n = name.toLowerCase();
-  if (n.contains('windows') || n.contains('pc') || n.contains('mac') || n.contains('linux') || n.contains('desktop')) return CupertinoIcons.device_laptop;
-  if (n.contains('web') || n.contains('browser')) return CupertinoIcons.globe;
-  return CupertinoIcons.device_phone_portrait;
+  if (n.contains('windows') || n.contains('pc') || n.contains('mac') || n.contains('linux') || n.contains('desktop')) return Ic.laptop;
+  if (n.contains('web') || n.contains('browser')) return Ic.globe;
+  return Ic.phonePortrait;
 }
 
 /// "기기 추가": how to sign in on another device (three steps).
@@ -2135,7 +2116,7 @@ class _KeysPageState extends State<KeysPage> {
         maxLines: 3,
         style: Tokens.caption.style.copyWith(color: p.secondaryLabel, fontFamily: 'monospace'),
       ),
-      trailing: Icon(CupertinoIcons.doc_on_doc, color: p.accent, size: 20),
+      trailing: Icon(Ic.copy, color: p.accent, size: 20),
       onTap: () => Clipboard.setData(ClipboardData(text: value)),
     );
     final k = keys ?? const ['', ''];
@@ -2146,7 +2127,7 @@ class _KeysPageState extends State<KeysPage> {
           IosTile(
             leading: iconTile(
               verified ? p.tileGreen : Palette.tileOrange,
-              verified ? CupertinoIcons.checkmark_shield_fill : CupertinoIcons.exclamationmark_shield_fill,
+              verified ? Ic.shieldCheck : Ic.shieldWarning,
             ),
             title: Text(verified ? l.deviceVerified : l.deviceNotVerified),
           ),

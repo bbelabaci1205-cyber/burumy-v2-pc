@@ -16,11 +16,12 @@ import 'chat_row_actions.dart' show showInfoBanner;
 import 'common.dart';
 import 'glass.dart';
 import 'photo_viewer.dart' show PhotoButton;
+import '../design/icons.dart';
 
 /// The photo viewer's "글자" button (hidden where the phone can't read text).
 final PhotoButton liveTextButton = (
   key: const Key('photo-text'),
-  icon: CupertinoIcons.doc_text_viewfinder,
+  icon: Ic.scanText,
   label: (L l) => Phone.canReadText ? l.liveTextButton : '',
   onTap: (BuildContext c, Uint8List bytes) => openLiveText(c, bytes),
 );
@@ -106,7 +107,7 @@ class _LiveTextPageState extends State<LiveTextPage> {
                   CupertinoButton(
                     key: const Key('live-text-close'),
                     onPressed: () => Navigator.pop(context),
-                    child: const Icon(CupertinoIcons.xmark, color: white, size: Tokens.closeIcon),
+                    child: const Icon(Ic.close, color: white, size: Tokens.closeIcon),
                   ),
                   Expanded(
                     child: Text(

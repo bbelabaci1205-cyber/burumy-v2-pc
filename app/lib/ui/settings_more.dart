@@ -19,6 +19,9 @@ export 'qr_page.dart' show QrPainter, userLink;
 import 'settings_page.dart';
 import 'settings_pages.dart';
 import '../core/licenses.dart';
+import '../core/features.dart';
+import '../core/share_in.dart';
+import '../design/icons.dart';
 
 const appVersion = '1.0.0';
 
@@ -78,7 +81,7 @@ class _SecurityCheckCardState extends State<SecurityCheckCard> {
                     alignment: Alignment.center,
                     children: [
                       CircularProgressRing(value: state == null ? 0 : done / 2, color: ring, track: p.separator),
-                      Icon(all ? CupertinoIcons.checkmark_shield : CupertinoIcons.shield, size: 20, color: ring),
+                      Icon(all ? Ic.shieldCheck : Ic.shield, size: 20, color: ring),
                     ],
                   ),
                 ),
@@ -200,7 +203,7 @@ class _SecurityCheckPageState extends State<SecurityCheckPage> {
               ),
             ),
             SizedBox(width: Tokens.space[2]),
-            done ? Icon(CupertinoIcons.checkmark_circle_fill, key: Key('$key-done'), size: 22, color: p.tileGreen) : const IosChevron(),
+            done ? Icon(Ic.picked, key: Key('$key-done'), size: 22, color: p.tileGreen) : const IosChevron(),
           ],
         ),
       ),
@@ -212,7 +215,7 @@ class _SecurityCheckPageState extends State<SecurityCheckPage> {
           'check-recovery',
           st.$1,
           Palette.tileOrange,
-          CupertinoIcons.arrow_clockwise,
+          Ic.rotateRight,
           l.checkRecovery,
           l.checkRecoveryInfo,
           () => SettingsPage.showKey(context),
@@ -224,7 +227,7 @@ class _SecurityCheckPageState extends State<SecurityCheckPage> {
           'check-device',
           st.$2,
           Palette.tileBlue,
-          CupertinoIcons.device_phone_portrait,
+          Ic.phonePortrait,
           l.checkDevice,
           l.checkDeviceInfo,
           () => SettingsPage.enterKey(context),
@@ -244,7 +247,7 @@ class _SecurityCheckPageState extends State<SecurityCheckPage> {
       children: [
         HeaderCard(
           color: todo.isEmpty ? p.tileGreen : Palette.tileOrange,
-          icon: CupertinoIcons.checkmark_shield_fill,
+          icon: Ic.shieldCheck,
           title: l.securityCheckTitle,
           body: todo.isEmpty ? l.securityAllDone : l.securityCheckInfo,
         ),
@@ -275,14 +278,14 @@ class _AccountPageState extends State<AccountPage> {
     return SettingsScaffold(
       title: l.accountManage,
       children: [
-        HeaderCard(color: Palette.tileGrey, icon: CupertinoIcons.person_crop_circle_fill, title: l.accountManage, body: l.accountManageInfo),
+        HeaderCard(color: Palette.tileGrey, icon: Ic.contactsOn, title: l.accountManage, body: l.accountManageInfo),
         group(context, [
           IosTile(
             key: const Key('account-id'),
-            leading: iconTile(Palette.tileBlue, CupertinoIcons.at),
+            leading: iconTile(Palette.tileBlue, Ic.at),
             title: Text(l.myId),
             additionalInfo: Text(copied ? l.copied : id),
-            trailing: Icon(CupertinoIcons.doc_on_doc, size: 18, color: p.accent),
+            trailing: Icon(Ic.copy, size: 18, color: p.accent),
             onTap: () {
               Clipboard.setData(ClipboardData(text: id));
               setState(() => copied = true);
@@ -293,9 +296,9 @@ class _AccountPageState extends State<AccountPage> {
           ),
         ]),
         group(context, [
-          NavRow(color: Palette.tileOrange, icon: CupertinoIcons.textformat_abc, title: l.changePassword, onTap: () => open(const ChangePasswordPage())),
-          NavRow(color: p.tileBlack, icon: CupertinoIcons.device_laptop, title: l.devices, onTap: () => open(const DevicesPage())),
-          NavRow(color: p.tileGreen, icon: CupertinoIcons.lock_shield, title: l.encryptionKeys, onTap: () => open(const KeysPage())),
+          NavRow(color: Palette.tileOrange, icon: Ic.textAbc, title: l.changePassword, onTap: () => open(const ChangePasswordPage())),
+          NavRow(color: p.tileBlack, icon: Ic.laptop, title: l.devices, onTap: () => open(const DevicesPage())),
+          NavRow(color: p.tileGreen, icon: Ic.security, title: l.encryptionKeys, onTap: () => open(const KeysPage())),
         ]),
       ],
     );
@@ -329,7 +332,7 @@ class _FaqPageState extends State<FaqPage> {
     return SettingsScaffold(
       title: l.faq,
       children: [
-        HeaderCard(color: Palette.tileTeal, icon: CupertinoIcons.question_circle_fill, title: l.faq, body: l.faqHeaderInfo),
+        HeaderCard(color: Palette.tileTeal, icon: Ic.help, title: l.faq, body: l.faqHeaderInfo),
         group(context, [
           for (final (i, (q, a)) in qa.indexed)
             GestureDetector(
@@ -349,7 +352,7 @@ class _FaqPageState extends State<FaqPage> {
                         AnimatedRotation(
                           turns: open == i ? 0.25 : 0,
                           duration: const Duration(milliseconds: 200),
-                          child: Icon(CupertinoIcons.chevron_forward, size: 16, color: p.secondaryLabel),
+                          child: Icon(Ic.caretRight, size: 16, color: p.secondaryLabel),
                         ),
                       ],
                     ),
@@ -387,19 +390,19 @@ class FeatureTourPage extends StatelessWidget {
     final l = L.of(context);
     final p = paletteOf(context);
     final items = [
-      (p.tileGreen, CupertinoIcons.lock_fill, l.tourE2e, l.tourE2eBody),
-      (Palette.tileOrange, CupertinoIcons.timer, l.tourTimer, l.tourTimerBody),
-      (Palette.tilePurple, CupertinoIcons.eye_slash_fill, l.tourOnce, l.tourOnceBody),
-      (Palette.tileCyan, CupertinoIcons.circle_grid_hex_fill, l.tourBubble, l.tourBubbleBody),
-      (Palette.tileRed, CupertinoIcons.flame_fill, l.tourStreak, l.tourStreakBody),
-      (Palette.tileBlue, CupertinoIcons.person_3_fill, l.tourGroups, l.tourGroupsBody),
-      (Palette.tileIndigo, CupertinoIcons.checkmark_square_fill, l.tourTools, l.tourToolsBody),
-      (Palette.tileTeal, CupertinoIcons.location_fill, l.tourLocation, l.tourLocationBody),
+      (p.tileGreen, Ic.lock, l.tourE2e, l.tourE2eBody),
+      (Palette.tileOrange, Ic.timer, l.tourTimer, l.tourTimerBody),
+      (Palette.tilePurple, Ic.eyeSlash, l.tourOnce, l.tourOnceBody),
+      (Palette.tileCyan, Ic.bubble, l.tourBubble, l.tourBubbleBody),
+      (Palette.tileRed, Ic.flame, l.tourStreak, l.tourStreakBody),
+      (Palette.tileBlue, Ic.group, l.tourGroups, l.tourGroupsBody),
+      (Palette.tileIndigo, Ic.pickedSquare, l.tourTools, l.tourToolsBody),
+      (Palette.tileTeal, Ic.location, l.tourLocation, l.tourLocationBody),
     ];
     return SettingsScaffold(
       title: l.featureTour,
       children: [
-        HeaderCard(color: Palette.tileYellow, icon: CupertinoIcons.lightbulb_fill, title: l.featureTour, body: l.featureTourInfo),
+        HeaderCard(color: Palette.tileYellow, icon: Ic.lightbulb, title: l.featureTour, body: l.featureTourInfo),
         group(context, [
           for (final (c, icon, title, body) in items)
             IosTile(
@@ -408,6 +411,18 @@ class FeatureTourPage extends StatelessWidget {
               subtitle: Text(body, maxLines: 2, style: Tokens.caption.style),
             ),
         ]),
+        // Look-only demo (moved here from Settings, Eric 2026-12-05): what
+        // another app's share sheet would open.
+        if (Features.shareLinks && ShareInbox.demo != null)
+          group(context, [
+            IosTile(
+              key: const Key('share-in-demo'),
+              leading: iconTile(Palette.tileTeal, Ic.saveDown),
+              title: Text(l.shareInDemo),
+              trailing: const IosChevron(),
+              onTap: () => ShareInbox.waiting.value = [...ShareInbox.demo!],
+            ),
+          ]),
       ],
     );
   }
@@ -461,7 +476,7 @@ class AboutPage extends StatelessWidget {
           NavRow(
             key: const Key('licenses-row'),
             color: Palette.tileGrey,
-            icon: CupertinoIcons.doc_text_fill,
+            icon: Ic.fileText,
             title: l.openSourceLicenses,
             page: (_) => const LicensesPage(),
           ),
@@ -539,7 +554,7 @@ class _LicensesPageState extends State<LicensesPage> {
           NavRow(
             key: const Key('credit-weather'),
             color: Palette.tileBlue,
-            icon: CupertinoIcons.cloud_sun_fill,
+            icon: Ic.cloudSun,
             title: l.creditWeather,
             subtitle: l.creditWeatherSub,
             page: (c) => _text(c, l.creditWeather, l.creditWeatherInfo, metNorwayNotice),
@@ -547,7 +562,7 @@ class _LicensesPageState extends State<LicensesPage> {
           NavRow(
             key: const Key('credit-google'),
             color: Palette.tileOrange,
-            icon: CupertinoIcons.globe,
+            icon: Ic.globe,
             title: l.creditGoogle,
             subtitle: l.creditGoogleSub,
             page: (c) => _text(c, l.creditGoogle, l.creditGoogleInfo, mlKitNotice),
@@ -555,7 +570,7 @@ class _LicensesPageState extends State<LicensesPage> {
           NavRow(
             key: const Key('credit-font'),
             color: Palette.tileIndigo,
-            icon: CupertinoIcons.textformat,
+            icon: Ic.textAa,
             title: l.creditFont,
             subtitle: l.creditFontSub,
             page: (c) => _text(c, l.creditFont, l.creditFontInfo, body('Pretendard', 'SIL Open Font License 1.1')),
@@ -563,7 +578,7 @@ class _LicensesPageState extends State<LicensesPage> {
           NavRow(
             key: const Key('credit-pdq'),
             color: Palette.tileTeal,
-            icon: CupertinoIcons.shield_lefthalf_fill,
+            icon: Ic.privacy,
             title: l.creditPdq,
             subtitle: l.creditPdqSub,
             page: (c) => _text(c, l.creditPdq, l.creditPdqInfo, pdqNotice),

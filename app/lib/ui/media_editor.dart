@@ -22,6 +22,7 @@ import 'ios_route.dart';
 import 'photo_editor.dart';
 import 'photo_stickers.dart';
 import 'translate_ui.dart' show trNotice;
+import '../design/icons.dart';
 
 enum PenKind { pen, arrow, marker, neon, eraser, blur }
 
@@ -457,7 +458,7 @@ class MediaEditorPageState extends State<MediaEditorPage> {
                   width: 48,
                   height: 48,
                   decoration: BoxDecoration(shape: BoxShape.circle, color: overBin ? Palette.tileRed : const Color(0x66000000)),
-                  child: const Icon(CupertinoIcons.trash, color: _white, size: Tokens.closeIcon),
+                  child: const Icon(Ic.trash, color: _white, size: Tokens.closeIcon),
                 ),
               ),
           ],
@@ -624,11 +625,11 @@ class MediaEditorPageState extends State<MediaEditorPage> {
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                _Plain(key: const Key('medit-rotate'), icon: CupertinoIcons.rotate_left, onTap: () => setState(() => st.quarter = (st.quarter + 3) % 4)),
+                _Plain(key: const Key('medit-rotate'), icon: Ic.rotateLeft, onTap: () => setState(() => st.quarter = (st.quarter + 3) % 4)),
                 SizedBox(width: Tokens.space[4]),
                 Text('${st.angle.round()}°', style: Tokens.caption.style.copyWith(color: st.angle == 0 ? _white : _gold)),
                 SizedBox(width: Tokens.space[4]),
-                _Plain(key: const Key('medit-flip'), icon: CupertinoIcons.arrow_left_right, onTap: () => setState(() => st.flipped = !st.flipped)),
+                _Plain(key: const Key('medit-flip'), icon: Ic.swap, onTap: () => setState(() => st.flipped = !st.flipped)),
               ],
             ),
             SizedBox(height: Tokens.space[1]),
@@ -692,7 +693,7 @@ class MediaEditorPageState extends State<MediaEditorPage> {
                 padding: EdgeInsets.symmetric(horizontal: Tokens.space[2]),
                 children: [
                   // 자동 first, like iPhone Photos' magic wand.
-                  dialChip(const Key('medit-auto'), CupertinoIcons.wand_stars, null, st.auto),
+                  dialChip(const Key('medit-auto'), Ic.magicWand, null, st.auto),
                   for (final a in Adjust.values) dialChip(Key('medit-adjust-${a.name}'), adjustIcon(a), a, st.adjust[a]!),
                 ],
               ),
@@ -713,7 +714,7 @@ class MediaEditorPageState extends State<MediaEditorPage> {
               padding: EdgeInsets.symmetric(horizontal: Tokens.space[2]),
               child: Row(
                 children: [
-                  _Plain(key: const Key('medit-undo'), icon: CupertinoIcons.arrow_uturn_left, onTap: history.isEmpty ? null : undo),
+                  _Plain(key: const Key('medit-undo'), icon: Ic.undo, onTap: history.isEmpty ? null : undo),
                   const Spacer(),
                   CupertinoButton(
                     key: const Key('medit-clear'),
@@ -817,7 +818,7 @@ class MediaEditorPageState extends State<MediaEditorPage> {
         return Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            pill(const Key('medit-add-sticker'), CupertinoIcons.smiley, l.editorAddSticker, addSticker),
+            pill(const Key('medit-add-sticker'), Ic.smiley, l.editorAddSticker, addSticker),
             SizedBox(height: Tokens.space[1]),
             Text(
               l.editorStickerHint,
@@ -904,12 +905,12 @@ class MediaEditorPageState extends State<MediaEditorPage> {
 
     return Row(
       children: [
-        tab(EditMode.crop, CupertinoIcons.crop_rotate, l.editorCrop),
-        tab(EditMode.adjust, CupertinoIcons.slider_horizontal_3, l.editorAdjust),
-        tab(EditMode.filter, CupertinoIcons.circle_grid_hex, l.editorFilters),
-        tab(EditMode.draw, CupertinoIcons.pencil_outline, l.editorDraw),
-        tab(EditMode.sticker, CupertinoIcons.smiley, l.editorSticker),
-        tab(EditMode.text, CupertinoIcons.textformat, l.editorText),
+        tab(EditMode.crop, Ic.crop, l.editorCrop),
+        tab(EditMode.adjust, Ic.sliders, l.editorAdjust),
+        tab(EditMode.filter, Ic.filters, l.editorFilters),
+        tab(EditMode.draw, Ic.pencilLine, l.editorDraw),
+        tab(EditMode.sticker, Ic.smiley, l.editorSticker),
+        tab(EditMode.text, Ic.textAa, l.editorText),
       ],
     );
   }

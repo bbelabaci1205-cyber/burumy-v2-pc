@@ -22,6 +22,7 @@ import 'settings_more.dart' show FaqPage;
 import 'settings_notify.dart' show NotificationsPage;
 import 'settings_pages.dart';
 import 'sticker_shop.dart';
+import '../design/icons.dart';
 
 class FeatureHit {
   const FeatureHit({
@@ -57,7 +58,7 @@ List<FeatureHit> featureIndex(AppState app, L l, Palette p) {
     FeatureHit(
       id: 'ai',
       title: l.searchFeatAiFriend,
-      icon: CupertinoIcons.sparkles,
+      icon: Ic.sparkle,
       color: Palette.tilePurple,
       words: const ['ai', '인공지능', '챗봇', '질문'],
       open: (c) => openAiFriend(c),
@@ -65,7 +66,7 @@ List<FeatureHit> featureIndex(AppState app, L l, Palette p) {
     FeatureHit(
       id: 'shop',
       title: l.shopTitle,
-      icon: CupertinoIcons.bag_fill,
+      icon: Ic.bag,
       color: Palette.tileOrange,
       words: const ['sticker', '이모티콘', '스티커'],
       open: (c) => _push(c, const StickerShopPage()),
@@ -73,7 +74,7 @@ List<FeatureHit> featureIndex(AppState app, L l, Palette p) {
     FeatureHit(
       id: 'memories',
       title: l.searchFeatMemories,
-      icon: CupertinoIcons.photo_on_rectangle,
+      icon: Ic.images,
       color: p.tileGreen,
       where: chats,
       words: const ['추억', '메모리', 'memories'],
@@ -82,7 +83,7 @@ List<FeatureHit> featureIndex(AppState app, L l, Palette p) {
     FeatureHit(
       id: 'best',
       title: l.searchFeatBestFriend,
-      icon: CupertinoIcons.heart_fill,
+      icon: Ic.heart,
       color: Palette.tileRed,
       where: chats,
       words: const ['하트', '베프', '친한'],
@@ -91,7 +92,7 @@ List<FeatureHit> featureIndex(AppState app, L l, Palette p) {
     FeatureHit(
       id: 'camera',
       title: l.searchFeatPullCamera,
-      icon: CupertinoIcons.camera_fill,
+      icon: Ic.camera,
       color: Palette.tileGrey,
       where: chats,
       words: const ['카메라', 'camera', '스토리'],
@@ -100,7 +101,7 @@ List<FeatureHit> featureIndex(AppState app, L l, Palette p) {
     FeatureHit(
       id: 'lock',
       title: l.searchFeatLock,
-      icon: CupertinoIcons.lock_fill,
+      icon: Ic.lock,
       color: Palette.tileBlue,
       where: '${l.tabSettings} › ${l.settingsPrivacy}',
       words: const ['잠금', '비밀번호', 'lock', 'password', '암호'],
@@ -109,7 +110,7 @@ List<FeatureHit> featureIndex(AppState app, L l, Palette p) {
     FeatureHit(
       id: 'look',
       title: l.settingsAppearance,
-      icon: CupertinoIcons.paintbrush_fill,
+      icon: Ic.brush,
       color: Palette.tileCyan,
       words: const ['테마', '다크', '배경', '글자', 'theme', 'dark'],
       open: (c) => _push(c, const AppearancePage()),
@@ -117,7 +118,7 @@ List<FeatureHit> featureIndex(AppState app, L l, Palette p) {
     FeatureHit(
       id: 'notify',
       title: l.settingsNotifications,
-      icon: CupertinoIcons.bell_fill,
+      icon: Ic.bell,
       color: Palette.tileRed,
       words: const ['알림', '소리', 'notification'],
       open: (c) => _push(c, const NotificationsPage()),
@@ -125,7 +126,7 @@ List<FeatureHit> featureIndex(AppState app, L l, Palette p) {
     FeatureHit(
       id: 'chats',
       title: l.settingsChatsPage,
-      icon: CupertinoIcons.chat_bubble_fill,
+      icon: Ic.chat,
       color: p.tileGreen,
       words: const ['대화', 'chat'],
       open: (c) => _push(c, const ChatSettingsPage()),
@@ -133,7 +134,7 @@ List<FeatureHit> featureIndex(AppState app, L l, Palette p) {
     FeatureHit(
       id: 'folders',
       title: l.chatFolders,
-      icon: CupertinoIcons.folder_fill,
+      icon: Ic.folder,
       color: Palette.tileOrange,
       words: const ['폴더', 'folder'],
       open: (c) => _push(c, const FoldersPage()),
@@ -141,7 +142,7 @@ List<FeatureHit> featureIndex(AppState app, L l, Palette p) {
     FeatureHit(
       id: 'data',
       title: l.dataStorage,
-      icon: CupertinoIcons.chart_pie_fill,
+      icon: Ic.chartPie,
       color: Palette.tileTeal,
       words: const ['저장', '용량', '데이터', 'storage'],
       open: (c) => _push(c, const DataPage()),
@@ -149,7 +150,7 @@ List<FeatureHit> featureIndex(AppState app, L l, Palette p) {
     FeatureHit(
       id: 'privacy',
       title: l.settingsPrivacy,
-      icon: CupertinoIcons.checkmark_shield_fill,
+      icon: Ic.shieldCheck,
       color: Palette.tileBlue,
       words: const ['개인정보', '보안', '차단', 'privacy'],
       open: (c) => _push(c, const PrivacyPage()),
@@ -157,7 +158,7 @@ List<FeatureHit> featureIndex(AppState app, L l, Palette p) {
     FeatureHit(
       id: 'devices',
       title: l.devices,
-      icon: CupertinoIcons.device_laptop,
+      icon: Ic.laptop,
       color: p.tileBlack,
       words: const ['기기', 'pc', '컴퓨터', 'device'],
       open: (c) => _push(c, const DevicesPage()),
@@ -165,7 +166,7 @@ List<FeatureHit> featureIndex(AppState app, L l, Palette p) {
     FeatureHit(
       id: 'plans',
       title: l.myPlans,
-      icon: CupertinoIcons.calendar,
+      icon: Ic.calendar,
       color: Palette.tileRed,
       words: const ['일정', '약속', 'plan'],
       open: (c) => _push(c, const MyPlansPage()),
@@ -173,7 +174,7 @@ List<FeatureHit> featureIndex(AppState app, L l, Palette p) {
     FeatureHit(
       id: 'faq',
       title: l.faq,
-      icon: CupertinoIcons.question_circle_fill,
+      icon: Ic.help,
       color: Palette.tileTeal,
       words: const ['도움', '질문', 'help'],
       open: (c) => _push(c, const FaqPage()),

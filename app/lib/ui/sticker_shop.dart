@@ -18,6 +18,7 @@ import 'ios_route.dart';
 import 'settings_kit.dart';
 import 'settings_pages.dart' show packName;
 import 'sticker_sets_ui.dart' show AddPill, SetPreviewPage;
+import '../design/icons.dart';
 
 String _offKey(StickerPack k) => 'pack_off:${k.id}';
 
@@ -108,7 +109,7 @@ class StickerShopPage extends StatelessWidget {
         group(context, header: l.shopPaid, footer: l.shopPaidInfo, [
           IosTile(
             key: const Key('shop-paid'),
-            leading: Icon(CupertinoIcons.bag_fill, color: p.secondaryLabel),
+            leading: Icon(Ic.bag, color: p.secondaryLabel),
             title: Text(l.shopSoon, style: TextStyle(color: p.secondaryLabel)),
           ),
         ]),
@@ -116,7 +117,7 @@ class StickerShopPage extends StatelessWidget {
           for (final e in seen)
             IosTile(
               key: Key('shop-seen-${e.key.hashCode}'),
-              leading: Icon(CupertinoIcons.square_stack_3d_up_fill, color: p.accent),
+              leading: Icon(Ic.stack, color: p.accent),
               title: Text(e.value.$1),
               subtitle: Text(l.setSeenCount(e.value.$2, e.value.$3)),
               trailing: const IosChevron(),
@@ -132,7 +133,7 @@ class StickerShopPage extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(CupertinoIcons.lock_fill, size: 13, color: p.secondaryLabel),
+              Icon(Ic.lock, size: 13, color: p.secondaryLabel),
               SizedBox(width: Tokens.space[0]),
               Expanded(
                 child: Text(l.shopPrivacy, style: Tokens.caption.style.copyWith(color: p.secondaryLabel)),

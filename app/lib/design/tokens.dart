@@ -13,9 +13,13 @@ class TypeStyle {
   final double lineHeight;
   final FontWeight weight;
 
+  // BurumyEmojiVS first: it only answers "symbol + U+FE0F" (☀️ ⚠️ ✈️ …),
+  // which the text fonts would otherwise draw black and white; everything
+  // else falls through to the text font, then the emoji font.
+  // Not on the iPhone app, which shows Apple's own emoji.
   TextStyle get style => TextStyle(
-    fontFamily: Tokens.fontFor(size),
-    fontFamilyFallback: Tokens.emojiFallback,
+    fontFamily: Tokens.appleEmoji ? Tokens.fontFor(size) : Tokens.emojiVs,
+    fontFamilyFallback: [if (!Tokens.appleEmoji) Tokens.fontFor(size), ...Tokens.emojiFallback],
     fontSize: size,
     height: lineHeight / size,
     fontWeight: Tokens.weight(weight),
@@ -53,8 +57,23 @@ class Tokens {
   /// Semibold for names, titles and buttons (Medium on Android).
   static FontWeight get semi => weight(FontWeight.w600);
 
-  /// The phone's own colour emoji (iOS, Android).
-  static const emojiFallback = ['Apple Color Emoji', 'Noto Color Emoji'];
+  /// Emoji in text (Eric 2026-12-05, "2번", like Telegram/WhatsApp): the
+  /// iPhone keeps its own Apple emoji ('Apple Color Emoji' exists only on
+  /// Apple devices); Android, web and PC use the app's Fluent Emoji Flat
+  /// font. Big emoji and reactions are Fluent 3D everywhere (ui/emoji_art.dart).
+  static const emojiFallback = ['Apple Color Emoji', 'BurumyEmoji', 'Noto Color Emoji'];
+
+  /// Emoji that are also text symbols, only with U+FE0F (tools/emoji/make_vs_font.py).
+  static const emojiVs = 'BurumyEmojiVS';
+
+  /// The iPhone / Mac app: text emoji are the phone's own Apple emoji.
+  static bool get appleEmoji => !kIsWeb && (defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.macOS);
+
+  /// Font size that draws a BurumyEmoji glyph [x] pt tall: x * this.
+  static const emojiFontScale = 0.85;
+
+  /// Emoji sent alone (1, 2 or 3 of them), shown without a bubble, 3D.
+  static const bigEmoji1 = 96.0, bigEmoji2 = 72.0, bigEmoji3 = 56.0;
 
   // Type scale. Weight 700 (bold) only for the settings header card title
   // (iOS 27; Eric 2026-11-25: "700은 보통 땐 안 쓸 거야").
@@ -132,6 +151,15 @@ class Tokens {
   static const edgeFadeAt = [0.45, 0.8];
   static const edgeFadeTabAlpha = [0.0, 0.55, 0.8];
 
+  /// A chat card's top bar (대화 펼치기 + tables, Eric 2026-12-05 "글씨
+  /// 좀 보이게"): messages scroll on under the name bar and show through
+  /// it, faded by [cardHeadFade] at the top, at the bar's bottom, and not
+  /// at all [cardHeadFadeBelow] pt further down (no hard cut). Right behind
+  /// the photo + name ([cardHeadInset] pt around the photo) and the round
+  /// buttons they step aside so those stay clear.
+  static const cardHeadFade = [0.55, 0.3, 0.0];
+  static const cardHeadFadeBelow = 14.0, cardHeadInset = 3.0;
+
   /// Side menu: icons, words and counts sit 20pt in from the card edge so the
   /// rows don't look empty in the middle (Eric 2026-11-26).
   static const menuInset = 20.0;
@@ -185,6 +213,17 @@ class Tokens {
   /// of 바운스 (about 30 frames a second).
   static const liveFade = Duration(milliseconds: 220);
   static const liveBackStep = Duration(milliseconds: 33);
+
+  /// 탭 바꾸기 점 꼬리 (D 점 언어, Eric 2026-12-04, brand layer of
+  /// 2026-11-21): the selected-tab pill slides to the new tab in
+  /// [tabTrailMove] and leaves [tabTrailGrains] dots of the accent colour
+  /// ([tabTrailDotMin]–[tabTrailDotMax] pt) along at most [tabTrailLength]
+  /// pt behind it; the dots are gone when the pill stops. Off in
+  /// Settings > Appearance (pref 'tab_trail'), with 움직임 효과 off, in
+  /// power saving and with the system's reduce motion.
+  static const tabTrailMove = Duration(milliseconds: 420);
+  static const tabTrailGrains = 14;
+  static const tabTrailDotMin = 1.4, tabTrailDotMax = 3.2, tabTrailLength = 96.0;
 
   /// 야간 모드 quick switch: the old screen fades over the new colours
   /// (iOS-style cross-fade, Telegram tip 180 without its circle).

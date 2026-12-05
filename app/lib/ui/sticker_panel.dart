@@ -28,6 +28,7 @@ import 'sticker_sets_ui.dart' show MySetsPage, setCover, SetItemView;
 import 'wide.dart' show paneNav;
 import '../l10n/app_localizations.dart';
 import 'common.dart';
+import '../design/icons.dart';
 
 /// Pref holding recently sent stickers (newest first, at most 16).
 const recentStickersKey = 'recent_stickers';
@@ -184,6 +185,10 @@ class _StickerPanelState extends State<StickerPanel> {
       query = '';
       feeling = null;
       search.clear();
+      // An emoji feeling chip or search also gives way, else the tab does
+      // nothing (Eric 2026-12-05 "안 가지는데").
+      emojiQuery = '';
+      emojiFeeling = null;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final c = heads[id]?.currentContext;
@@ -203,14 +208,14 @@ class _StickerPanelState extends State<StickerPanel> {
     final glyph = p.secondaryLabel;
     // Sections: quick replies, recent (when there is any), then the packs.
     final sections = <(String, String, List<String>, Widget)>[
-      if (phrases) ('phrases', l.stickerPhrases, widget.phrases, Icon(CupertinoIcons.text_bubble, size: Tokens.listIcon, color: glyph)),
-      if (recent.isNotEmpty) ('recent', l.stickerRecent, recent, Icon(CupertinoIcons.clock, size: Tokens.listIcon, color: glyph)),
+      if (phrases) ('phrases', l.stickerPhrases, widget.phrases, Icon(Ic.chatText, size: Tokens.listIcon, color: glyph)),
+      if (recent.isNotEmpty) ('recent', l.stickerRecent, recent, Icon(Ic.clock, size: Tokens.listIcon, color: glyph)),
       if (mine.isNotEmpty && widget.onMine != null)
         (
           'mine',
           l.stickerMine,
           [for (var i = 0; i < mine.length; i++) 'mine:$i'],
-          Icon(CupertinoIcons.person_crop_circle, size: Tokens.listIcon, color: glyph),
+          Icon(Ic.contacts, size: Tokens.listIcon, color: glyph),
         ),
       // 스티커 묶음 (tips 538 + 441): my sets and the ones I added.
       if (Features.emojiStickers)
@@ -289,7 +294,7 @@ class _StickerPanelState extends State<StickerPanel> {
             height: 40,
             margin: const EdgeInsets.symmetric(horizontal: 2),
             alignment: Alignment.center,
-            child: Icon(CupertinoIcons.square_stack_3d_up, size: 21, color: p.secondaryLabel),
+            child: Icon(Ic.stack, size: 21, color: p.secondaryLabel),
           ),
         ),
     ],
@@ -309,7 +314,7 @@ class _StickerPanelState extends State<StickerPanel> {
             child: Row(
               children: [
                 SizedBox(width: Tokens.space[2]),
-                Icon(CupertinoIcons.search, size: 18, color: p.secondaryLabel),
+                Icon(Ic.search, size: 18, color: p.secondaryLabel),
                 Expanded(
                   child: CupertinoTextField(
                     key: const Key('sticker-search-field'),
@@ -333,7 +338,7 @@ class _StickerPanelState extends State<StickerPanel> {
                               focus.unfocus();
                               setState(() => query = '');
                             },
-                            child: Icon(CupertinoIcons.xmark_circle_fill, size: 18, color: p.secondaryLabel),
+                            child: Icon(Ic.clear, size: 18, color: p.secondaryLabel),
                           )
                         : null,
                   ),
@@ -492,9 +497,9 @@ class _StickerPanelState extends State<StickerPanel> {
                 if (i == first && widget.onBubble != null)
                   BubbleTile(key: const Key('sticker-tile-bubble'), label: l.stickerTileBubble, onTap: widget.onBubble!),
                 if (i == first && widget.onMake != null)
-                  MakeTile(key: const Key('sticker-tile-make'), icon: CupertinoIcons.add, label: l.stickerTileMake, onTap: widget.onMake!),
+                  MakeTile(key: const Key('sticker-tile-make'), icon: Ic.plus, label: l.stickerTileMake, onTap: widget.onMake!),
                 if (i == first && widget.onMakeText != null)
-                  MakeTile(key: const Key('sticker-tile-text'), icon: CupertinoIcons.textformat, label: l.textStickerTile, onTap: widget.onMakeText!),
+                  MakeTile(key: const Key('sticker-tile-text'), icon: Ic.textAa, label: l.textStickerTile, onTap: widget.onMakeText!),
                 for (final id in sections[i].$3)
                   if (id.startsWith('mine:'))
                     GestureDetector(

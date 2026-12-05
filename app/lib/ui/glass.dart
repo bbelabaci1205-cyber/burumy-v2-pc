@@ -10,6 +10,8 @@ import '../design/tokens.dart';
 import 'common.dart';
 import 'panel.dart' show PanelScope;
 import 'scroll_edge.dart';
+import 'tab_trail.dart';
+import '../design/icons.dart';
 
 /// Frosted fill used by the round buttons and the tab bar.
 /// iOS 27: lighter glass in both modes (dark glass is lighter than in 26).
@@ -194,7 +196,7 @@ class GlassBack extends StatelessWidget {
       if (close && context.mounted && nav != Navigator.of(context, rootNavigator: true)) nav.pop();
     },
     onLongPress: onLongPress,
-    child: close ? GlassCircle.icon(context, CupertinoIcons.xmark) : GlassCircle.icon(context, CupertinoIcons.chevron_back, size: Tokens.backChevron),
+    child: close ? GlassCircle.icon(context, Ic.close) : GlassCircle.icon(context, Ic.back, size: Tokens.backChevron),
   );
 }
 
@@ -215,7 +217,7 @@ class GlassDone extends StatelessWidget {
         width: size,
         height: size,
         decoration: BoxDecoration(color: onTap == null ? p.accent.withValues(alpha: 0.35) : p.accent, shape: BoxShape.circle),
-        child: const Icon(CupertinoIcons.checkmark_alt, color: Color(0xFFFFFFFF), size: 22),
+        child: const Icon(Ic.check, color: Color(0xFFFFFFFF), size: 22),
       ),
     );
   }
@@ -376,7 +378,7 @@ class _GlassTopBarState extends State<GlassTopBar> {
         GlassCircle(
           key: const Key('back'),
           onTap: () => Navigator.of(context).maybePop(),
-          child: GlassCircle.icon(context, CupertinoIcons.chevron_back, size: Tokens.backChevron),
+          child: GlassCircle.icon(context, Ic.back, size: Tokens.backChevron),
         ),
       ...w.leading,
     ];
@@ -560,6 +562,7 @@ class FloatingTabBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = paletteOf(context);
     final pill = p.dark ? const Color(0x33FFFFFF) : const Color(0x14000000);
+    final trail = TabTrail.on && !MediaQuery.disableAnimationsOf(context);
     return Padding(
       padding: EdgeInsets.fromLTRB(edge, 0, edge, bottomGap(context)),
       child: SizedBox(
@@ -568,8 +571,12 @@ class FloatingTabBar extends StatelessWidget {
           radius: height / 2,
           child: Container(
             padding: const EdgeInsets.all(4),
-            child: Row(
+            child: Stack(
               children: [
+                // 점 꼬리 on: one pill slides between tabs (tab_trail.dart).
+                trail ? Positioned.fill(child: SlidingTabPill(index: index, count: tabs.length, color: pill, dots: p.accent, radius: (height - 8) / 2)) : const SizedBox.shrink(),
+                Row(
+                  children: [
                 for (var i = 0; i < tabs.length; i++)
                   Expanded(
                     child: GestureDetector(
@@ -580,14 +587,15 @@ class FloatingTabBar extends StatelessWidget {
                       child: AnimatedContainer(
                         duration: const Duration(milliseconds: 220),
                         curve: Curves.easeOut,
-                        decoration: BoxDecoration(color: i == index ? pill : const Color(0x00FFFFFF), borderRadius: BorderRadius.circular((height - 8) / 2)),
+                        decoration: BoxDecoration(color: i == index && !trail ? pill : const Color(0x00FFFFFF), borderRadius: BorderRadius.circular((height - 8) / 2)),
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Stack(
                               clipBehavior: Clip.none,
                               children: [
-                                Icon(i == index ? tabs[i].activeIcon : tabs[i].icon, size: Tokens.tabIcon, color: i == index ? p.accent : p.label),
+                                // iOS 27: every tab icon filled; the chosen one in the accent (Eric 2026-12-05).
+                                Icon(Ic.solid(tabs[i].activeIcon), size: Tokens.tabIcon, color: i == index ? p.accent : p.label),
                                 if (tabs[i].badge > 0)
                                   Positioned(
                                     left: Tokens.tabIcon * 0.6,
@@ -603,6 +611,8 @@ class FloatingTabBar extends StatelessWidget {
                       ),
                     ),
                   ),
+                  ],
+                ),
               ],
             ),
           ),

@@ -92,6 +92,9 @@ void main() {
   testWidgets('forwarding into saved messages remembers the source chat', (t) async {
     final (s, b) = await start(t);
     await tap(t, find.text('김민지').last);
+    // The sample chat has grown: the first message is further up.
+    await t.dragUntilVisible(find.text('안녕하세요!'), find.ancestor(of: find.text('전달된 메시지'), matching: find.byType(Scrollable)).first, const Offset(0, 300));
+    await t.pumpAndSettle();
     await t.longPress(find.text('안녕하세요!'));
     await t.pumpAndSettle();
     await tap(t, find.byKey(const Key('menu-forward')));
@@ -120,9 +123,9 @@ void main() {
     await tap(t, find.byKey(const Key('edit-row-!r1')));
     await tap(t, find.byKey(const Key('edit-row-!r2')));
     await tap(t, find.byKey(const Key('edit-delete')));
-    expect(find.byKey(const Key('list-undo-bar')), findsOneWidget);
+    expect(find.byKey(const Key('undo-countdown')), findsOneWidget);
     expect(find.text('디자인 팀'), findsNothing);
-    await tap(t, find.byKey(const Key('list-undo')));
+    await tap(t, find.byKey(const Key('undo-countdown-undo')));
     expect(find.text('디자인 팀'), findsOneWidget);
     // Read all.
     await tap(t, find.byKey(const Key('chats-menu')));

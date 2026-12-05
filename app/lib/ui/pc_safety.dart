@@ -23,6 +23,7 @@ import 'ios_route.dart';
 import 'panel.dart';
 import 'settings_kit.dart';
 import 'wide.dart';
+import '../design/icons.dart';
 
 class PcSafety {
   const PcSafety._();
@@ -74,12 +75,12 @@ class PcSafetyPage extends StatelessWidget {
     return SettingsScaffold(
       title: l.pcSafetyTitle,
       children: [
-        HeaderCard(color: Palette.tileBlue, icon: CupertinoIcons.desktopcomputer, title: l.pcSafetyTitle, body: l.pcSafetyBody),
+        HeaderCard(color: Palette.tileBlue, icon: Ic.desktop, title: l.pcSafetyTitle, body: l.pcSafetyBody),
         group(context, footer: l.pcSafetyFooter, [
           NavRow(
             key: const Key('pc-safety-pin'),
             color: Palette.tileOrange,
-            icon: CupertinoIcons.lock_fill,
+            icon: Ic.lock,
             title: l.pcSafetyPin,
             subtitle: l.pcSafetyPinWhy,
             onTap: () => PcSafety.openWindows('signinoptions'),
@@ -87,7 +88,7 @@ class PcSafetyPage extends StatelessWidget {
           NavRow(
             key: const Key('pc-safety-disk'),
             color: Palette.tileIndigo,
-            icon: CupertinoIcons.shield_lefthalf_fill,
+            icon: Ic.privacy,
             title: l.pcSafetyDisk,
             subtitle: l.pcSafetyDiskWhy,
             onTap: () => PcSafety.openWindows('deviceencryption'),
@@ -95,7 +96,7 @@ class PcSafetyPage extends StatelessWidget {
           NavRow(
             key: const Key('pc-safety-lock'),
             color: Palette.tilePurple,
-            icon: CupertinoIcons.lock_shield_fill,
+            icon: Ic.security,
             title: l.appLock,
             subtitle: l.pcSafetyLockWhy,
             onTap: () => Panel.open(context, const AppLockPage()),
@@ -103,7 +104,7 @@ class PcSafetyPage extends StatelessWidget {
           NavRow(
             key: const Key('pc-safety-notify'),
             color: Palette.tileRed,
-            icon: CupertinoIcons.bell_slash_fill,
+            icon: Ic.bellOff,
             title: l.pcSafetyNotify,
             subtitle: l.pcSafetyNotifyWhy,
             onTap: () => PcSafety.openWindows('notifications'),
@@ -111,7 +112,7 @@ class PcSafetyPage extends StatelessWidget {
           NavRow(
             key: const Key('pc-safety-clip'),
             color: Palette.tileTeal,
-            icon: CupertinoIcons.doc_on_clipboard_fill,
+            icon: Ic.clipboard,
             title: l.pcSafetyClip,
             subtitle: l.pcSafetyClipWhy,
             onTap: () => PcSafety.openWindows('clipboard'),
@@ -122,9 +123,10 @@ class PcSafetyPage extends StatelessWidget {
             PcSafety.rowPref,
             key: const Key('pc-safety-row-switch'),
             title: l.pcSafetyRowSwitch,
+            subtitle: l.pcSafetyRowSwitchDesc,
             fallback: true,
             color: Palette.tileBlue,
-            icon: CupertinoIcons.list_bullet,
+            icon: Ic.list,
           ),
         ]),
       ],
@@ -158,7 +160,7 @@ class PcSafetyRow extends StatelessWidget {
     );
     if (pick != 'hide') return;
     await s.setOn(PcSafety.rowPref, false);
-    if (context.mounted) showInfoBanner(context, l.pcSafetyTitle, l.pcSafetyRowHidden, icon: CupertinoIcons.desktopcomputer);
+    if (context.mounted) showInfoBanner(context, l.pcSafetyTitle, l.pcSafetyRowHidden, icon: Ic.desktop);
   }
 
   @override
@@ -182,7 +184,7 @@ class PcSafetyRow extends StatelessWidget {
                 shape: BoxShape.circle,
                 gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF5AC8FA), Palette.tileBlue]),
               ),
-              child: Icon(CupertinoIcons.desktopcomputer, color: const Color(0xFFFFFFFF), size: Tokens.chatAvatar * 0.46),
+              child: Icon(Ic.desktop, color: const Color(0xFFFFFFFF), size: Tokens.chatAvatar * 0.46),
             ),
             SizedBox(width: Tokens.space[2]),
             Expanded(

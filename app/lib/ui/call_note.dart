@@ -12,6 +12,7 @@ import '../core/voice.dart';
 import '../design/tokens.dart';
 import '../l10n/app_localizations.dart';
 import 'glass.dart';
+import '../design/icons.dart';
 
 const _white = Color(0xFFFFFFFF);
 
@@ -107,7 +108,7 @@ class _VoiceNotePageState extends State<VoiceNotePage> {
                 child: GlassCircle(
                   key: const Key('voice-note-close'),
                   onTap: () => Navigator.of(context).pop(false),
-                  child: const Icon(CupertinoIcons.xmark, color: _white, size: 20),
+                  child: const Icon(Ic.close, color: _white, size: 20),
                 ),
               ),
             ),

@@ -18,6 +18,7 @@ import 'ios_route.dart';
 import 'message_sheets.dart' show AccentButton, GlassSheet;
 import 'settings_kit.dart';
 import 'wide.dart';
+import '../design/icons.dart';
 
 /// Shown once, the first time the archive opens.
 const archiveIntroSeenKey = 'archive_intro_seen';
@@ -28,7 +29,7 @@ class ArchiveMenuButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GlassCircle(key: const Key('archive-more'), onTap: () => openArchiveMenu(context), child: GlassCircle.icon(context, CupertinoIcons.ellipsis));
+    return GlassCircle(key: const Key('archive-more'), onTap: () => openArchiveMenu(context), child: GlassCircle.icon(context, Ic.more));
   }
 }
 
@@ -95,7 +96,7 @@ Future<void> showArchiveIntro(BuildContext context) {
               width: 64,
               height: 64,
               decoration: BoxDecoration(color: p.accent, shape: BoxShape.circle),
-              child: const Icon(CupertinoIcons.archivebox_fill, size: 32, color: Color(0xFFFFFFFF)),
+              child: const Icon(Ic.archive, size: 32, color: Color(0xFFFFFFFF)),
             ),
           ),
           SizedBox(height: Tokens.space[2]),
@@ -105,9 +106,9 @@ Future<void> showArchiveIntro(BuildContext context) {
             style: Tokens.cardTitle.style.copyWith(color: p.label),
           ),
           SizedBox(height: Tokens.space[4]),
-          line(CupertinoIcons.archivebox, l.archiveIntro1Title, l.archiveIntro1),
-          line(CupertinoIcons.bell_slash, l.archiveIntro2Title, l.archiveIntro2),
-          line(CupertinoIcons.hand_draw, l.archiveIntro3Title, l.archiveIntro3),
+          line(Ic.archive, l.archiveIntro1Title, l.archiveIntro1),
+          line(Ic.bellOff, l.archiveIntro2Title, l.archiveIntro2),
+          line(Ic.draw, l.archiveIntro3Title, l.archiveIntro3),
           Padding(
             padding: EdgeInsets.fromLTRB(Tokens.space[3], Tokens.space[1], Tokens.space[3], Tokens.space[3]),
             child: AccentButton(key: const Key('archive-intro-ok'), text: l.okButton, onTap: () => Navigator.of(c).pop()),
@@ -127,17 +128,17 @@ class ArchiveSettingsPage extends StatelessWidget {
     return SettingsScaffold(
       title: l.archiveSettings,
       children: [
-        HeaderCard(color: Palette.tileGrey, icon: CupertinoIcons.archivebox_fill, title: l.archiveSettings, body: l.archiveSettingsInfo),
+        HeaderCard(color: Palette.tileGrey, icon: Ic.archive, title: l.archiveSettings, body: l.archiveSettingsInfo),
         group(context, header: l.archiveUnmutedHeader, footer: l.archiveUnmutedInfo, [
-          PrefSwitch(archiveKeepUnmutedKey, key: const Key('archive-keep-unmuted'), title: l.archiveKeepUnmuted),
+          PrefSwitch(archiveKeepUnmutedKey, key: const Key('archive-keep-unmuted'), title: l.archiveKeepUnmuted, subtitle: l.archiveKeepUnmutedDesc),
         ]),
         group(context, header: l.archiveFolderHeader, footer: l.archiveFolderInfo, [
-          PrefSwitch(archiveKeepFolderKey, key: const Key('archive-keep-folder'), title: l.archiveKeepFolder),
+          PrefSwitch(archiveKeepFolderKey, key: const Key('archive-keep-folder'), title: l.archiveKeepFolder, subtitle: l.archiveKeepFolderDesc),
         ]),
         // Tip 343 (already built): strangers' first chats go in, muted.
         if (Features.loginSafety)
-          group(context, header: l.archiveStrangerHeader, footer: l.strangerArchiveSub, [
-            PrefSwitch(LoginSafety.strangerArchiveKey, key: const Key('archive-strangers'), title: l.strangerArchive),
+          group(context, header: l.archiveStrangerHeader, [
+            PrefSwitch(LoginSafety.strangerArchiveKey, key: const Key('archive-strangers'), title: l.strangerArchive, subtitle: l.strangerArchiveSub),
           ]),
       ],
     );

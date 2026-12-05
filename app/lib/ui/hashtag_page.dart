@@ -30,6 +30,7 @@ import 'profile_page.dart' show SharedThumb;
 import 'search_page.dart';
 import 'stories.dart' show openStories, storyGroups, storyName;
 import 'wide.dart';
+import '../design/icons.dart';
 
 /// Opens the hashtag page. [roomId]: the chat it was tapped in (shows the
 /// 이 대화 tab). [tag] may carry "@address".
@@ -250,7 +251,7 @@ class _HashtagPageState extends State<HashtagPage> {
                 ],
               ),
             ),
-            Icon(CupertinoIcons.chevron_right, size: Tokens.listIconSmall, color: p.chevron),
+            Icon(Ic.caretRight, size: Tokens.listIconSmall, color: p.chevron),
           ],
         ),
       ),
@@ -429,7 +430,7 @@ class _HashtagPageState extends State<HashtagPage> {
             padding: EdgeInsets.symmetric(horizontal: Tokens.space[3]),
             child: Row(
               children: [
-                Icon(CupertinoIcons.number, size: Tokens.listIconSmall, color: p.secondaryLabel),
+                Icon(Ic.hash, size: Tokens.listIconSmall, color: p.secondaryLabel),
                 SizedBox(width: Tokens.space[1]),
                 Expanded(
                   child: Text(

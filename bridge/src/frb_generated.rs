@@ -40,7 +40,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1687083627;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1614656433;
 
 // Section: executor
 
@@ -102,6 +102,123 @@ fn wire__crate__api__device__BurumyDevice_accept_verification_impl(
                             api_flow_id,
                         )
                         .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__device__BurumyDevice_account_appeal_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "BurumyDevice_account_appeal",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<BurumyDevice>,
+            >>::sse_decode(&mut deserializer);
+            let api_text = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_that_guard =
+                                        Some(api_that.lockable_decode_async_ref().await)
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok = crate::api::device::BurumyDevice::account_appeal(
+                            &*api_that_guard,
+                            api_text,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__device__BurumyDevice_account_standing_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "BurumyDevice_account_standing",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<BurumyDevice>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_that_guard =
+                                        Some(api_that.lockable_decode_async_ref().await)
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok =
+                            crate::api::device::BurumyDevice::account_standing(&*api_that_guard)
+                                .await?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -8967,6 +9084,66 @@ fn wire__crate__api__device__BurumyDevice_public_posts_impl(
         },
     )
 }
+fn wire__crate__api__device__BurumyDevice_quiet_close_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "BurumyDevice_quiet_close",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<BurumyDevice>,
+            >>::sse_decode(&mut deserializer);
+            let api_fast = <bool>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_that_guard =
+                                        Some(api_that.lockable_decode_async_ref().await)
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok = crate::api::device::BurumyDevice::quiet_close(
+                            &*api_that_guard,
+                            api_fast,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__device__BurumyDevice_quiet_lists_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -12470,6 +12647,63 @@ fn wire__crate__api__device__BurumyDevice_send_voice_impl(
                             api_waveform,
                         )
                         .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__device__BurumyDevice_service_notice_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "BurumyDevice_service_notice",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<BurumyDevice>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_that_guard =
+                                        Some(api_that.lockable_decode_async_ref().await)
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok =
+                            crate::api::device::BurumyDevice::service_notice(&*api_that_guard)
+                                .await?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -17060,6 +17294,76 @@ fn wire__crate__api__device__init_app_impl(
         },
     )
 }
+fn wire__crate__api__device__local_new_phone_finish_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "local_new_phone_finish",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let output_ok = crate::api::device::local_new_phone_finish().await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__device__local_new_phone_qr_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "local_new_phone_qr",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let output_ok = crate::api::device::local_new_phone_qr().await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__device__local_world_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -17268,6 +17572,45 @@ fn wire__crate__api__lock__lock_set_extra_impl(
                         let output_ok = crate::api::lock::lock_set_extra(
                             api_file, api_normal, api_role, api_pw,
                         )?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__lock__lock_set_note_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "lock_set_note",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_file = <String>::sse_decode(&mut deserializer);
+            let api_pw = <String>::sse_decode(&mut deserializer);
+            let api_role = <String>::sse_decode(&mut deserializer);
+            let api_note = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok =
+                            crate::api::lock::lock_set_note(api_file, api_pw, api_role, api_note)?;
                         std::result::Result::Ok(output_ok)
                     })(),
                 )
@@ -18467,11 +18810,13 @@ impl SseDecode for crate::api::lock::LockOutcome {
         let mut var_role = <Option<String>>::sse_decode(deserializer);
         let mut var_fails = <u32>::sse_decode(deserializer);
         let mut var_wipe = <bool>::sse_decode(deserializer);
+        let mut var_note = <String>::sse_decode(deserializer);
         return crate::api::lock::LockOutcome {
             file: var_file,
             role: var_role,
             fails: var_fails,
             wipe: var_wipe,
+            note: var_note,
         };
     }
 }
@@ -18655,6 +19000,30 @@ impl SseDecode for Option<crate::api::device::PollRow> {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<crate::api::device::PollRow>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::device::ServiceNoticeRow> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::device::ServiceNoticeRow>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::device::StandingRow> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::device::StandingRow>::sse_decode(deserializer));
         } else {
             return None;
         }
@@ -18954,6 +19323,20 @@ impl SseDecode for crate::api::device::RoomLinkRow {
     }
 }
 
+impl SseDecode for crate::api::device::ServiceNoticeRow {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_text = <String>::sse_decode(deserializer);
+        let mut var_kind = <String>::sse_decode(deserializer);
+        let mut var_until = <u64>::sse_decode(deserializer);
+        return crate::api::device::ServiceNoticeRow {
+            text: var_text,
+            kind: var_kind,
+            until: var_until,
+        };
+    }
+}
+
 impl SseDecode for crate::api::device::SignalRow {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -18970,6 +19353,26 @@ impl SseDecode for crate::api::device::SignalRow {
             kind: var_kind,
             data: var_data,
             ts: var_ts,
+        };
+    }
+}
+
+impl SseDecode for crate::api::device::StandingRow {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_paused = <bool>::sse_decode(deserializer);
+        let mut var_until = <u64>::sse_decode(deserializer);
+        let mut var_why = <String>::sse_decode(deserializer);
+        let mut var_appeal = <String>::sse_decode(deserializer);
+        let mut var_answer = <String>::sse_decode(deserializer);
+        let mut var_appealAfter = <u64>::sse_decode(deserializer);
+        return crate::api::device::StandingRow {
+            paused: var_paused,
+            until: var_until,
+            why: var_why,
+            appeal: var_appeal,
+            answer: var_answer,
+            appeal_after: var_appealAfter,
         };
     }
 }
@@ -19121,1396 +19524,1425 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        2 => wire__crate__api__device__BurumyDevice_add_checklist_item_impl(
+        2 => wire__crate__api__device__BurumyDevice_account_appeal_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        3 => wire__crate__api__device__BurumyDevice_add_poll_option_impl(
+        3 => wire__crate__api__device__BurumyDevice_account_standing_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        4 => wire__crate__api__device__BurumyDevice_add_to_community_impl(
+        4 => wire__crate__api__device__BurumyDevice_add_checklist_item_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        5 => wire__crate__api__device__BurumyDevice_address_free_impl(
+        5 => wire__crate__api__device__BurumyDevice_add_poll_option_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        6 => wire__crate__api__device__BurumyDevice_answer_call_impl(
+        6 => wire__crate__api__device__BurumyDevice_add_to_community_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        7 => wire__crate__api__device__BurumyDevice_answer_card_impl(
+        7 => wire__crate__api__device__BurumyDevice_address_free_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        8 => wire__crate__api__device__BurumyDevice_answer_join_request_impl(
+        8 => wire__crate__api__device__BurumyDevice_answer_call_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        9 => wire__crate__api__device__BurumyDevice_answer_meetup_impl(
+        9 => wire__crate__api__device__BurumyDevice_answer_card_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        10 => wire__crate__api__device__BurumyDevice_banned_impl(port, ptr, rust_vec_len, data_len),
-        11 => wire__crate__api__device__BurumyDevice_bio_of_impl(port, ptr, rust_vec_len, data_len),
-        12 => wire__crate__api__device__BurumyDevice_blob_impl(port, ptr, rust_vec_len, data_len),
-        13 => wire__crate__api__device__BurumyDevice_block_impl(port, ptr, rust_vec_len, data_len),
-        14 => {
+        10 => wire__crate__api__device__BurumyDevice_answer_join_request_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        11 => wire__crate__api__device__BurumyDevice_answer_meetup_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        12 => wire__crate__api__device__BurumyDevice_banned_impl(port, ptr, rust_vec_len, data_len),
+        13 => wire__crate__api__device__BurumyDevice_bio_of_impl(port, ptr, rust_vec_len, data_len),
+        14 => wire__crate__api__device__BurumyDevice_blob_impl(port, ptr, rust_vec_len, data_len),
+        15 => wire__crate__api__device__BurumyDevice_block_impl(port, ptr, rust_vec_len, data_len),
+        16 => {
             wire__crate__api__device__BurumyDevice_blocked_impl(port, ptr, rust_vec_len, data_len)
         }
-        15 => wire__crate__api__device__BurumyDevice_cached_messages_impl(
+        17 => wire__crate__api__device__BurumyDevice_cached_messages_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        16 => {
+        18 => {
             wire__crate__api__device__BurumyDevice_call_ask_impl(port, ptr, rust_vec_len, data_len)
         }
-        17 => {
+        19 => {
             wire__crate__api__device__BurumyDevice_call_log_impl(port, ptr, rust_vec_len, data_len)
         }
-        18 => wire__crate__api__device__BurumyDevice_call_state_impl(
+        20 => wire__crate__api__device__BurumyDevice_call_state_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        19 => wire__crate__api__device__BurumyDevice_call_waiting_impl(
+        21 => wire__crate__api__device__BurumyDevice_call_waiting_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        20 => {
+        22 => {
             wire__crate__api__device__BurumyDevice_can_post_impl(port, ptr, rust_vec_len, data_len)
         }
-        21 => wire__crate__api__device__BurumyDevice_cancel_download_impl(
+        23 => wire__crate__api__device__BurumyDevice_cancel_download_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        22 => wire__crate__api__device__BurumyDevice_cancel_meetup_impl(
+        24 => wire__crate__api__device__BurumyDevice_cancel_meetup_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        23 => wire__crate__api__device__BurumyDevice_cancel_verification_impl(
+        25 => wire__crate__api__device__BurumyDevice_cancel_verification_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        24 => wire__crate__api__device__BurumyDevice_card_answers_impl(
+        26 => wire__crate__api__device__BurumyDevice_card_answers_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        25 => wire__crate__api__device__BurumyDevice_change_password_impl(
+        27 => wire__crate__api__device__BurumyDevice_change_password_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        26 => {
+        28 => {
             wire__crate__api__device__BurumyDevice_chat_list_impl(port, ptr, rust_vec_len, data_len)
         }
-        27 => wire__crate__api__device__BurumyDevice_check_send_as_proof_impl(
+        29 => wire__crate__api__device__BurumyDevice_check_send_as_proof_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        28 => wire__crate__api__device__BurumyDevice_close_card_impl(
+        30 => wire__crate__api__device__BurumyDevice_close_card_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        29 => wire__crate__api__device__BurumyDevice_close_poll_impl(
+        31 => wire__crate__api__device__BurumyDevice_close_poll_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        30 => wire__crate__api__device__BurumyDevice_comment_post_impl(
+        32 => wire__crate__api__device__BurumyDevice_comment_post_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        31 => wire__crate__api__device__BurumyDevice_communities_impl(
+        33 => wire__crate__api__device__BurumyDevice_communities_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        32 => wire__crate__api__device__BurumyDevice_confirm_sas_impl(
+        34 => wire__crate__api__device__BurumyDevice_confirm_sas_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        33 => {
+        35 => {
             wire__crate__api__device__BurumyDevice_contacts_impl(port, ptr, rust_vec_len, data_len)
         }
-        34 => wire__crate__api__device__BurumyDevice_create_card_impl(
+        36 => wire__crate__api__device__BurumyDevice_create_card_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        35 => wire__crate__api__device__BurumyDevice_create_checklist_impl(
+        37 => wire__crate__api__device__BurumyDevice_create_checklist_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        36 => wire__crate__api__device__BurumyDevice_create_community_impl(
+        38 => wire__crate__api__device__BurumyDevice_create_community_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        37 => {
+        39 => {
             wire__crate__api__device__BurumyDevice_create_dm_impl(port, ptr, rust_vec_len, data_len)
         }
-        38 => wire__crate__api__device__BurumyDevice_create_dm_keyed_impl(
+        40 => wire__crate__api__device__BurumyDevice_create_dm_keyed_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        39 => wire__crate__api__device__BurumyDevice_create_group_impl(
+        41 => wire__crate__api__device__BurumyDevice_create_group_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        40 => wire__crate__api__device__BurumyDevice_create_meetup_impl(
+        42 => wire__crate__api__device__BurumyDevice_create_meetup_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        41 => wire__crate__api__device__BurumyDevice_create_poll_impl(
+        43 => wire__crate__api__device__BurumyDevice_create_poll_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        42 => {
+        44 => {
             wire__crate__api__device__BurumyDevice_decline_impl(port, ptr, rust_vec_len, data_len)
         }
-        43 => wire__crate__api__device__BurumyDevice_decline_blocked_impl(
+        45 => wire__crate__api__device__BurumyDevice_decline_blocked_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        44 => wire__crate__api__device__BurumyDevice_delete_account_impl(
+        46 => wire__crate__api__device__BurumyDevice_delete_account_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        45 => wire__crate__api__device__BurumyDevice_delete_comment_impl(
+        47 => wire__crate__api__device__BurumyDevice_delete_comment_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        46 => wire__crate__api__device__BurumyDevice_delete_community_impl(
+        48 => wire__crate__api__device__BurumyDevice_delete_community_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        47 => wire__crate__api__device__BurumyDevice_delete_for_both_impl(
+        49 => wire__crate__api__device__BurumyDevice_delete_for_both_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        48 => wire__crate__api__device__BurumyDevice_delete_invite_link_impl(
+        50 => wire__crate__api__device__BurumyDevice_delete_invite_link_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        49 => wire__crate__api__device__BurumyDevice_delete_message_impl(
+        51 => wire__crate__api__device__BurumyDevice_delete_message_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        50 => wire__crate__api__device__BurumyDevice_delete_story_impl(
+        52 => wire__crate__api__device__BurumyDevice_delete_story_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        51 => {
+        53 => {
             wire__crate__api__device__BurumyDevice_devices_impl(port, ptr, rust_vec_len, data_len)
         }
-        52 => wire__crate__api__device__BurumyDevice_download_encrypted_impl(
+        54 => wire__crate__api__device__BurumyDevice_download_encrypted_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        53 => wire__crate__api__device__BurumyDevice_download_file_impl(
+        55 => wire__crate__api__device__BurumyDevice_download_file_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        54 => wire__crate__api__device__BurumyDevice_download_file_cached_impl(
+        56 => wire__crate__api__device__BurumyDevice_download_file_cached_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        55 => wire__crate__api__device__BurumyDevice_download_secret_impl(
+        57 => wire__crate__api__device__BurumyDevice_download_secret_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        56 => {
+        58 => {
             wire__crate__api__device__BurumyDevice_drop_blob_impl(port, ptr, rust_vec_len, data_len)
         }
-        57 => wire__crate__api__device__BurumyDevice_earlier_file_impl(
+        59 => wire__crate__api__device__BurumyDevice_earlier_file_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        58 => wire__crate__api__device__BurumyDevice_earlier_messages_impl(
+        60 => wire__crate__api__device__BurumyDevice_earlier_messages_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        59 => wire__crate__api__device__BurumyDevice_edit_impl(port, ptr, rust_vec_len, data_len),
-        60 => wire__crate__api__device__BurumyDevice_edit_invite_link_impl(
+        61 => wire__crate__api__device__BurumyDevice_edit_impl(port, ptr, rust_vec_len, data_len),
+        62 => wire__crate__api__device__BurumyDevice_edit_invite_link_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        61 => wire__crate__api__device__BurumyDevice_edit_media_impl(
+        63 => wire__crate__api__device__BurumyDevice_edit_media_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        62 => wire__crate__api__device__BurumyDevice_edit_story_impl(
+        64 => wire__crate__api__device__BurumyDevice_edit_story_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        63 => wire__crate__api__device__BurumyDevice_emoji_status_of_impl(
+        65 => wire__crate__api__device__BurumyDevice_emoji_status_of_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        64 => wire__crate__api__device__BurumyDevice_enable_recovery_impl(
+        66 => wire__crate__api__device__BurumyDevice_enable_recovery_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        65 => wire__crate__api__device__BurumyDevice_erase_everything_impl(
+        67 => wire__crate__api__device__BurumyDevice_erase_everything_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        66 => {
+        68 => {
             wire__crate__api__device__BurumyDevice_feed_like_impl(port, ptr, rust_vec_len, data_len)
         }
-        67 => wire__crate__api__device__BurumyDevice_feed_likes_impl(
+        69 => wire__crate__api__device__BurumyDevice_feed_likes_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        68 => wire__crate__api__device__BurumyDevice_forget_file_impl(
+        70 => wire__crate__api__device__BurumyDevice_forget_file_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        69 => {
+        71 => {
             wire__crate__api__device__BurumyDevice_forward_impl(port, ptr, rust_vec_len, data_len)
         }
-        70 => wire__crate__api__device__BurumyDevice_gate_check_impl(
+        72 => wire__crate__api__device__BurumyDevice_gate_check_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        71 => wire__crate__api__device__BurumyDevice_gate_helper_state_impl(
+        73 => wire__crate__api__device__BurumyDevice_gate_helper_state_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        72 => {
+        74 => {
             wire__crate__api__device__BurumyDevice_gate_log_impl(port, ptr, rust_vec_len, data_len)
         }
-        73 => wire__crate__api__device__BurumyDevice_gate_questions_impl(
+        75 => wire__crate__api__device__BurumyDevice_gate_questions_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        74 => wire__crate__api__device__BurumyDevice_group_receipts_impl(
+        76 => wire__crate__api__device__BurumyDevice_group_receipts_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        75 => wire__crate__api__device__BurumyDevice_hangup_call_impl(
+        77 => wire__crate__api__device__BurumyDevice_hangup_call_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        76 => wire__crate__api__device__BurumyDevice_has_recovery_impl(
+        78 => wire__crate__api__device__BurumyDevice_has_recovery_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        77 => wire__crate__api__device__BurumyDevice_hide_active_impl(
+        79 => wire__crate__api__device__BurumyDevice_hide_active_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        78 => wire__crate__api__device__BurumyDevice_hide_marked_messages_impl(
+        80 => wire__crate__api__device__BurumyDevice_hide_marked_messages_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        79 => wire__crate__api__device__BurumyDevice_history_backup_impl(
+        81 => wire__crate__api__device__BurumyDevice_history_backup_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        80 => wire__crate__api__device__BurumyDevice_history_backup_now_impl(
+        82 => wire__crate__api__device__BurumyDevice_history_backup_now_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        81 => wire__crate__api__device__BurumyDevice_imported_messages_impl(
+        83 => wire__crate__api__device__BurumyDevice_imported_messages_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        82 => wire__crate__api__device__BurumyDevice_invitations_impl(
+        84 => wire__crate__api__device__BurumyDevice_invitations_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        83 => wire__crate__api__device__BurumyDevice_invite_links_impl(
+        85 => wire__crate__api__device__BurumyDevice_invite_links_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        84 => wire__crate__api__device__BurumyDevice_invite_users_impl(
+        86 => wire__crate__api__device__BurumyDevice_invite_users_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        86 => wire__crate__api__device__BurumyDevice_invites_blocked_impl(
+        88 => wire__crate__api__device__BurumyDevice_invites_blocked_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        87 => wire__crate__api__device__BurumyDevice_is_channel_impl(
+        89 => wire__crate__api__device__BurumyDevice_is_channel_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        89 => wire__crate__api__device__BurumyDevice_is_user_verified_impl(
+        91 => wire__crate__api__device__BurumyDevice_is_user_verified_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        90 => wire__crate__api__device__BurumyDevice_join_impl(port, ptr, rust_vec_len, data_len),
-        91 => wire__crate__api__device__BurumyDevice_join_community_chat_impl(
+        92 => wire__crate__api__device__BurumyDevice_join_impl(port, ptr, rust_vec_len, data_len),
+        93 => wire__crate__api__device__BurumyDevice_join_community_chat_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        92 => {
+        94 => {
             wire__crate__api__device__BurumyDevice_join_link_impl(port, ptr, rust_vec_len, data_len)
         }
-        93 => wire__crate__api__device__BurumyDevice_join_link_with_impl(
+        95 => wire__crate__api__device__BurumyDevice_join_link_with_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        94 => wire__crate__api__device__BurumyDevice_join_requests_impl(
+        96 => wire__crate__api__device__BurumyDevice_join_requests_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        95 => wire__crate__api__device__BurumyDevice_knock_state_impl(
+        97 => wire__crate__api__device__BurumyDevice_knock_state_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        96 => wire__crate__api__device__BurumyDevice_leave_impl(port, ptr, rust_vec_len, data_len),
-        97 => wire__crate__api__device__BurumyDevice_leave_community_impl(
+        98 => wire__crate__api__device__BurumyDevice_leave_impl(port, ptr, rust_vec_len, data_len),
+        99 => wire__crate__api__device__BurumyDevice_leave_community_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        98 => wire__crate__api__device__BurumyDevice_link_finish_impl(
+        100 => wire__crate__api__device__BurumyDevice_link_finish_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        99 => wire__crate__api__device__BurumyDevice_link_previews_enabled_impl(
+        101 => wire__crate__api__device__BurumyDevice_link_previews_enabled_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        100 => wire__crate__api__device__BurumyDevice_link_request_impl(
+        102 => wire__crate__api__device__BurumyDevice_link_request_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        101 => {
+        103 => {
             wire__crate__api__device__BurumyDevice_link_send_impl(port, ptr, rust_vec_len, data_len)
         }
-        102 => wire__crate__api__device__BurumyDevice_live_video_impl(
+        104 => wire__crate__api__device__BurumyDevice_live_video_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        103 => wire__crate__api__device__BurumyDevice_lock_my_pcs_impl(
+        105 => wire__crate__api__device__BurumyDevice_lock_my_pcs_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        104 => wire__crate__api__device__BurumyDevice_log_out_devices_impl(
+        106 => wire__crate__api__device__BurumyDevice_log_out_devices_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        105 => wire__crate__api__device__BurumyDevice_login_impl(port, ptr, rust_vec_len, data_len),
-        106 => wire__crate__api__device__BurumyDevice_login_password_is_impl(
+        107 => wire__crate__api__device__BurumyDevice_login_impl(port, ptr, rust_vec_len, data_len),
+        108 => wire__crate__api__device__BurumyDevice_login_password_is_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        107 => wire__crate__api__device__BurumyDevice_login_token_impl(
+        109 => wire__crate__api__device__BurumyDevice_login_token_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        108 => {
+        110 => {
             wire__crate__api__device__BurumyDevice_logout_impl(port, ptr, rust_vec_len, data_len)
         }
-        109 => wire__crate__api__device__BurumyDevice_main_link_uses_impl(
+        111 => wire__crate__api__device__BurumyDevice_main_link_uses_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        110 => wire__crate__api__device__BurumyDevice_make_invite_link_impl(
+        112 => wire__crate__api__device__BurumyDevice_make_invite_link_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        111 => wire__crate__api__device__BurumyDevice_mark_checklist_impl(
+        113 => wire__crate__api__device__BurumyDevice_mark_checklist_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        112 => wire__crate__api__device__BurumyDevice_mark_for_delete_impl(
+        114 => wire__crate__api__device__BurumyDevice_mark_for_delete_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        113 => wire__crate__api__device__BurumyDevice_mark_for_hide_impl(
+        115 => wire__crate__api__device__BurumyDevice_mark_for_hide_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        114 => {
+        116 => {
             wire__crate__api__device__BurumyDevice_mark_read_impl(port, ptr, rust_vec_len, data_len)
         }
-        115 => wire__crate__api__device__BurumyDevice_marked_messages_impl(
+        117 => wire__crate__api__device__BurumyDevice_marked_messages_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        116 => wire__crate__api__device__BurumyDevice_member_tags_impl(
+        118 => wire__crate__api__device__BurumyDevice_member_tags_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        117 => {
+        119 => {
             wire__crate__api__device__BurumyDevice_members_impl(port, ptr, rust_vec_len, data_len)
         }
-        118 => {
+        120 => {
             wire__crate__api__device__BurumyDevice_messages_impl(port, ptr, rust_vec_len, data_len)
         }
-        119 => wire__crate__api__device__BurumyDevice_my_find_code_impl(
+        121 => wire__crate__api__device__BurumyDevice_my_find_code_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        120 => {
+        122 => {
             wire__crate__api__device__BurumyDevice_my_keys_impl(port, ptr, rust_vec_len, data_len)
         }
-        121 => {
+        123 => {
             wire__crate__api__device__BurumyDevice_my_name_impl(port, ptr, rust_vec_len, data_len)
         }
-        122 => {
+        124 => {
             wire__crate__api__device__BurumyDevice_my_pcs_impl(port, ptr, rust_vec_len, data_len)
         }
-        123 => {
+        125 => {
             wire__crate__api__device__BurumyDevice_my_photo_impl(port, ptr, rust_vec_len, data_len)
         }
-        124 => {
+        126 => {
             wire__crate__api__device__BurumyDevice_my_role_impl(port, ptr, rust_vec_len, data_len)
         }
-        125 => wire__crate__api__device__BurumyDevice_name_check_impl(
+        127 => wire__crate__api__device__BurumyDevice_name_check_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        126 => wire__crate__api__device__BurumyDevice_name_colors_impl(
+        128 => wire__crate__api__device__BurumyDevice_name_colors_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        127 => wire__crate__api__device__BurumyDevice_new_private_link_impl(
+        129 => wire__crate__api__device__BurumyDevice_new_private_link_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        128 => wire__crate__api__device__BurumyDevice_notice_text_hidden_impl(
+        130 => wire__crate__api__device__BurumyDevice_notice_text_hidden_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        129 => wire__crate__api__device__BurumyDevice_notifications_impl(
+        131 => wire__crate__api__device__BurumyDevice_notifications_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        130 => wire__crate__api__device__BurumyDevice_open_impl(port, ptr, rust_vec_len, data_len),
-        131 => wire__crate__api__device__BurumyDevice_open_article_impl(
+        132 => wire__crate__api__device__BurumyDevice_open_impl(port, ptr, rust_vec_len, data_len),
+        133 => wire__crate__api__device__BurumyDevice_open_article_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        132 => wire__crate__api__device__BurumyDevice_open_view_once_impl(
+        134 => wire__crate__api__device__BurumyDevice_open_view_once_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        133 => wire__crate__api__device__BurumyDevice_openid_token_impl(
-            port,
-            ptr,
-            rust_vec_len,
-            data_len,
-        ),
-        134 => {
-            wire__crate__api__device__BurumyDevice_pc_hidden_impl(port, ptr, rust_vec_len, data_len)
-        }
-        135 => wire__crate__api__device__BurumyDevice_peek_address_impl(
+        135 => wire__crate__api__device__BurumyDevice_openid_token_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
         136 => {
+            wire__crate__api__device__BurumyDevice_pc_hidden_impl(port, ptr, rust_vec_len, data_len)
+        }
+        137 => wire__crate__api__device__BurumyDevice_peek_address_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        138 => {
             wire__crate__api__device__BurumyDevice_peer_keys_impl(port, ptr, rust_vec_len, data_len)
         }
-        137 => wire__crate__api__device__BurumyDevice_pending_bubbles_impl(
+        139 => wire__crate__api__device__BurumyDevice_pending_bubbles_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        138 => wire__crate__api__device__BurumyDevice_pin_impl(port, ptr, rust_vec_len, data_len),
-        140 => wire__crate__api__device__BurumyDevice_poll_photo_impl(
+        140 => wire__crate__api__device__BurumyDevice_pin_impl(port, ptr, rust_vec_len, data_len),
+        142 => wire__crate__api__device__BurumyDevice_poll_photo_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        141 => wire__crate__api__device__BurumyDevice_post_comments_impl(
+        143 => wire__crate__api__device__BurumyDevice_post_comments_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        142 => wire__crate__api__device__BurumyDevice_post_stories_impl(
+        144 => wire__crate__api__device__BurumyDevice_post_stories_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        143 => wire__crate__api__device__BurumyDevice_post_story_impl(
+        145 => wire__crate__api__device__BurumyDevice_post_story_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        144 => wire__crate__api__device__BurumyDevice_preview_image_impl(
+        146 => wire__crate__api__device__BurumyDevice_preview_image_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        145 => wire__crate__api__device__BurumyDevice_privacy_json_impl(
+        147 => wire__crate__api__device__BurumyDevice_privacy_json_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        146 => wire__crate__api__device__BurumyDevice_profile_of_impl(
+        148 => wire__crate__api__device__BurumyDevice_profile_of_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        147 => wire__crate__api__device__BurumyDevice_public_posts_impl(
+        149 => wire__crate__api__device__BurumyDevice_public_posts_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        148 => wire__crate__api__device__BurumyDevice_quiet_lists_impl(
+        150 => wire__crate__api__device__BurumyDevice_quiet_close_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        149 => wire__crate__api__device__BurumyDevice_react_impl(port, ptr, rust_vec_len, data_len),
-        150 => wire__crate__api__device__BurumyDevice_read_receipt_impl(
+        151 => wire__crate__api__device__BurumyDevice_quiet_lists_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        151 => wire__crate__api__device__BurumyDevice_read_until_impl(
+        152 => wire__crate__api__device__BurumyDevice_react_impl(port, ptr, rust_vec_len, data_len),
+        153 => wire__crate__api__device__BurumyDevice_read_receipt_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        152 => {
+        154 => wire__crate__api__device__BurumyDevice_read_until_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        155 => {
             wire__crate__api__device__BurumyDevice_recover_impl(port, ptr, rust_vec_len, data_len)
         }
-        153 => wire__crate__api__device__BurumyDevice_recover_all_impl(
+        156 => wire__crate__api__device__BurumyDevice_recover_all_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        154 => {
+        157 => {
             wire__crate__api__device__BurumyDevice_register_impl(port, ptr, rust_vec_len, data_len)
         }
-        155 => wire__crate__api__device__BurumyDevice_release_hidden_impl(
+        158 => wire__crate__api__device__BurumyDevice_release_hidden_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        156 => wire__crate__api__device__BurumyDevice_remember_find_code_impl(
+        159 => wire__crate__api__device__BurumyDevice_remember_find_code_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        157 => wire__crate__api__device__BurumyDevice_remove_from_community_impl(
+        160 => wire__crate__api__device__BurumyDevice_remove_from_community_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        158 => wire__crate__api__device__BurumyDevice_remove_link_impl(
+        161 => wire__crate__api__device__BurumyDevice_remove_link_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        159 => wire__crate__api__device__BurumyDevice_remove_member_impl(
+        162 => wire__crate__api__device__BurumyDevice_remove_member_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        160 => wire__crate__api__device__BurumyDevice_reply_impl(port, ptr, rust_vec_len, data_len),
-        161 => wire__crate__api__device__BurumyDevice_reply_in_thread_impl(
+        163 => wire__crate__api__device__BurumyDevice_reply_impl(port, ptr, rust_vec_len, data_len),
+        164 => wire__crate__api__device__BurumyDevice_reply_in_thread_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        162 => wire__crate__api__device__BurumyDevice_reply_quote_impl(
+        165 => wire__crate__api__device__BurumyDevice_reply_quote_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        163 => wire__crate__api__device__BurumyDevice_report_message_impl(
+        166 => wire__crate__api__device__BurumyDevice_report_message_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        164 => wire__crate__api__device__BurumyDevice_request_user_verification_impl(
+        167 => wire__crate__api__device__BurumyDevice_request_user_verification_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        165 => wire__crate__api__device__BurumyDevice_reset_hidden_impl(
+        168 => wire__crate__api__device__BurumyDevice_reset_hidden_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        166 => wire__crate__api__device__BurumyDevice_reshare_room_photo_impl(
+        169 => wire__crate__api__device__BurumyDevice_reshare_room_photo_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        167 => {
+        170 => {
             wire__crate__api__device__BurumyDevice_restore_impl(port, ptr, rust_vec_len, data_len)
         }
-        168 => wire__crate__api__device__BurumyDevice_restore_invite_link_impl(
+        171 => wire__crate__api__device__BurumyDevice_restore_invite_link_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        169 => wire__crate__api__device__BurumyDevice_revoke_invite_link_impl(
+        172 => wire__crate__api__device__BurumyDevice_revoke_invite_link_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        170 => wire__crate__api__device__BurumyDevice_ringing_calls_impl(
+        173 => wire__crate__api__device__BurumyDevice_ringing_calls_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        171 => wire__crate__api__device__BurumyDevice_room_about_impl(
+        174 => wire__crate__api__device__BurumyDevice_room_about_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        172 => wire__crate__api__device__BurumyDevice_room_config_impl(
+        175 => wire__crate__api__device__BurumyDevice_room_config_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        173 => {
+        176 => {
             wire__crate__api__device__BurumyDevice_room_link_impl(port, ptr, rust_vec_len, data_len)
         }
-        174 => wire__crate__api__device__BurumyDevice_room_member_photo_impl(
+        177 => wire__crate__api__device__BurumyDevice_room_member_photo_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        175 => wire__crate__api__device__BurumyDevice_room_photo_impl(
+        178 => wire__crate__api__device__BurumyDevice_room_photo_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        176 => wire__crate__api__device__BurumyDevice_room_switch_impl(
+        179 => wire__crate__api__device__BurumyDevice_room_switch_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        177 => wire__crate__api__device__BurumyDevice_run_due_leaves_impl(
+        180 => wire__crate__api__device__BurumyDevice_run_due_leaves_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        178 => wire__crate__api__device__BurumyDevice_run_expiry_impl(
+        181 => wire__crate__api__device__BurumyDevice_run_expiry_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        179 => {
+        182 => {
             wire__crate__api__device__BurumyDevice_sas_emoji_impl(port, ptr, rust_vec_len, data_len)
         }
-        180 => {
+        183 => {
             wire__crate__api__device__BurumyDevice_save_blob_impl(port, ptr, rust_vec_len, data_len)
         }
-        181 => wire__crate__api__device__BurumyDevice_saved_room_impl(
+        184 => wire__crate__api__device__BurumyDevice_saved_room_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        182 => wire__crate__api__device__BurumyDevice_search_all_impl(
+        185 => wire__crate__api__device__BurumyDevice_search_all_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        183 => wire__crate__api__device__BurumyDevice_search_messages_impl(
+        186 => wire__crate__api__device__BurumyDevice_search_messages_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        184 => wire__crate__api__device__BurumyDevice_search_people_impl(
+        187 => wire__crate__api__device__BurumyDevice_search_people_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        185 => wire__crate__api__device__BurumyDevice_search_public_impl(
+        188 => wire__crate__api__device__BurumyDevice_search_public_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        186 => wire__crate__api__device__BurumyDevice_send_article_impl(
+        189 => wire__crate__api__device__BurumyDevice_send_article_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        187 => wire__crate__api__device__BurumyDevice_send_bubble_impl(
+        190 => wire__crate__api__device__BurumyDevice_send_bubble_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        188 => wire__crate__api__device__BurumyDevice_send_contact_impl(
+        191 => wire__crate__api__device__BurumyDevice_send_contact_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        189 => {
+        192 => {
             wire__crate__api__device__BurumyDevice_send_file_impl(port, ptr, rust_vec_len, data_len)
         }
-        190 => wire__crate__api__device__BurumyDevice_send_file_captioned_impl(
+        193 => wire__crate__api__device__BurumyDevice_send_file_captioned_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        191 => wire__crate__api__device__BurumyDevice_send_file_opts_impl(
+        194 => wire__crate__api__device__BurumyDevice_send_file_opts_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        192 => wire__crate__api__device__BurumyDevice_send_history_impl(
+        195 => wire__crate__api__device__BurumyDevice_send_history_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        193 => wire__crate__api__device__BurumyDevice_send_live_location_impl(
+        196 => wire__crate__api__device__BurumyDevice_send_live_location_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        194 => wire__crate__api__device__BurumyDevice_send_live_photo_impl(
+        197 => wire__crate__api__device__BurumyDevice_send_live_photo_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        195 => wire__crate__api__device__BurumyDevice_send_location_impl(
+        198 => wire__crate__api__device__BurumyDevice_send_location_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        196 => wire__crate__api__device__BurumyDevice_send_my_draft_impl(
+        199 => wire__crate__api__device__BurumyDevice_send_my_draft_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        197 => wire__crate__api__device__BurumyDevice_send_signal_impl(
+        200 => wire__crate__api__device__BurumyDevice_send_signal_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        198 => wire__crate__api__device__BurumyDevice_send_sticker_impl(
+        201 => wire__crate__api__device__BurumyDevice_send_sticker_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        199 => {
+        202 => {
             wire__crate__api__device__BurumyDevice_send_text_impl(port, ptr, rust_vec_len, data_len)
         }
-        200 => wire__crate__api__device__BurumyDevice_send_text_link_impl(
+        203 => wire__crate__api__device__BurumyDevice_send_text_link_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        201 => wire__crate__api__device__BurumyDevice_send_text_quietly_impl(
+        204 => wire__crate__api__device__BurumyDevice_send_text_quietly_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        202 => wire__crate__api__device__BurumyDevice_send_view_once_impl(
+        205 => wire__crate__api__device__BurumyDevice_send_view_once_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        203 => wire__crate__api__device__BurumyDevice_send_voice_impl(
+        206 => wire__crate__api__device__BurumyDevice_send_voice_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        206 => {
+        207 => wire__crate__api__device__BurumyDevice_service_notice_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        210 => {
             wire__crate__api__device__BurumyDevice_set_admin_impl(port, ptr, rust_vec_len, data_len)
         }
-        207 => wire__crate__api__device__BurumyDevice_set_banned_impl(
+        211 => wire__crate__api__device__BurumyDevice_set_banned_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        208 => wire__crate__api__device__BurumyDevice_set_call_waiting_impl(
+        212 => wire__crate__api__device__BurumyDevice_set_call_waiting_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        209 => wire__crate__api__device__BurumyDevice_set_chat_archived_impl(
+        213 => wire__crate__api__device__BurumyDevice_set_chat_archived_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        210 => wire__crate__api__device__BurumyDevice_set_chat_muted_impl(
+        214 => wire__crate__api__device__BurumyDevice_set_chat_muted_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        211 => wire__crate__api__device__BurumyDevice_set_chat_pinned_impl(
+        215 => wire__crate__api__device__BurumyDevice_set_chat_pinned_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        212 => wire__crate__api__device__BurumyDevice_set_community_add_all_impl(
+        216 => wire__crate__api__device__BurumyDevice_set_community_add_all_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        213 => wire__crate__api__device__BurumyDevice_set_community_admin_impl(
+        217 => wire__crate__api__device__BurumyDevice_set_community_admin_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        214 => wire__crate__api__device__BurumyDevice_set_community_chat_hidden_impl(
+        218 => wire__crate__api__device__BurumyDevice_set_community_chat_hidden_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        215 => wire__crate__api__device__BurumyDevice_set_community_info_impl(
+        219 => wire__crate__api__device__BurumyDevice_set_community_info_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        216 => wire__crate__api__device__BurumyDevice_set_emoji_status_impl(
+        220 => wire__crate__api__device__BurumyDevice_set_emoji_status_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        217 => wire__crate__api__device__BurumyDevice_set_gate_helper_impl(
+        221 => wire__crate__api__device__BurumyDevice_set_gate_helper_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        218 => wire__crate__api__device__BurumyDevice_set_history_backup_impl(
+        222 => wire__crate__api__device__BurumyDevice_set_history_backup_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        219 => wire__crate__api__device__BurumyDevice_set_id_search_hidden_impl(
+        223 => wire__crate__api__device__BurumyDevice_set_id_search_hidden_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        220 => wire__crate__api__device__BurumyDevice_set_link_approval_impl(
+        224 => wire__crate__api__device__BurumyDevice_set_link_approval_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        221 => wire__crate__api__device__BurumyDevice_set_link_previews_enabled_impl(
+        225 => wire__crate__api__device__BurumyDevice_set_link_previews_enabled_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        222 => wire__crate__api__device__BurumyDevice_set_login_password_impl(
+        226 => wire__crate__api__device__BurumyDevice_set_login_password_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        223 => wire__crate__api__device__BurumyDevice_set_media_keep_impl(
+        227 => wire__crate__api__device__BurumyDevice_set_media_keep_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        224 => wire__crate__api__device__BurumyDevice_set_member_level_impl(
+        228 => wire__crate__api__device__BurumyDevice_set_member_level_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        225 => wire__crate__api__device__BurumyDevice_set_my_bio_impl(
+        229 => wire__crate__api__device__BurumyDevice_set_my_bio_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        226 => wire__crate__api__device__BurumyDevice_set_my_name_impl(
+        230 => wire__crate__api__device__BurumyDevice_set_my_name_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        227 => wire__crate__api__device__BurumyDevice_set_my_photo_impl(
+        231 => wire__crate__api__device__BurumyDevice_set_my_photo_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        228 => wire__crate__api__device__BurumyDevice_set_my_room_look_impl(
+        232 => wire__crate__api__device__BurumyDevice_set_my_room_look_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        229 => wire__crate__api__device__BurumyDevice_set_my_room_photo_impl(
+        233 => wire__crate__api__device__BurumyDevice_set_my_room_photo_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        230 => wire__crate__api__device__BurumyDevice_set_my_room_tag_impl(
+        234 => wire__crate__api__device__BurumyDevice_set_my_room_tag_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        231 => wire__crate__api__device__BurumyDevice_set_notice_text_hidden_impl(
+        235 => wire__crate__api__device__BurumyDevice_set_notice_text_hidden_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        232 => wire__crate__api__device__BurumyDevice_set_pc_hidden_impl(
+        236 => wire__crate__api__device__BurumyDevice_set_pc_hidden_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        233 => wire__crate__api__device__BurumyDevice_set_privacy_value_impl(
+        237 => wire__crate__api__device__BurumyDevice_set_privacy_value_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        234 => wire__crate__api__device__BurumyDevice_set_public_link_impl(
+        238 => wire__crate__api__device__BurumyDevice_set_public_link_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        235 => {
+        239 => {
             wire__crate__api__device__BurumyDevice_set_push_impl(port, ptr, rust_vec_len, data_len)
         }
-        236 => wire__crate__api__device__BurumyDevice_set_quiet_lists_impl(
+        240 => wire__crate__api__device__BurumyDevice_set_quiet_lists_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        237 => wire__crate__api__device__BurumyDevice_set_room_about_impl(
+        241 => wire__crate__api__device__BurumyDevice_set_room_about_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        238 => wire__crate__api__device__BurumyDevice_set_room_config_impl(
+        242 => wire__crate__api__device__BurumyDevice_set_room_config_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        239 => wire__crate__api__device__BurumyDevice_set_room_name_impl(
+        243 => wire__crate__api__device__BurumyDevice_set_room_name_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        240 => wire__crate__api__device__BurumyDevice_set_room_photo_impl(
+        244 => wire__crate__api__device__BurumyDevice_set_room_photo_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        241 => wire__crate__api__device__BurumyDevice_set_room_switch_impl(
+        245 => wire__crate__api__device__BurumyDevice_set_room_switch_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        244 => wire__crate__api__device__BurumyDevice_set_setting_impl(
+        248 => wire__crate__api__device__BurumyDevice_set_setting_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        245 => wire__crate__api__device__BurumyDevice_set_streaks_enabled_impl(
-            port,
-            ptr,
-            rust_vec_len,
-            data_len,
-        ),
-        246 => {
-            wire__crate__api__device__BurumyDevice_set_timer_impl(port, ptr, rust_vec_len, data_len)
-        }
-        247 => wire__crate__api__device__BurumyDevice_set_typing_impl(
-            port,
-            ptr,
-            rust_vec_len,
-            data_len,
-        ),
-        249 => wire__crate__api__device__BurumyDevice_set_web_page_impl(
+        249 => wire__crate__api__device__BurumyDevice_set_streaks_enabled_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
         250 => {
-            wire__crate__api__device__BurumyDevice_settings_impl(port, ptr, rust_vec_len, data_len)
+            wire__crate__api__device__BurumyDevice_set_timer_impl(port, ptr, rust_vec_len, data_len)
         }
-        251 => wire__crate__api__device__BurumyDevice_share_profile_impl(
+        251 => wire__crate__api__device__BurumyDevice_set_typing_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        252 => wire__crate__api__device__BurumyDevice_start_call_impl(
-            port,
-            ptr,
-            rust_vec_len,
-            data_len,
-        ),
-        253 => wire__crate__api__device__BurumyDevice_start_session_impl(
+        253 => wire__crate__api__device__BurumyDevice_set_web_page_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
         254 => {
+            wire__crate__api__device__BurumyDevice_settings_impl(port, ptr, rust_vec_len, data_len)
+        }
+        255 => wire__crate__api__device__BurumyDevice_share_profile_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        256 => wire__crate__api__device__BurumyDevice_start_call_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        257 => wire__crate__api__device__BurumyDevice_start_session_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        258 => {
             wire__crate__api__device__BurumyDevice_stories_impl(port, ptr, rust_vec_len, data_len)
         }
-        255 => wire__crate__api__device__BurumyDevice_story_link_card_impl(
+        259 => wire__crate__api__device__BurumyDevice_story_link_card_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        256 => wire__crate__api__device__BurumyDevice_streaks_enabled_impl(
+        260 => wire__crate__api__device__BurumyDevice_streaks_enabled_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        257 => {
+        261 => {
             wire__crate__api__device__BurumyDevice_sync_once_impl(port, ptr, rust_vec_len, data_len)
         }
-        258 => {
+        262 => {
             wire__crate__api__device__BurumyDevice_sync_wait_impl(port, ptr, rust_vec_len, data_len)
         }
-        259 => wire__crate__api__device__BurumyDevice_take_erase_notices_impl(
+        263 => wire__crate__api__device__BurumyDevice_take_erase_notices_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        262 => wire__crate__api__device__BurumyDevice_take_reaction_news_impl(
+        266 => wire__crate__api__device__BurumyDevice_take_reaction_news_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        264 => wire__crate__api__device__BurumyDevice_take_synced_drafts_impl(
+        268 => wire__crate__api__device__BurumyDevice_take_synced_drafts_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        265 => wire__crate__api__device__BurumyDevice_this_device_verified_impl(
+        269 => wire__crate__api__device__BurumyDevice_this_device_verified_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        266 => {
+        270 => {
             wire__crate__api__device__BurumyDevice_timeline_impl(port, ptr, rust_vec_len, data_len)
         }
-        267 => wire__crate__api__device__BurumyDevice_timer_impl(port, ptr, rust_vec_len, data_len),
-        269 => wire__crate__api__device__BurumyDevice_update_live_location_impl(
+        271 => wire__crate__api__device__BurumyDevice_timer_impl(port, ptr, rust_vec_len, data_len),
+        273 => wire__crate__api__device__BurumyDevice_update_live_location_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        270 => wire__crate__api__device__BurumyDevice_upload_encrypted_impl(
+        274 => wire__crate__api__device__BurumyDevice_upload_encrypted_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        271 => wire__crate__api__device__BurumyDevice_upload_secret_impl(
+        275 => wire__crate__api__device__BurumyDevice_upload_secret_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        274 => wire__crate__api__device__BurumyDevice_verify_state_impl(
+        278 => wire__crate__api__device__BurumyDevice_verify_state_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        275 => wire__crate__api__device__BurumyDevice_visible_invites_impl(
+        279 => wire__crate__api__device__BurumyDevice_visible_invites_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        276 => wire__crate__api__device__BurumyDevice_vote_impl(port, ptr, rust_vec_len, data_len),
-        277 => {
+        280 => wire__crate__api__device__BurumyDevice_vote_impl(port, ptr, rust_vec_len, data_len),
+        281 => {
             wire__crate__api__device__BurumyDevice_web_post_impl(port, ptr, rust_vec_len, data_len)
         }
-        278 => {
+        282 => {
             wire__crate__api__device__BurumyDevice_web_posts_impl(port, ptr, rust_vec_len, data_len)
         }
-        279 => wire__crate__api__device__BurumyDevice_web_unpost_impl(
+        283 => wire__crate__api__device__BurumyDevice_web_unpost_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        280 => wire__crate__api__device__init_app_impl(port, ptr, rust_vec_len, data_len),
-        281 => wire__crate__api__device__local_world_impl(port, ptr, rust_vec_len, data_len),
-        282 => wire__crate__api__lock__lock_change_normal_impl(port, ptr, rust_vec_len, data_len),
-        283 => wire__crate__api__lock__lock_extras_impl(port, ptr, rust_vec_len, data_len),
-        284 => wire__crate__api__lock__lock_new_impl(port, ptr, rust_vec_len, data_len),
-        286 => wire__crate__api__lock__lock_set_extra_impl(port, ptr, rust_vec_len, data_len),
-        287 => wire__crate__api__lock__lock_set_wipe_after_impl(port, ptr, rust_vec_len, data_len),
-        288 => wire__crate__api__lock__lock_unlock_impl(port, ptr, rust_vec_len, data_len),
+        284 => wire__crate__api__device__init_app_impl(port, ptr, rust_vec_len, data_len),
+        285 => {
+            wire__crate__api__device__local_new_phone_finish_impl(port, ptr, rust_vec_len, data_len)
+        }
+        286 => wire__crate__api__device__local_new_phone_qr_impl(port, ptr, rust_vec_len, data_len),
+        287 => wire__crate__api__device__local_world_impl(port, ptr, rust_vec_len, data_len),
+        288 => wire__crate__api__lock__lock_change_normal_impl(port, ptr, rust_vec_len, data_len),
+        289 => wire__crate__api__lock__lock_extras_impl(port, ptr, rust_vec_len, data_len),
+        290 => wire__crate__api__lock__lock_new_impl(port, ptr, rust_vec_len, data_len),
+        292 => wire__crate__api__lock__lock_set_extra_impl(port, ptr, rust_vec_len, data_len),
+        293 => wire__crate__api__lock__lock_set_note_impl(port, ptr, rust_vec_len, data_len),
+        294 => wire__crate__api__lock__lock_set_wipe_after_impl(port, ptr, rust_vec_len, data_len),
+        295 => wire__crate__api__lock__lock_unlock_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -20523,40 +20955,40 @@ fn pde_ffi_dispatcher_sync_impl(
 ) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        85 => {
+        87 => {
             wire__crate__api__device__BurumyDevice_invited_rooms_impl(ptr, rust_vec_len, data_len)
         }
-        88 => wire__crate__api__device__BurumyDevice_is_logged_in_impl(ptr, rust_vec_len, data_len),
-        139 => wire__crate__api__device__BurumyDevice_pinned_impl(ptr, rust_vec_len, data_len),
-        204 => {
+        90 => wire__crate__api__device__BurumyDevice_is_logged_in_impl(ptr, rust_vec_len, data_len),
+        141 => wire__crate__api__device__BurumyDevice_pinned_impl(ptr, rust_vec_len, data_len),
+        208 => {
             wire__crate__api__device__BurumyDevice_session_json_impl(ptr, rust_vec_len, data_len)
         }
-        205 => {
+        209 => {
             wire__crate__api__device__BurumyDevice_session_role_impl(ptr, rust_vec_len, data_len)
         }
-        242 => wire__crate__api__device__BurumyDevice_set_send_as_impl(ptr, rust_vec_len, data_len),
-        243 => {
+        246 => wire__crate__api__device__BurumyDevice_set_send_as_impl(ptr, rust_vec_len, data_len),
+        247 => {
             wire__crate__api__device__BurumyDevice_set_send_topic_impl(ptr, rust_vec_len, data_len)
         }
-        248 => {
+        252 => {
             wire__crate__api__device__BurumyDevice_set_tz_offset_impl(ptr, rust_vec_len, data_len)
         }
-        260 => {
+        264 => {
             wire__crate__api__device__BurumyDevice_take_new_phones_impl(ptr, rust_vec_len, data_len)
         }
-        261 => {
+        265 => {
             wire__crate__api__device__BurumyDevice_take_pc_orders_impl(ptr, rust_vec_len, data_len)
         }
-        263 => {
+        267 => {
             wire__crate__api__device__BurumyDevice_take_signals_impl(ptr, rust_vec_len, data_len)
         }
-        268 => {
+        272 => {
             wire__crate__api__device__BurumyDevice_typing_users_impl(ptr, rust_vec_len, data_len)
         }
-        272 => wire__crate__api__device__BurumyDevice_user_id_impl(ptr, rust_vec_len, data_len),
-        273 => wire__crate__api__device__BurumyDevice_uses_mls_impl(ptr, rust_vec_len, data_len),
-        285 => wire__crate__api__lock__lock_password_ok_impl(ptr, rust_vec_len, data_len),
-        289 => wire__crate__api__lock__lock_wipe_after_impl(ptr, rust_vec_len, data_len),
+        276 => wire__crate__api__device__BurumyDevice_user_id_impl(ptr, rust_vec_len, data_len),
+        277 => wire__crate__api__device__BurumyDevice_uses_mls_impl(ptr, rust_vec_len, data_len),
+        291 => wire__crate__api__lock__lock_password_ok_impl(ptr, rust_vec_len, data_len),
+        296 => wire__crate__api__lock__lock_wipe_after_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -21208,6 +21640,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::lock::LockOutcome {
             self.role.into_into_dart().into_dart(),
             self.fails.into_into_dart().into_dart(),
             self.wipe.into_into_dart().into_dart(),
+            self.note.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -21552,6 +21985,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::device::RoomLinkRow>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::device::ServiceNoticeRow {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.text.into_into_dart().into_dart(),
+            self.kind.into_into_dart().into_dart(),
+            self.until.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::device::ServiceNoticeRow
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::device::ServiceNoticeRow>
+    for crate::api::device::ServiceNoticeRow
+{
+    fn into_into_dart(self) -> crate::api::device::ServiceNoticeRow {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::device::SignalRow {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -21570,6 +22025,31 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::device::SignalRow>
     for crate::api::device::SignalRow
 {
     fn into_into_dart(self) -> crate::api::device::SignalRow {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::device::StandingRow {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.paused.into_into_dart().into_dart(),
+            self.until.into_into_dart().into_dart(),
+            self.why.into_into_dart().into_dart(),
+            self.appeal.into_into_dart().into_dart(),
+            self.answer.into_into_dart().into_dart(),
+            self.appeal_after.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::device::StandingRow
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::device::StandingRow>
+    for crate::api::device::StandingRow
+{
+    fn into_into_dart(self) -> crate::api::device::StandingRow {
         self
     }
 }
@@ -22451,6 +22931,7 @@ impl SseEncode for crate::api::lock::LockOutcome {
         <Option<String>>::sse_encode(self.role, serializer);
         <u32>::sse_encode(self.fails, serializer);
         <bool>::sse_encode(self.wipe, serializer);
+        <String>::sse_encode(self.note, serializer);
     }
 }
 
@@ -22597,6 +23078,26 @@ impl SseEncode for Option<crate::api::device::PollRow> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <crate::api::device::PollRow>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::device::ServiceNoticeRow> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::device::ServiceNoticeRow>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::device::StandingRow> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::device::StandingRow>::sse_encode(value, serializer);
         }
     }
 }
@@ -22799,6 +23300,15 @@ impl SseEncode for crate::api::device::RoomLinkRow {
     }
 }
 
+impl SseEncode for crate::api::device::ServiceNoticeRow {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.text, serializer);
+        <String>::sse_encode(self.kind, serializer);
+        <u64>::sse_encode(self.until, serializer);
+    }
+}
+
 impl SseEncode for crate::api::device::SignalRow {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -22808,6 +23318,18 @@ impl SseEncode for crate::api::device::SignalRow {
         <String>::sse_encode(self.kind, serializer);
         <String>::sse_encode(self.data, serializer);
         <u64>::sse_encode(self.ts, serializer);
+    }
+}
+
+impl SseEncode for crate::api::device::StandingRow {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.paused, serializer);
+        <u64>::sse_encode(self.until, serializer);
+        <String>::sse_encode(self.why, serializer);
+        <String>::sse_encode(self.appeal, serializer);
+        <String>::sse_encode(self.answer, serializer);
+        <u64>::sse_encode(self.appeal_after, serializer);
     }
 }
 

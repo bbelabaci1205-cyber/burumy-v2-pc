@@ -261,7 +261,7 @@ impl<D: DsApi> Device<D> {
         }
         // Everyone may share their own profile key and why they leave
         // (their own state only).
-        let own_kind = m.kind == crate::profile::PROFILE_KEY || m.kind == LEAVE_REASON || m.kind == LOOK;
+        let own_kind = m.kind == crate::profile::PROFILE_KEY || m.kind == LEAVE_REASON || m.kind == LOOK || m.kind == crate::will::WILL;
         let own_profile_key = own_kind && m.state_key.as_deref() == Some(who.as_str());
         if own_kind && !own_profile_key {
             return Err("someone else's own state");
@@ -414,7 +414,9 @@ impl<D: DsApi> Device<D> {
             seed.extend_from_slice(u.as_bytes());
             seed.extend_from_slice(what.as_bytes());
             let Ok(h) = self.sha(&seed) else { continue };
-            let body = serde_json::to_vec(&serde_json::json!({ "membership": what, "by": by })).unwrap_or_default();
+            // Leaving by choice (own "remove me", or a will): by themselves.
+            let who = if what == "leave" && left_by_choice.contains(&u) { u.as_str() } else { by.as_str() };
+            let body = serde_json::to_vec(&serde_json::json!({ "membership": what, "by": who })).unwrap_or_default();
             let m = StoredMsg {
                 n: 0,
                 id: hex(&h[..16]),

@@ -16,6 +16,7 @@ import '../core/backend.dart';
 import '../design/tokens.dart';
 import '../l10n/app_localizations.dart';
 import 'ai_age_ui.dart';
+import '../design/icons.dart';
 
 class PostSummary {
   const PostSummary._();
@@ -138,7 +139,7 @@ class _SummaryAreaState extends State<SummaryArea> with SingleTickerProviderStat
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(open ? CupertinoIcons.doc_text : CupertinoIcons.sparkles, size: 13, color: fg),
+            Icon(open ? Ic.fileText : Ic.sparkle, size: 13, color: fg),
             const SizedBox(width: 3),
             Text(
               busy ? l.postSummaryBusy : (open ? l.postSummaryOriginal : l.postSummaryButton),

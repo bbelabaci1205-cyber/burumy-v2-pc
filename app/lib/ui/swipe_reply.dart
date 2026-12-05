@@ -13,6 +13,7 @@ import 'package:flutter/services.dart' show HapticFeedback;
 
 import '../design/tokens.dart';
 import 'common.dart';
+import '../design/icons.dart';
 
 class SwipeReply extends StatefulWidget {
   const SwipeReply({super.key, required this.child, required this.mine, this.onReply});
@@ -135,7 +136,7 @@ class _SwipeReplyState extends State<SwipeReply> with SingleTickerProviderStateM
                             color: p.label.withValues(alpha: t >= 1 ? 0.28 : 0.18),
                             shape: BoxShape.circle,
                           ),
-                          child: const Icon(CupertinoIcons.arrowshape_turn_up_left_fill, size: 17, color: Color(0xFFFFFFFF)),
+                          child: const Icon(Ic.reply, size: 17, color: Color(0xFFFFFFFF)),
                         ),
                       ),
                     ),

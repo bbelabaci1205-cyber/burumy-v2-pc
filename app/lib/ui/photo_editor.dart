@@ -12,6 +12,7 @@ import 'package:flutter/rendering.dart';
 import '../design/tokens.dart';
 import '../l10n/app_localizations.dart';
 import 'ios_route.dart';
+import '../design/icons.dart';
 
 /// 5x4 colour matrices (row-major, 20 numbers), combined right to left.
 class Cm {
@@ -335,7 +336,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                _RoundIcon(key: const Key('editor-rotate'), icon: CupertinoIcons.rotate_left, onTap: () => setState(() => st.quarter = (st.quarter + 3) % 4)),
+                _RoundIcon(key: const Key('editor-rotate'), icon: Ic.rotateLeft, onTap: () => setState(() => st.quarter = (st.quarter + 3) % 4)),
                 SizedBox(width: Tokens.space[4]),
                 Text(
                   '${st.angle.round()}°',
@@ -343,7 +344,7 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
                   style: Tokens.caption.style.copyWith(color: st.angle == 0 ? _white : _gold),
                 ),
                 SizedBox(width: Tokens.space[4]),
-                _RoundIcon(key: const Key('editor-flip'), icon: CupertinoIcons.arrow_left_right, onTap: () => setState(() => st.flipped = !st.flipped)),
+                _RoundIcon(key: const Key('editor-flip'), icon: Ic.swap, onTap: () => setState(() => st.flipped = !st.flipped)),
               ],
             ),
             SizedBox(height: Tokens.space[1]),
@@ -457,9 +458,9 @@ class _PhotoEditorPageState extends State<PhotoEditorPage> {
 
     return Row(
       children: [
-        tab(_Mode.crop, CupertinoIcons.crop_rotate, l.editorCrop),
-        tab(_Mode.filter, CupertinoIcons.circle_grid_hex, l.editorFilters),
-        tab(_Mode.adjust, CupertinoIcons.slider_horizontal_3, l.editorAdjust),
+        tab(_Mode.crop, Ic.crop, l.editorCrop),
+        tab(_Mode.filter, Ic.filters, l.editorFilters),
+        tab(_Mode.adjust, Ic.sliders, l.editorAdjust),
       ],
     );
   }
@@ -495,19 +496,19 @@ String adjustName(L l, Adjust a) => switch (a) {
 };
 
 IconData adjustIcon(Adjust a) => switch (a) {
-  Adjust.exposure => CupertinoIcons.plusminus_circle,
-  Adjust.brilliance => CupertinoIcons.sparkles,
-  Adjust.highlights => CupertinoIcons.circle_lefthalf_fill,
-  Adjust.shadows => CupertinoIcons.circle_righthalf_fill,
-  Adjust.contrast => CupertinoIcons.square_split_1x2,
-  Adjust.brightness => CupertinoIcons.sun_max,
-  Adjust.blackPoint => CupertinoIcons.circle_fill,
-  Adjust.saturation => CupertinoIcons.drop,
-  Adjust.vibrance => CupertinoIcons.drop_triangle,
-  Adjust.warmth => CupertinoIcons.thermometer,
-  Adjust.tint => CupertinoIcons.eyedropper,
-  Adjust.fade => CupertinoIcons.cloud_fog,
-  Adjust.vignette => CupertinoIcons.smallcircle_circle,
+  Adjust.exposure => Ic.plusMinus,
+  Adjust.brilliance => Ic.sparkle,
+  Adjust.highlights => Ic.contrast,
+  Adjust.shadows => Ic.contrast,
+  Adjust.contrast => Ic.rows,
+  Adjust.brightness => Ic.sun,
+  Adjust.blackPoint => Ic.dot,
+  Adjust.saturation => Ic.drop,
+  Adjust.vibrance => Ic.vibrance,
+  Adjust.warmth => Ic.thermometer,
+  Adjust.tint => Ic.eyedropper,
+  Adjust.fade => Ic.cloudFog,
+  Adjust.vignette => Ic.record,
 };
 
 class _RoundIcon extends StatelessWidget {

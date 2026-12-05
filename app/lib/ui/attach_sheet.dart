@@ -36,6 +36,7 @@ import 'glass.dart';
 import 'live_photo.dart';
 import 'message_sheets.dart' show SheetDrag;
 import 'wide.dart';
+import '../design/icons.dart';
 
 /// A picked photo, video or file, kept on this phone until sent.
 class PickedFile {
@@ -350,7 +351,7 @@ class _AttachSheetState extends State<AttachSheet> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(muted ? CupertinoIcons.speaker_slash_fill : CupertinoIcons.speaker_2_fill, size: 13, color: const Color(0xFFFFFFFF)),
+            Icon(muted ? Ic.speakerOff : Ic.speaker, size: 13, color: const Color(0xFFFFFFFF)),
             if (muted) ...[const SizedBox(width: 4), Text('GIF', style: Tokens.liveText.style.copyWith(color: const Color(0xFFFFFFFF)))],
           ],
         ),
@@ -470,7 +471,7 @@ class _AttachSheetState extends State<AttachSheet> {
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         Text(text),
-        if (on) ...[SizedBox(width: Tokens.space[1]), Icon(CupertinoIcons.checkmark_alt, size: 18, color: p.accent)],
+        if (on) ...[SizedBox(width: Tokens.space[1]), Icon(Ic.check, size: 18, color: p.accent)],
       ],
     );
     final media = mediaCount;
@@ -652,29 +653,29 @@ class _AttachSheetState extends State<AttachSheet> {
   List<(String, IconData, String)> tabs(L l) {
     final room = widget.isGroup || widget.isChannel;
     return [
-      ('gallery', CupertinoIcons.photo_fill_on_rectangle_fill, l.attachGallery),
-      ('file', CupertinoIcons.doc_fill, l.attachFile),
+      ('gallery', Ic.images, l.attachGallery),
+      ('file', Ic.file, l.attachFile),
       // 문서 스캔: paper → flattened PDF, made on the phone.
-      if (Phone.canScan) ('scan', CupertinoIcons.doc_text_viewfinder, l.attachScan),
-      ('videonote', CupertinoIcons.videocam_circle_fill, l.videoNote),
-      ('poll', CupertinoIcons.chart_bar_alt_fill, l.attachPoll),
-      ('checklist', CupertinoIcons.checkmark_square_fill, l.checklist),
-      if (room) ('lottery', CupertinoIcons.gift_fill, l.cardLottery),
-      if (room) ('form', CupertinoIcons.doc_text_fill, l.cardForm),
-      if (room) ('faq', CupertinoIcons.question_circle_fill, l.cardFaq),
-      if (room) ('guide', CupertinoIcons.square_list_fill, l.cardGuide),
-      ('links', CupertinoIcons.link_circle_fill, l.cardLinks),
-      ('templates', CupertinoIcons.bookmark_fill, l.cardTemplates),
-      ('audio', CupertinoIcons.headphones, l.cardAudio),
+      if (Phone.canScan) ('scan', Ic.scanText, l.attachScan),
+      ('videonote', Ic.videoNote, l.videoNote),
+      ('poll', Ic.chartBar, l.attachPoll),
+      ('checklist', Ic.pickedSquare, l.checklist),
+      if (room) ('lottery', Ic.gift, l.cardLottery),
+      if (room) ('form', Ic.fileText, l.cardForm),
+      if (room) ('faq', Ic.help, l.cardFaq),
+      if (room) ('guide', Ic.guide, l.cardGuide),
+      ('links', Ic.link, l.cardLinks),
+      ('templates', Ic.bookmark, l.cardTemplates),
+      ('audio', Ic.headphones, l.cardAudio),
       // Long post (headings, tables, formulas, photos) for every chat.
-      ('rich', CupertinoIcons.textformat, l.articleWrite),
+      ('rich', Ic.textAa, l.articleWrite),
       // Channel plans would show subscribers' ids in the answers: groups and 1:1 only for now.
-      if (!widget.isChannel) ('meetup', CupertinoIcons.calendar, l.meetup),
-      if (room) ('checkin', CupertinoIcons.heart_circle_fill, l.cardCheckin),
-      if (room) ('flow', CupertinoIcons.square_stack_3d_up_fill, l.cardFlow),
-      if (!widget.isChannel) ('location', CupertinoIcons.location_solid, l.location),
-      if (!widget.isChannel) ('contact', CupertinoIcons.person_crop_circle_fill, l.contactCard),
-      if (!room) ('bubble', CupertinoIcons.circle_grid_hex_fill, l.attachBubble),
+      if (!widget.isChannel) ('meetup', Ic.calendar, l.meetup),
+      if (room) ('checkin', Ic.heartCircle, l.cardCheckin),
+      if (room) ('flow', Ic.stack, l.cardFlow),
+      if (!widget.isChannel) ('location', Ic.location, l.location),
+      if (!widget.isChannel) ('contact', Ic.contactsOn, l.contactCard),
+      if (!room) ('bubble', Ic.bubble, l.attachBubble),
     ];
   }
 
@@ -722,14 +723,14 @@ class _AttachSheetState extends State<AttachSheet> {
                               key: const Key('attach-preview-back'),
                               size: Tokens.closeButton,
                               onTap: () => setState(() => preview = false),
-                              child: GlassCircle.icon(context, CupertinoIcons.chevron_left, size: Tokens.closeIcon),
+                              child: GlassCircle.icon(context, Ic.caretLeft, size: Tokens.closeIcon),
                             )
                           else
                             GlassCircle(
                               key: const Key('attach-close'),
                               size: Tokens.closeButton,
                               onTap: () => Navigator.pop(context),
-                              child: GlassCircle.icon(context, CupertinoIcons.xmark, size: Tokens.closeIcon),
+                              child: GlassCircle.icon(context, Ic.close, size: Tokens.closeIcon),
                             ),
                           Expanded(
                             child: picked.isEmpty && tab == 'gallery' && recent != null
@@ -749,7 +750,7 @@ class _AttachSheetState extends State<AttachSheet> {
                                           ),
                                         ),
                                         SizedBox(width: Tokens.space[0]),
-                                        Icon(CupertinoIcons.chevron_down, size: 14, color: p.secondaryLabel),
+                                        Icon(Ic.caretDown, size: 14, color: p.secondaryLabel),
                                       ],
                                     ),
                                   )
@@ -768,7 +769,7 @@ class _AttachSheetState extends State<AttachSheet> {
                                         ),
                                         if (!preview) ...[
                                           SizedBox(width: Tokens.space[0]),
-                                          Icon(CupertinoIcons.chevron_right, size: 14, color: p.secondaryLabel),
+                                          Icon(Ic.caretRight, size: 14, color: p.secondaryLabel),
                                         ],
                                       ],
                                     ),
@@ -784,7 +785,7 @@ class _AttachSheetState extends State<AttachSheet> {
                               key: const Key('attach-more'),
                               size: Tokens.closeButton,
                               onTap: moreMenu,
-                              child: GlassCircle.icon(context, CupertinoIcons.ellipsis, size: Tokens.closeIcon),
+                              child: GlassCircle.icon(context, Ic.more, size: Tokens.closeIcon),
                             )
                           else
                             SizedBox(width: Tokens.closeButton),
@@ -849,8 +850,8 @@ class _AttachSheetState extends State<AttachSheet> {
       children: [
         // 채널 짧은 영상 (4-app board): in a channel the camera is ours and
         // opens on 영상, so a short clip goes straight into the post.
-        tile(const Key('attach-camera'), CupertinoIcons.camera_fill, l.attachCamera, () => widget.isChannel ? shoot() : pick('camera')),
-        tile(const Key('attach-library'), CupertinoIcons.photo_on_rectangle, live == null ? l.attachLibrary : l.attachAllPhotos, () => pick('library')),
+        tile(const Key('attach-camera'), Ic.camera, l.attachCamera, () => widget.isChannel ? shoot() : pick('camera')),
+        tile(const Key('attach-library'), Ic.images, live == null ? l.attachLibrary : l.attachAllPhotos, () => pick('library')),
         for (final i in media) thumb(i, p),
         if (live != null)
           for (final m in live) liveThumb(m, p),
@@ -909,12 +910,12 @@ class _AttachSheetState extends State<AttachSheet> {
             ),
           if (chosen != null && chosen.isVideo) Positioned(left: Tokens.liveInset, bottom: Tokens.liveInset, child: muteControl(at)),
           if (chosen != null && chosen.isEdited) const Positioned(left: 6, top: 6, child: EditedMark()),
-          if (chosen != null && !chosen.video.isNone) const Positioned(left: 6, top: 6, child: EditedMark(icon: CupertinoIcons.scissors)),
+          if (chosen != null && !chosen.video.isNone) const Positioned(left: 6, top: 6, child: EditedMark(icon: Ic.scissors)),
           if (chosen != null && chosen.spoiler)
             Positioned(
               left: 6,
               bottom: chosen.isVideo ? Tokens.liveBadge + 10 : 6,
-              child: const EditedMark(icon: CupertinoIcons.eye_slash_fill),
+              child: const EditedMark(icon: Ic.eyeSlash),
             ),
           Positioned(
             top: 0,
@@ -968,17 +969,17 @@ class _AttachSheetState extends State<AttachSheet> {
                   )
                 : ColoredBox(
                     color: const Color(0xFF1C1C1E),
-                    child: Icon(CupertinoIcons.play_circle_fill, color: const Color(0xFFFFFFFF), size: 34),
+                    child: Icon(Ic.playCircle, color: const Color(0xFFFFFFFF), size: 34),
                   ),
           ),
           if (f.isLive) Positioned(left: Tokens.liveInset, top: Tokens.liveInset, child: liveControl(i)),
           if (f.isEdited) const Positioned(left: 6, top: 6, child: EditedMark()),
-          if (!f.video.isNone) const Positioned(left: 6, top: 6, child: EditedMark(icon: CupertinoIcons.scissors)),
+          if (!f.video.isNone) const Positioned(left: 6, top: 6, child: EditedMark(icon: Ic.scissors)),
           if (f.spoiler)
             Positioned(
               left: 6,
               bottom: f.isVideo ? Tokens.liveBadge + 10 : 6,
-              child: const EditedMark(icon: CupertinoIcons.eye_slash_fill),
+              child: const EditedMark(icon: Ic.eyeSlash),
             ),
           if (f.isVideo) Positioned(left: Tokens.liveInset, bottom: Tokens.liveInset, child: muteControl(i)),
           Positioned(
@@ -1062,7 +1063,7 @@ class _AttachSheetState extends State<AttachSheet> {
       if (pic == null) {
         c = const ColoredBox(
           color: Color(0xFF1C1C1E),
-          child: Center(child: Icon(CupertinoIcons.play_circle_fill, color: Color(0xFFFFFFFF), size: 34)),
+          child: Center(child: Icon(Ic.playCircle, color: Color(0xFFFFFFFF), size: 34)),
         );
       } else if (f.isVideo && f.video.turnsOrFlips) {
         // As it will be sent: turned and mirrored.
@@ -1101,14 +1102,14 @@ class _AttachSheetState extends State<AttachSheet> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (f.muted) ...[const Icon(CupertinoIcons.speaker_slash_fill, size: 11, color: Color(0xFFFFFFFF)), const SizedBox(width: 3)],
+                      if (f.muted) ...[const Icon(Ic.speakerOff, size: 11, color: Color(0xFFFFFFFF)), const SizedBox(width: 3)],
                       Text(d == null ? '' : clockText(d), style: Tokens.liveText.style.copyWith(color: const Color(0xFFFFFFFF))),
                     ],
                   ),
                 ),
               ),
             if (f.isEdited) const Positioned(right: 6, top: 6, child: EditedMark()),
-            if (!f.video.isNone) const Positioned(right: 6, top: 6, child: EditedMark(icon: CupertinoIcons.scissors)),
+            if (!f.video.isNone) const Positioned(right: 6, top: 6, child: EditedMark(icon: Ic.scissors)),
           ],
         ),
       );
@@ -1175,18 +1176,18 @@ class _AttachSheetState extends State<AttachSheet> {
           footer: sectionFooter(context, audio ? l.attachAudioInfo : l.attachFileInfo),
           children: [
             if (audio)
-              action(const Key('attach-pick-audio'), CupertinoIcons.music_note_2, l.attachPickAudio, () => pick('audio'))
+              action(const Key('attach-pick-audio'), Ic.music, l.attachPickAudio, () => pick('audio'))
             else ...[
-              action(const Key('attach-file-gallery'), CupertinoIcons.photo, l.attachFromGallery, () => pick('library', asFile: true)),
-              action(const Key('attach-pick-file'), CupertinoIcons.cloud, l.attachFromFiles, () => pick('file')),
+              action(const Key('attach-file-gallery'), Ic.image, l.attachFromGallery, () => pick('library', asFile: true)),
+              action(const Key('attach-pick-file'), Ic.cloud, l.attachFromFiles, () => pick('file')),
             ],
             for (var i = 0; i < picked.length; i++)
               IosTile(
                 key: Key('attach-file-$i'),
-                leading: iconTile(Palette.tileGrey, picked[i].isImage ? CupertinoIcons.photo : CupertinoIcons.doc_fill),
+                leading: iconTile(Palette.tileGrey, picked[i].isImage ? Ic.image : Ic.file),
                 title: Text(picked[i].name, maxLines: 1, overflow: TextOverflow.ellipsis),
                 subtitle: Text(fileSize(picked[i].bytes.length), style: Tokens.caption.style),
-                trailing: Icon(CupertinoIcons.minus_circle_fill, color: Palette.tileRed, size: Tokens.listIcon),
+                trailing: Icon(Ic.remove, color: Palette.tileRed, size: Tokens.listIcon),
                 onTap: () => setState(() => picked.removeAt(i)),
               ),
           ],
@@ -1199,7 +1200,7 @@ class _AttachSheetState extends State<AttachSheet> {
               for (final m in widget.sentFiles.take(10))
                 IosTile(
                   key: Key('attach-recent-${m.id}'),
-                  leading: iconTile(Palette.tileBlue, CupertinoIcons.doc_fill),
+                  leading: iconTile(Palette.tileBlue, Ic.file),
                   title: Text(m.body ?? '', maxLines: 1, overflow: TextOverflow.ellipsis),
                   subtitle: Text(fmt.format(m.time), style: Tokens.caption.style),
                   onTap: () => Navigator.pop(context, AttachResult.tool('resend:${m.id}')),
@@ -1421,7 +1422,7 @@ String fileSize(int bytes) {
 
 /// Small pencil mark on a photo changed in the editor.
 class EditedMark extends StatelessWidget {
-  const EditedMark({super.key, this.icon = CupertinoIcons.pencil});
+  const EditedMark({super.key, this.icon = Ic.pencil});
 
   /// Pencil (photo edited), scissors (video cut / turned), eye (가리기).
   final IconData icon;
@@ -1445,13 +1446,13 @@ String albumName(L l, PhoneAlbum a) => switch (a.id) {
 };
 
 IconData albumIcon(PhoneAlbum a) => switch (a.id) {
-  PhoneAlbum.recentsId => CupertinoIcons.clock,
-  'favorites' => CupertinoIcons.heart,
-  'videos' => CupertinoIcons.videocam,
-  'screenshots' => CupertinoIcons.device_phone_portrait,
-  'selfies' => CupertinoIcons.person_crop_square,
-  'live' => CupertinoIcons.smallcircle_circle,
-  _ => CupertinoIcons.rectangle_stack,
+  PhoneAlbum.recentsId => Ic.clock,
+  'favorites' => Ic.heart,
+  'videos' => Ic.video,
+  'screenshots' => Ic.phonePortrait,
+  'selfies' => Ic.userSquare,
+  'live' => Ic.record,
+  _ => Ic.cards,
 };
 
 /// iOS 27 pull-down under the 갤러리 title: kinds first, then my albums,
@@ -1481,7 +1482,7 @@ Future<PhoneAlbum?> showAlbumMenu(BuildContext context, List<PhoneAlbum> albums,
               padding: EdgeInsets.symmetric(horizontal: Tokens.space[3]),
               child: Row(
                 children: [
-                  SizedBox(width: 22, child: Icon(CupertinoIcons.checkmark_alt, size: 18, color: a.id == current ? p.label : const Color(0x00000000))),
+                  SizedBox(width: 22, child: Icon(Ic.check, size: 18, color: a.id == current ? p.label : const Color(0x00000000))),
                   SizedBox(width: Tokens.space[1]),
                   Expanded(
                     child: Text(

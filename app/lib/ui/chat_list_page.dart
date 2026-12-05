@@ -11,6 +11,7 @@ import 'package:flutter/services.dart' show HapticFeedback;
 import '../core/group_tools.dart';
 import 'music_player.dart' show AudioMiniBar;
 import '../core/features.dart';
+import '../core/quiet_fold.dart';
 import '../ui/emoji_status.dart' show StatusMark;
 import '../core/chat_marks.dart';
 import '../core/app_state.dart';
@@ -19,6 +20,7 @@ import '../core/backend.dart';
 import '../core/login_safety.dart';
 import '../design/tokens.dart';
 import '../l10n/app_localizations.dart';
+import 'service_banners.dart';
 import 'birthday.dart';
 import 'bubbles.dart';
 import 'chat_folders.dart';
@@ -33,7 +35,9 @@ import 'search_page.dart' show openSearch;
 import 'community.dart';
 import 'wide.dart';
 import 'archive_settings.dart';
+import 'quiet_fold_ui.dart';
 import 'chat_row_actions.dart';
+import 'chat_expand.dart';
 import 'chat_tables.dart';
 import '../core/ai_friend.dart';
 import '../core/best_friend.dart';
@@ -51,6 +55,7 @@ import 'new_chat_page.dart';
 import 'qr_watch.dart' show EdgeSwipe;
 import 'stories.dart';
 import 'ios_route.dart';
+import '../design/icons.dart';
 
 class ChatListPage extends StatefulWidget {
   const ChatListPage({super.key});
@@ -65,6 +70,9 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
   /// 'all', 'unread', 'mention', 'direct', 'group', 'channel', 'bot' or 'folder:<id>'.
   String filter = 'all';
   bool menu = false;
+
+  /// Last frame's 대화 펼치기 "위로 모으기" (to scroll up when it changes).
+  bool wasGathered = false;
 
   /// 스토리 → 비눗방울 → 보관함 sit on top of the list as three tiers
   /// (Eric 2026-11-26). Scrolling up tucks them away one at a time, as far
@@ -401,6 +409,13 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
       for (final g in (others.isNotEmpty ? others : groups).take(3)) {
         faces.add(ringed(Avatar(name: storyName(app, l, g.first), size: inner, userId: g.first.sender, round: true), g.any((x) => !seen.contains(x.id))));
       }
+      // No stories at all: still one face (mine), so a tap can bring the
+      // folded row back (Eric 12-04: the row folded away with nothing to
+      // tap and never came back).
+      if (faces.isEmpty) {
+        final me = app.backend.userId ?? '';
+        faces.add(ringed(Avatar(name: displayId(me).replaceFirst('@', ''), size: inner, userId: me, round: true), false));
+      }
     }
     // Overlapping faces; the first one sits next to the title.
     // Left of the title the faces keep the row's order (first friend on the
@@ -600,9 +615,9 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
       reactions: const [],
       iconsFirst: true,
       items: [
-        MenuItem('edit', l.tabEditFolder, CupertinoIcons.square_pencil),
-        MenuItem('unread', l.tabShowUnread, CupertinoIcons.chat_bubble_text),
-        MenuItem('order', l.tabReorder, CupertinoIcons.arrow_up_arrow_down),
+        MenuItem('edit', l.tabEditFolder, Ic.compose),
+        MenuItem('unread', l.tabShowUnread, Ic.chatText),
+        MenuItem('order', l.tabReorder, Ic.sort),
       ],
     );
     if (!mounted || pick == null) return;
@@ -685,20 +700,30 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
     }
   }
 
+  /// 조용한 목록 by time: the list looks again every half minute, so the
+  /// row comes and goes when the window starts and ends.
+  Timer? quietTick;
+
   @override
   void initState() {
     super.initState();
     ChatMarks.counts.addListener(marksChanged);
+    quietTick = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted && Features.quietFold && QuietFold.on(AppScope.read(context))) setState(() {});
+    });
   }
 
-  /// The @ filter follows the marks as they're worked out or seen.
+  /// The @ filter follows the marks as they're worked out or seen (and
+  /// 조용한 목록, when a mention brings a chat up).
   void marksChanged() {
-    if (filter == 'mention' && mounted) setState(() {});
+    if (!mounted) return;
+    if (filter == 'mention' || (Features.quietFold && QuietFold.mentionOut(AppScope.read(context)))) setState(() {});
   }
 
   @override
   void dispose() {
     ChatMarks.counts.removeListener(marksChanged);
+    quietTick?.cancel();
     HomeTabs.hideBar.value = false;
     scroll.dispose();
     camPull.dispose();
@@ -726,6 +751,7 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
         for (final id in ids) {
           await b.setChatArchived(id, true);
         }
+
       // Several at once (Telegram tip 184): all pinned already = unpin.
       case 'pin':
         final picks = app.chats.where((c) => ids.contains(c.roomId)).toList();
@@ -738,7 +764,7 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
             context,
             off ? l.unpinnedMany(picks.length) : l.pinnedMany(picks.length),
             '',
-            icon: off ? CupertinoIcons.pin_slash_fill : CupertinoIcons.pin_fill,
+            icon: off ? Ic.unpin : Ic.pin,
           );
       case 'mute':
         final picks = app.chats.where((c) => ids.contains(c.roomId)).toList();
@@ -751,10 +777,10 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
             context,
             off ? l.unmutedMany(picks.length) : l.mutedMany(picks.length),
             '',
-            icon: off ? CupertinoIcons.bell_fill : CupertinoIcons.bell_slash_fill,
+            icon: off ? Ic.bell : Ic.bellOff,
           );
       case 'delete':
-        PendingDelete.startMany(app, ids);
+        PendingDelete.startMany(context, ids);
         return;
     }
     await app.refresh();
@@ -843,7 +869,7 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
     Widget toMenu(String id, String pref, String title, Widget strip) => SwipeRow(
       key: Key('$id-swipe'),
       leftItems: const [],
-      rightItems: [('$id-menu', l.archiveToMenu, CupertinoIcons.sidebar_left, p.tileGreen)],
+      rightItems: [('$id-menu', l.archiveToMenu, Ic.sidebar, p.tileGreen)],
       onAction: (_) {
         app.setOn(pref, true);
         showInfoBanner(context, title, l.archiveMovedBody);
@@ -852,9 +878,6 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
       color: p.list,
     );
     final showStories = q.isEmpty && !editing && all.isNotEmpty && !app.on(storiesInMenuPref);
-    // 비눗방울 no longer has its own row (Eric 2026-11-26, plan B): each
-    // waiting bubble sits as a small drop in its sender's chat row.
-    final tiersOpen = showStories && !collapsed[0];
     WidgetsBinding.instance.addPostFrameCallback((_) => measure());
     // Searching looks through every chat, archived ones too.
     final chats = q.isEmpty
@@ -876,7 +899,42 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
     // AI 친구 (우리식): its own row right under 저장한 메시지 (all chats only).
     final withAi = Features.ownWay && q.isEmpty && !editing && filter == 'all' && AiFriend.listed(app) ? withAiFriend(boxed, app.savedRoomId) : boxed;
     // 이 PC 지키기 (PC only): its own row under 저장한 메시지 / AI 친구 (Eric 12-03).
-    final listed = q.isEmpty && !editing && filter == 'all' && PcSafety.listed(app) ? withPcSafety(withAi, app.savedRoomId) : withAi;
+    final pcListed = q.isEmpty && !editing && filter == 'all' && PcSafety.listed(app) ? withPcSafety(withAi, app.savedRoomId) : withAi;
+    // 조용한 목록 (Eric 2026-12-04): the chosen chats fold into one row at
+    // the bottom ("나중에 볼 대화 N개"); tapped, they show under it. Only
+    // in 전체 (a folder tab is already a choice of chats).
+    final quietOk = Features.quietFold && q.isEmpty && !editing && filter == 'all';
+    final now = app.backend.clock;
+    var quiet = const <ChatPreview>[];
+    var listed = pcListed;
+    if (quietOk && QuietFold.active(app, now)) {
+      final sp = QuietFold.split(app, pcListed, (id) => ChatMarks.counts.value[id]?.mentions ?? 0);
+      if (sp.folded.isNotEmpty) {
+        quiet = sp.folded;
+        listed = [...sp.shown, QuietFold.row(quiet), if (QuietFold.isOpen(app)) ...quiet];
+      }
+    } else if (quietOk && QuietFold.resting(app, now) && pcListed.any((c) => QuietFold.covers(app, c))) {
+      listed = [...pcListed, QuietFold.row(const [])];
+    }
+    // 대화 펼치기 "위로 모으기" (Eric 2026-12-04): the open chats fill the
+    // screen from the top, so the stories, search, folder tabs and the
+    // rows above the chats step aside until "제자리로".
+    // Only when an open chat is in this list (another folder may have none:
+    // then the search and folder tabs must stay to get back).
+    final opened = q.isEmpty && !editing ? ChatExpand.open(app) : const <String>[];
+    final expandBar = listed.any((c) => opened.contains(c.roomId));
+    final gathered = expandBar && ChatExpand.gathered(app);
+    // 비눗방울 no longer has its own row (Eric 2026-11-26, plan B): each
+    // waiting bubble sits as a small drop in its sender's chat row.
+    final tiersOpen = showStories && !collapsed[0] && !gathered;
+    // Gathering (or letting go) starts from the top of the list.
+    if (gathered != wasGathered) {
+      wasGathered = gathered;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (scroll.hasClients)
+          unawaited(scroll.animateTo(scroll.position.minScrollExtent, duration: const Duration(milliseconds: 380), curve: Curves.easeOutCubic));
+      });
+    }
     final archived = [
       for (final c in all)
         if (c.archived) c,
@@ -904,22 +962,22 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
               leading: editing
                   ? [GlassPill(key: const Key('list-edit-done'), text: l.done, onTap: endEdit)]
                   : [
-                      GlassCircle(key: const Key('chats-menu'), onTap: startEdit, child: GlassCircle.icon(context, CupertinoIcons.ellipsis)),
+                      GlassCircle(key: const Key('chats-menu'), onTap: startEdit, child: GlassCircle.icon(context, Ic.more)),
                       GlassCircle(
                         key: const Key('side-menu-button'),
                         onTap: () => setMenu(!menu),
-                        child: GlassCircle.icon(context, CupertinoIcons.sidebar_left),
+                        child: GlassCircle.icon(context, Ic.sidebar),
                       ),
                     ],
               trailing: editing
                   ? [
                       // Pin / mute every picked chat (Telegram tip 184).
                       if (picked.isNotEmpty) ...[
-                        GlassCircle(key: const Key('edit-pin'), onTap: () => editAction('pin', chats), child: GlassCircle.icon(context, CupertinoIcons.pin)),
+                        GlassCircle(key: const Key('edit-pin'), onTap: () => editAction('pin', chats), child: GlassCircle.icon(context, Ic.pin)),
                         GlassCircle(
                           key: const Key('edit-mute'),
                           onTap: () => editAction('mute', chats),
-                          child: GlassCircle.icon(context, CupertinoIcons.bell_slash),
+                          child: GlassCircle.icon(context, Ic.bellOff),
                         ),
                       ],
                     ]
@@ -933,9 +991,9 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
                           await newStory(context);
                           await app.refresh();
                         },
-                        child: GlassCircle.icon(context, CupertinoIcons.camera),
+                        child: GlassCircle.icon(context, Ic.camera),
                       ),
-                      GlassCircle(key: const Key('new-chat'), onTap: () => newChat(context), child: GlassCircle.icon(context, CupertinoIcons.square_pencil)),
+                      GlassCircle(key: const Key('new-chat'), onTap: () => newChat(context), child: GlassCircle.icon(context, Ic.compose)),
                     ],
             ),
       child: Stack(
@@ -982,7 +1040,7 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
                     if (tableTop == null)
                       SliverPersistentHeader(
                         pinned: true,
-                        delegate: _BarRoom(MediaQuery.paddingOf(context).top, tabs ? FolderTabsHeader.extent : 0, p.list, Glass.level != 'solid'),
+                        delegate: _BarRoom(MediaQuery.paddingOf(context).top, tabs && !gathered ? FolderTabsHeader.extent : 0, p.list, Glass.level != 'solid'),
                       ),
                     // Telegram: with 스토리/비눗방울 folded the search sits right under
                     // the bar (Eric 2026-11-26 "검색이 밑으로 쳐져 있음").
@@ -991,7 +1049,7 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
                       SliverToBoxAdapter(
                         child: Padding(
                           padding: EdgeInsets.fromLTRB(Tokens.space[3], 0, Tokens.space[3], Tokens.space[1]),
-                          child: CupertinoSearchTextField(
+                          child: CupertinoSearchTextField(prefixIcon: const Icon(Ic.search), suffixIcon: const Icon(Ic.clear), 
                             borderRadius: const BorderRadius.all(Radius.circular(18)),
                             key: const Key('chat-search'),
                             placeholder: l.searchChats,
@@ -1038,7 +1096,7 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
                     if (Features.tipsAudio) const SliverToBoxAdapter(child: AudioMiniBar()),
                     // Tier 1 스토리, tier 3 보관함: each slides up
                     // under the bar on its own (see [tiers]).
-                    if (showStories && !collapsed[0])
+                    if (showStories && !collapsed[0] && !gathered)
                       SliverToBoxAdapter(
                         child: KeyedSubtree(
                           key: tierKeys[0],
@@ -1050,7 +1108,7 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
                           ),
                         ),
                       ),
-                    if (searchShown)
+                    if (searchShown && !gathered)
                       SliverToBoxAdapter(
                         child: Padding(
                           key: tierKeys[3],
@@ -1070,7 +1128,7 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
                           ),
                         ),
                       ),
-                    if (tabs)
+                    if (tabs && !gathered)
                       SliverPersistentHeader(
                         pinned: true,
                         delegate: FolderTabsHeader(
@@ -1111,7 +1169,7 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
                             decoration: BoxDecoration(color: p.card, borderRadius: BorderRadius.circular(Tokens.radius[2])),
                             child: Row(
                               children: [
-                                Icon(CupertinoIcons.trash, size: Tokens.listIcon, color: p.secondaryLabel),
+                                Icon(Ic.trash, size: Tokens.listIcon, color: p.secondaryLabel),
                                 SizedBox(width: Tokens.space[1]),
                                 Expanded(
                                   child: Text(l.erasedByFriend(displayId(who)), style: Tokens.caption.style.copyWith(color: p.secondaryLabel)),
@@ -1119,7 +1177,7 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
                                 CupertinoButton(
                                   padding: EdgeInsets.zero,
                                   onPressed: () => AppScope.of(context).dismissErased(who),
-                                  child: Icon(CupertinoIcons.xmark, size: Tokens.listIcon - 4, color: p.secondaryLabel),
+                                  child: Icon(Ic.close, size: Tokens.listIcon - 4, color: p.secondaryLabel),
                                 ),
                               ],
                             ),
@@ -1131,7 +1189,7 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
                         child: InviteRow(key: Key('invite-${inv.roomId}'), invite: inv),
                       ),
                     // 메시지 요청 (v1): strangers' 1:1 chats wait in one row on top.
-                    if (q.isEmpty && !editing && requests.isNotEmpty)
+                    if (q.isEmpty && !editing && requests.isNotEmpty && !gathered)
                       SliverToBoxAdapter(
                         child: Column(
                           children: [
@@ -1143,15 +1201,18 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
                           ],
                         ),
                       ),
+                    // 운영자: 정지 안내 + 전체 공지 (admin page, 2026-12-04).
+                    if (!gathered && !editing) const SliverToBoxAdapter(child: ServiceBanners()),
                     // 생일 배너 under the search, like Telegram (TelegramTips 446).
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: EdgeInsets.only(top: tabs ? Tokens.space[1] : 0),
-                        child: const BirthdayBanner(),
+                    if (!gathered)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: EdgeInsets.only(top: tabs ? Tokens.space[1] : 0),
+                          child: const BirthdayBanner(),
+                        ),
                       ),
-                    ),
                     // 보관함 tucks up and drops down too, on its own (Eric 2026-11-26).
-                    if (q.isEmpty && !editing && archived.isNotEmpty && !app.on(archiveInMenuPref))
+                    if (q.isEmpty && !editing && archived.isNotEmpty && !app.on(archiveInMenuPref) && !gathered)
                       SliverToBoxAdapter(
                         child: AnimatedSize(
                           key: tierKeys[2],
@@ -1165,7 +1226,7 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
                                     SwipeRow(
                                       key: const Key('archive-swipe'),
                                       leftItems: const [],
-                                      rightItems: [('archive-menu', l.archiveToMenu, CupertinoIcons.sidebar_left, p.tileGreen)],
+                                      rightItems: [('archive-menu', l.archiveToMenu, Ic.sidebar, p.tileGreen)],
                                       onAction: (_) {
                                         app.setOn(archiveInMenuPref, true);
                                         showInfoBanner(context, l.archiveMovedTitle, l.archiveMovedBody);
@@ -1198,8 +1259,10 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
                         onReorder: (a, z) => reorderPinned(chats, a, z),
                       )
                     else
-                      ChatRows(chats: listed),
-                    SliverToBoxAdapter(child: SizedBox(height: FloatingTabBar.room(context))),
+                      ChatRows(chats: q.isEmpty ? ChatExpand.arrange(app, listed) : listed, expand: q.isEmpty, quiet: quiet),
+                    // Open chats: room for the 펼치기 bar too, so the last card
+                    // can rise above it.
+                    SliverToBoxAdapter(child: SizedBox(height: FloatingTabBar.room(context) + (expandBar ? ChatExpand.barHeight + Tokens.space[1] : 0))),
                     // A short list can still push every tier under the bar.
                     SliverLayoutBuilder(
                       builder: (c, cons) {
@@ -1214,7 +1277,10 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
               ),
             ),
           ),
-          Positioned(left: 0, right: 0, bottom: FloatingTabBar.room(context) + Tokens.space[1], child: const DeleteUndoBar()),
+          // 대화 펼치기: 돌아가기 · 위로 모으기 ↔ 제자리로, over the tab bar
+          // (hidden while the keyboard is up, like the tab bar).
+          if (expandBar && MediaQuery.viewInsetsOf(context).bottom == 0)
+            Positioned(left: 0, right: 0, bottom: FloatingTabBar.room(context) + Tokens.space[1], child: const ChatExpandBar()),
           if (editing) Positioned(left: 0, right: 0, bottom: 0, child: editBar(context, chats)),
           // Telegram tip 503: pull from the left edge to the right and the
           // camera opens (it reads QR codes too).
@@ -1292,26 +1358,52 @@ class _ChatListPageState extends State<ChatListPage> with TickerProviderStateMix
 
 /// The rows themselves (main list and archive share them).
 class ChatRows extends StatelessWidget {
-  const ChatRows({super.key, required this.chats});
+  const ChatRows({super.key, required this.chats, this.expand = false, this.quiet = const []});
   final List<ChatPreview> chats;
+
+  /// 조용한 목록: the chats folded under its row.
+  final List<ChatPreview> quiet;
+
+  /// The main list: chats opened with 펼치기 show as cards in their row.
+  final bool expand;
 
   @override
   Widget build(BuildContext context) {
     final p = paletteOf(context);
-    return ValueListenableBuilder<(String, int)?>(
+    return ValueListenableBuilder<Set<String>>(
       valueListenable: PendingDelete.notifier,
       builder: (context, pending, _) {
         final shown = [
           for (final c in chats)
-            if (pending == null || !PendingDelete.ids.contains(c.roomId)) c,
+            if (!pending.contains(c.roomId)) c,
         ];
+        final app = AppScope.of(context);
+        bool open(int i) => expand && i >= 0 && i < shown.length && ChatExpand.isOpen(app, shown[i].roomId);
+        // The 조용한 목록 row is a card of its own: no hairline next to it.
+        bool card(int i) => i >= 0 && i < shown.length && shown[i].roomId == QuietFold.rowId;
         return SliverList.separated(
           itemCount: shown.length,
-          separatorBuilder: (_, _) => Padding(
-            padding: EdgeInsets.only(left: Tokens.chatAvatar + Tokens.space[3] + Tokens.space[2]),
-            child: Container(height: 1 / MediaQuery.devicePixelRatioOf(context), color: p.separator),
-          ),
-          itemBuilder: (c, i) => shown[i].roomId == AiFriend.rowId
+          // Rows that move (an open chat gathered at the top and back) keep
+          // their state, so a card does not reload empty.
+          findItemIndexCallback: (k) {
+            if (k is! ValueKey<String>) return null;
+            final id = k.value.startsWith('expand-') ? k.value.substring(7) : (k.value.startsWith('swipe-') ? k.value.substring(6) : null);
+            if (id == null) return null;
+            final i = shown.indexWhere((c) => c.roomId == id);
+            return i < 0 ? null : i;
+          },
+          // No hairline next to an open chat's card.
+          separatorBuilder: (_, i) => open(i) || open(i + 1) || card(i) || card(i + 1)
+              ? const SizedBox.shrink()
+              : Padding(
+                  padding: EdgeInsets.only(left: Tokens.chatAvatar + Tokens.space[3] + Tokens.space[2]),
+                  child: Container(height: 1 / MediaQuery.devicePixelRatioOf(context), color: p.separator),
+                ),
+          itemBuilder: (c, i) => open(i)
+              ? ExpandedChatCard(key: ValueKey('expand-${shown[i].roomId}'), chat: shown[i])
+              : shown[i].roomId == QuietFold.rowId
+              ? QuietFoldRow(folded: quiet)
+              : shown[i].roomId == AiFriend.rowId
               ? const AiFriendRow()
               : shown[i].roomId == PcSafety.rowId
               ? const PcSafetyRow()
@@ -1383,7 +1475,7 @@ class EditRows extends StatelessWidget {
                         child: Padding(
                           key: Key('edit-drag-${chat.roomId}'),
                           padding: EdgeInsets.only(right: Tokens.space[3]),
-                          child: Icon(CupertinoIcons.line_horizontal_3, color: p.secondaryLabel, size: Tokens.listIcon),
+                          child: Icon(Ic.menu, color: p.secondaryLabel, size: Tokens.listIcon),
                         ),
                       ),
                   ],
@@ -1441,7 +1533,7 @@ class ArchiveRow extends StatelessWidget {
                     ),
                   ),
                   child: Icon(
-                    requests ? CupertinoIcons.bubble_left_bubble_right_fill : CupertinoIcons.archivebox_fill,
+                    requests ? Ic.requests : Ic.archive,
                     color: const Color(0xFFFFFFFF),
                     size: 30,
                   ),
@@ -1609,7 +1701,7 @@ class MarkDot extends StatelessWidget {
       alignment: Alignment.center,
       decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
       child: heart
-          ? Icon(CupertinoIcons.heart_fill, size: 11, color: p.onAccent)
+          ? Icon(Ic.heart, size: 11, color: p.onAccent)
           : Text(
               '@',
               style: Tokens.caption.style.copyWith(color: p.onAccent, fontWeight: Tokens.semi, height: 1.1),
@@ -1636,11 +1728,9 @@ class ChatRowTile extends StatelessWidget {
         // different on every phone).
         : Padding(
             padding: const EdgeInsets.only(top: 1),
-            // Tilted like Telegram's pinned mark (the approved mock-up).
-            child: Transform.rotate(
-              angle: 0.785398,
-              child: Icon(CupertinoIcons.pin_fill, key: const Key('pinned'), size: Tokens.rowPin, color: paletteOf(context).tertiaryLabel),
-            ),
+            // Tilted like Telegram's pinned mark (the approved mock-up); the
+            // Phosphor pin is drawn tilted already. Pinned = on, so Fill.
+            child: Icon(Ic.pinned, key: const Key('pinned'), size: Tokens.rowPin, color: paletteOf(context).tertiaryLabel),
           ),
   );
 
@@ -1800,7 +1890,7 @@ class ChatRowTile extends StatelessWidget {
                               if (chat.muted)
                                 Padding(
                                   padding: const EdgeInsets.only(left: 3),
-                                  child: Icon(CupertinoIcons.bell_slash_fill, key: const Key('muted'), size: 13, color: p.secondaryLabel),
+                                  child: Icon(Ic.bellOff, key: const Key('muted'), size: 13, color: p.secondaryLabel),
                                 ),
                             ],
                           ),
@@ -1966,7 +2056,7 @@ class PullCameraHint extends StatelessWidget {
                     shape: BoxShape.circle,
                     boxShadow: const [BoxShadow(color: Color(0x1F000000), blurRadius: 10, offset: Offset(0, 2))],
                   ),
-                  child: Icon(CupertinoIcons.camera_fill, size: 22, color: ready ? p.onAccent : p.label),
+                  child: Icon(Ic.camera, size: 22, color: ready ? p.onAccent : p.label),
                 ),
               ),
               SizedBox(height: Tokens.space[0]),
@@ -1989,7 +2079,7 @@ class BestFriendMark extends StatelessWidget {
     return GestureDetector(
       key: const Key('best-friend'),
       behavior: HitTestBehavior.opaque,
-      onTap: () => showInfoBanner(context, l.bestFriendTip, l.bestFriendTipBody, icon: CupertinoIcons.heart_fill),
+      onTap: () => showInfoBanner(context, l.bestFriendTip, l.bestFriendTipBody, icon: Ic.heart),
       child: Padding(
         padding: const EdgeInsets.only(left: 3),
         child: Semantics(
@@ -2059,7 +2149,7 @@ class StreakBadge extends StatelessWidget {
           ),
           const SizedBox(width: 2),
           Text('$days', style: Tokens.caption.style.copyWith(color: atRisk ? p.secondaryLabel : flame)),
-          if (atRisk) ...[const SizedBox(width: 2), Icon(CupertinoIcons.hourglass, key: const Key('streak-risk'), size: 13, color: p.secondaryLabel)],
+          if (atRisk) ...[const SizedBox(width: 2), Icon(Ic.hourglass, key: const Key('streak-risk'), size: 13, color: p.secondaryLabel)],
         ],
       ),
     );
@@ -2183,7 +2273,7 @@ class _ListTickState extends State<ListTick> {
   @override
   Widget build(BuildContext context) {
     final c = paletteOf(context).accent;
-    final tick = Icon(CupertinoIcons.checkmark_alt, size: Tokens.listIconSmall, color: c);
+    final tick = Icon(Ic.check, size: Tokens.listIconSmall, color: c);
     return Padding(
       padding: EdgeInsets.only(right: Tokens.space[0]),
       child: read
@@ -2239,7 +2329,7 @@ class _SearchCapsuleState extends State<SearchCapsule> {
   Widget build(BuildContext context) {
     final p = paletteOf(context);
     final idle = !focus.hasFocus && text.text.isEmpty;
-    final icon = Icon(CupertinoIcons.search, size: 20, color: p.secondaryLabel);
+    final icon = Icon(Ic.search, size: 20, color: p.secondaryLabel);
     final body = Stack(
       alignment: Alignment.center,
       children: [
@@ -2276,7 +2366,7 @@ class _SearchCapsuleState extends State<SearchCapsule> {
                     widget.onChanged('');
                     setState(() {});
                   },
-                  child: Icon(CupertinoIcons.xmark_circle_fill, size: 18, color: p.secondaryLabel),
+                  child: Icon(Ic.clear, size: 18, color: p.secondaryLabel),
                 ),
           onChanged: (v) {
             widget.onChanged(v);

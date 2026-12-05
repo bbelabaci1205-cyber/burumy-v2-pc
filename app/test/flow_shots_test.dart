@@ -58,8 +58,8 @@ Map<String, Object?> movie() => {
 void main() {
   setUpAll(() async {
     await loadFont('Pretendard', ['assets/fonts/Pretendard-Regular.otf', 'assets/fonts/Pretendard-Medium.otf', 'assets/fonts/Pretendard-SemiBold.otf', 'assets/fonts/Pretendard-Bold.otf']);
-    final home = Platform.environment['HOME'];
-    await loadFont('packages/cupertino_icons/CupertinoIcons', ['$home/.pub-cache/hosted/pub.dev/cupertino_icons-1.0.9/assets/CupertinoIcons.ttf']);
+    await loadFont('PhosphorRegular', ['assets/fonts/Phosphor-Regular.ttf']);
+    await loadFont('PhosphorFill', ['assets/fonts/Phosphor-Fill.ttf']);
   });
 
   Future<(FakeBackend, String)> open(WidgetTester t, {bool maker = false}) async {

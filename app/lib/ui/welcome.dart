@@ -25,6 +25,7 @@ import 'ios_route.dart';
 import 'media_bubbles.dart';
 import 'stories.dart' show showStoryToast;
 import 'wallpaper.dart';
+import '../design/icons.dart';
 
 /// "그룹에 들어왔어요" and the welcome bubble from the room, which only I
 /// see. [preview]: the admin's editor (no join line, no time).
@@ -77,7 +78,7 @@ class WelcomeBubble extends StatelessWidget {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(CupertinoIcons.eye, size: 12, color: p.secondaryLabel),
+              Icon(Ic.eye, size: 12, color: p.secondaryLabel),
               const SizedBox(width: 3),
               Text(
                 l.welcomeOnlyYou,
@@ -198,7 +199,7 @@ class _WelcomeMediaState extends State<_WelcomeMedia> {
               height: 160,
               color: p.secondaryLabel.withValues(alpha: 0.12),
               alignment: Alignment.center,
-              child: snap.hasError ? Icon(CupertinoIcons.photo, color: p.secondaryLabel) : const CupertinoActivityIndicator(),
+              child: snap.hasError ? Icon(Ic.image, color: p.secondaryLabel) : const CupertinoActivityIndicator(),
             );
           }
           return ConstrainedBox(
@@ -449,7 +450,7 @@ class _WelcomeEditorPageState extends State<WelcomeEditorPage> {
                       key: const Key('welcome-attach'),
                       size: Tokens.closeButton,
                       onTap: pick,
-                      child: Icon(CupertinoIcons.plus, color: p.label, size: 22),
+                      child: Icon(Ic.plus, color: p.label, size: 22),
                     ),
                     SizedBox(width: Tokens.space[1]),
                     Expanded(

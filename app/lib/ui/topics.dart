@@ -25,6 +25,7 @@ import 'glass.dart';
 import 'ios.dart';
 import 'ios_route.dart';
 import 'settings_kit.dart';
+import '../design/icons.dart';
 
 /// Telegram's six topic colours (+ orange), as iOS system colours. Green
 /// follows the theme (no green in the blue theme).
@@ -38,13 +39,39 @@ Color topicColor(Palette p, int i) => switch (i) {
   _ => Palette.tileBlue,
 };
 
-/// Ready-made topic icons (one tap; any emoji can be typed into the name too).
-const topicEmoji = ['📢', '💬', '📌', '❓', '💡', '📚', '🎮', '🎵', '🎨', '📷', '🍔', '☕', '⚽', '🏃', '✈️', '🏠', '💼', '💰', '🛒', '🎉', '❤️', '🔥', '⭐', '🐶'];
+/// Ready-made topic icons: Phosphor, filled in the topic colour (Eric
+/// 2026-12-05 "세련되게", was 24 emoji). Stored as "p:<key>"; an emoji typed
+/// in an older topic still shows as it is.
+const topicIconPrefix = 'p:';
+IconData? topicIconData(String icon) =>
+    Ic.topics[icon.startsWith(topicIconPrefix) ? icon.substring(topicIconPrefix.length) : _oldEmoji[icon.replaceAll('\uFE0F', '')]];
+
+/// Topics saved with an emoji before 2026-12-05 show the nearest icon
+/// (Eric: "이모지말고 아이콘으로", like Telegram); other emoji fall back to
+/// the coloured bubble with the first letter.
+/// Colour for a topic saved with an old emoji and no colour of its own
+/// (they all read as default blue): the colour that suits the icon.
+const _oldEmojiColor = <String, int>{
+  'pin': 5, 'ask': 2, 'idea': 1, 'cal': 5, 'book': 6, 'game': 2, 'music': 4, 'art': 6, 'photo': 1, 'food': 6, 'cafe': 6,
+  'ball': 3, 'run': 3, 'map': 3, 'home': 3, 'work': 6, 'money': 3, 'shop': 6, 'party': 4, 'heart': 4, 'fire': 6, 'star': 1, 'pet': 6,
+};
+
+/// The colour index a topic shows with.
+int topicColorOf(Topic t) =>
+    t.color != 0 || t.icon.isEmpty || t.icon.startsWith(topicIconPrefix) ? t.color : _oldEmojiColor[_oldEmoji[t.icon.replaceAll('\uFE0F', '')]] ?? 0;
+
+const _oldEmoji = <String, String>{
+  '📢': 'news', '📰': 'news', '💬': 'chat', '📌': 'pin', '❓': 'ask', '🙋': 'ask', '💡': 'idea', '🗓': 'cal', '📅': 'cal',
+  '📚': 'book', '📖': 'book', '✏': 'study', '💻': 'code', '🎮': 'game', '🎵': 'music', '🎶': 'music', '🎨': 'art',
+  '📷': 'photo', '📸': 'photo', '🍔': 'food', '🍊': 'food', '🍕': 'food', '☕': 'cafe', '⚽': 'ball', '🏃': 'run',
+  '✈': 'fly', '🗺': 'map', '🏠': 'home', '💼': 'work', '💰': 'money', '🛒': 'shop', '🎉': 'party', '❤': 'heart',
+  '🔥': 'fire', '⭐': 'star', '🐶': 'pet', '🐱': 'pet',
+};
 
 String topicName(L l, Topic t) => t.general && t.name.isEmpty ? l.topicGeneral : t.name;
 
-/// A topic's icon: its emoji, or a speech bubble in its colour with the
-/// first letter; 일반 = "#".
+/// A topic's icon: a speech bubble in its colour with a white Phosphor icon
+/// or the first letter; 일반 = "#".
 class TopicIcon extends StatelessWidget {
   const TopicIcon({super.key, required this.topic, this.size = Tokens.topicIcon});
   final Topic topic;
@@ -54,29 +81,24 @@ class TopicIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = paletteOf(context);
     final l = L.of(context);
-    Widget inner;
-    if (topic.icon.isNotEmpty) {
-      inner = Text(
-        topic.icon,
-        style: TextStyle(fontSize: size * .82, height: 1.1, fontFamilyFallback: Tokens.emojiFallback),
-      );
-    } else if (topic.general) {
-      inner = Icon(CupertinoIcons.number, size: size * .86, color: p.secondaryLabel);
+    final Widget inner;
+    if (topic.general) {
+      // Solid grey like the iOS 일반 tile, so it weighs the same as the colour tiles.
+      inner = topicTile(const Color(0xFF8E8E93), Icon(Ic.hash, size: size * .56, color: const Color(0xFFFFFFFF)), size);
     } else {
+      // iPhone Settings-style tile in the topic colour with a white icon or
+      // the first letter (Eric 2026-12-05 "아이폰식으로", card option B).
+      final ph = topicIconData(topic.icon);
       final name = topicName(l, topic);
-      final letter = name.isEmpty ? '' : String.fromCharCode(name.runes.first).toUpperCase();
-      inner = Stack(
-        alignment: Alignment.center,
-        children: [
-          Icon(CupertinoIcons.chat_bubble_fill, size: size, color: topicColor(p, topic.color)),
-          Padding(
-            padding: EdgeInsets.only(bottom: size * .1),
-            child: Text(
-              letter,
-              style: TextStyle(fontFamily: Tokens.font, fontSize: size * .44, height: 1, fontWeight: Tokens.semi, color: const Color(0xFFFFFFFF)),
-            ),
-          ),
-        ],
+      inner = topicTile(
+        topicColor(p, topicColorOf(topic)),
+        ph != null
+            ? Icon(ph, size: size * .56, color: const Color(0xFFFFFFFF))
+            : Text(
+                name.isEmpty ? '' : String.fromCharCode(name.runes.first).toUpperCase(),
+                style: TextStyle(fontFamily: Tokens.font, fontSize: size * .42, height: 1, fontWeight: Tokens.semi, color: const Color(0xFFFFFFFF)),
+              ),
+        size,
       );
     }
     return SizedBox(
@@ -87,6 +109,25 @@ class TopicIcon extends StatelessWidget {
   }
 }
 
+/// Rounded tile like the iOS 27 Settings icon tiles ([iconTile], scaled):
+/// soft top light, light rim, drawn at 90% so it sits like an avatar.
+Widget topicTile(Color c, Widget child, double size) {
+  final t = size * .9;
+  return Container(
+    width: t,
+    height: t,
+    alignment: Alignment.center,
+    decoration: ShapeDecoration(
+      shape: RoundedSuperellipseBorder(
+        borderRadius: BorderRadius.circular(t * 7.5 / 28),
+        side: BorderSide(color: Color.lerp(c, const Color(0xFFFFFFFF), .35)!, width: .6),
+      ),
+      gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color.lerp(c, const Color(0xFFFFFFFF), .14)!, c]),
+    ),
+    child: child,
+  );
+}
+
 /// "모두" in the rail / bar.
 class _AllIcon extends StatelessWidget {
   const _AllIcon({this.size = Tokens.topicIcon});
@@ -95,7 +136,7 @@ class _AllIcon extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox(
     width: size,
     height: size,
-    child: Icon(CupertinoIcons.chat_bubble_2_fill, size: size * .92, color: paletteOf(context).accent),
+    child: topicTile(paletteOf(context).accent, Icon(Ic.chatsOn, size: size * .56, color: const Color(0xFFFFFFFF)), size),
   );
 }
 
@@ -186,7 +227,7 @@ class TopicRail extends StatelessWidget {
                     Positioned(
                       right: -Tokens.space[0],
                       bottom: -2,
-                      child: Icon(CupertinoIcons.lock_fill, size: 11, color: p.secondaryLabel),
+                      child: Icon(Ic.lock, size: 11, color: p.secondaryLabel),
                     ),
                 ],
               ),
@@ -224,7 +265,7 @@ class TopicRail extends StatelessWidget {
                 button: true,
                 child: SizedBox(
                   height: Tokens.closeButton,
-                  child: Icon(CupertinoIcons.sidebar_left, size: Tokens.listIcon, color: p.label),
+                  child: Icon(Ic.sidebar, size: Tokens.listIcon, color: p.label),
                 ),
               ),
             ),
@@ -239,7 +280,7 @@ class TopicRail extends StatelessWidget {
                   padding: EdgeInsets.symmetric(vertical: Tokens.space[1]),
                   child: Column(
                     children: [
-                      Icon(CupertinoIcons.plus_circle_fill, size: Tokens.topicIcon, color: p.accent),
+                      Icon(Ic.plusCircle, size: Tokens.topicIcon, color: p.accent),
                       const SizedBox(height: 2),
                       Text(
                         l.topicNew,
@@ -300,7 +341,7 @@ class TopicBar extends StatelessWidget {
               icon,
               SizedBox(width: Tokens.space[0]),
               Text(name, style: Tokens.preview.style.copyWith(color: on ? p.accent : p.label)),
-              if (t?.closed == true) ...[const SizedBox(width: 3), Icon(CupertinoIcons.lock_fill, size: 11, color: p.secondaryLabel)],
+              if (t?.closed == true) ...[const SizedBox(width: 3), Icon(Ic.lock, size: 11, color: p.secondaryLabel)],
               if (n > 0) ...[SizedBox(width: Tokens.space[0]), _Count(n)],
             ],
           ),
@@ -326,7 +367,7 @@ class TopicBar extends StatelessWidget {
                 child: SizedBox(
                   width: Tokens.closeButton,
                   height: Tokens.folderTabs,
-                  child: Icon(CupertinoIcons.sidebar_left, size: Tokens.listIcon, color: p.label),
+                  child: Icon(Ic.sidebar, size: Tokens.listIcon, color: p.label),
                 ),
               ),
             ),
@@ -348,7 +389,7 @@ class TopicBar extends StatelessWidget {
                     GestureDetector(
                       key: const Key('topic-tab-add'),
                       onTap: onAdd,
-                      child: SizedBox(width: 32, child: Icon(CupertinoIcons.plus_circle_fill, size: 22, color: p.accent)),
+                      child: SizedBox(width: 32, child: Icon(Ic.plusCircle, size: 22, color: p.accent)),
                     ),
                 ],
               ),
@@ -388,7 +429,7 @@ class TopicLine extends StatelessWidget {
                 SizedBox(width: Tokens.space[0]),
                 Text(topicName(l, topic), style: Tokens.caption.style.copyWith(color: p.label)),
                 const SizedBox(width: 2),
-                Icon(CupertinoIcons.chevron_right, size: 11, color: p.secondaryLabel),
+                Icon(Ic.caretRight, size: 11, color: p.secondaryLabel),
               ],
             ),
           ),
@@ -410,6 +451,7 @@ class TopicListBody extends StatelessWidget {
     this.onAdd,
     this.onHold,
   });
+  /// Tapping 모든 메시지 opens [onOpen] with a topic whose id is [Topics.all].
   final Topics topics;
   final List<Msg> msgs;
   final Map<String, int> unread;
@@ -444,6 +486,19 @@ class TopicListBody extends StatelessWidget {
       key: const Key('topic-list'),
       padding: EdgeInsets.only(top: Tokens.space[1], bottom: Tokens.space[4]),
       children: [
+        // 모든 메시지 (Eric 2026-12-05 "어떻게 전체 대화가 보여"; Telegram's
+        // "View as Messages"): every topic in one timeline, topic lines
+        // between them.
+        if (msgs.isNotEmpty)
+          _TopicRow(
+            topic: const Topic(id: Topics.all),
+            lead: const _AllIcon(size: 36),
+            name: l.topicAllMessages,
+            last: preview(msgs.last),
+            time: shortTime(context, msgs.last.time),
+            unread: unread.values.fold(0, (a, b) => a + b),
+            onTap: () => onOpen(const Topic(id: Topics.all)),
+          ),
         for (final t in order)
           _TopicRow(
             topic: t,
@@ -461,7 +516,7 @@ class TopicListBody extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(CupertinoIcons.plus_circle_fill, size: Tokens.listIcon, color: p.accent),
+                Icon(Ic.plusCircle, size: Tokens.listIcon, color: p.accent),
                 SizedBox(width: Tokens.space[1]),
                 Text(l.topicNew, style: Tokens.body.style.copyWith(color: p.accent)),
               ],
@@ -473,8 +528,9 @@ class TopicListBody extends StatelessWidget {
 }
 
 class _TopicRow extends StatefulWidget {
-  const _TopicRow({required this.topic, required this.name, required this.last, required this.time, required this.unread, required this.onTap, this.onHold});
+  const _TopicRow({required this.topic, required this.name, required this.last, required this.time, required this.unread, required this.onTap, this.onHold, this.lead});
   final Topic topic;
+  final Widget? lead;
   final String name, last, time;
   final int unread;
   final VoidCallback onTap;
@@ -504,7 +560,7 @@ class _TopicRowState extends State<_TopicRow> {
           children: [
             Padding(
               padding: const EdgeInsets.only(top: 2),
-              child: TopicIcon(topic: widget.topic, size: 36),
+              child: widget.lead ?? TopicIcon(topic: widget.topic, size: 36),
             ),
             SizedBox(width: Tokens.space[2]),
             Expanded(
@@ -525,7 +581,7 @@ class _TopicRowState extends State<_TopicRow> {
                                 style: Tokens.listName.style.copyWith(color: p.label),
                               ),
                             ),
-                            if (widget.topic.closed) ...[const SizedBox(width: 4), Icon(CupertinoIcons.lock_fill, size: 13, color: p.secondaryLabel)],
+                            if (widget.topic.closed) ...[const SizedBox(width: 4), Icon(Ic.lock, size: 13, color: p.secondaryLabel)],
                           ],
                         ),
                       ),
@@ -625,7 +681,7 @@ class _TopicsPageState extends State<TopicsPage> {
     return SettingsScaffold(
       title: l.topics,
       children: [
-        HeaderCard(color: Palette.tileBlue, icon: CupertinoIcons.square_grid_2x2_fill, title: l.topics, body: l.topicsInfo),
+        HeaderCard(color: Palette.tileBlue, icon: Ic.grid, title: l.topics, body: l.topicsInfo),
         group(context, footer: error ?? l.topicOffInfo, error: error != null, [
           IosTile(
             title: Text(l.topicsOn),
@@ -668,13 +724,13 @@ class _TopicsPageState extends State<TopicsPage> {
                 key: Key('topics-row-${x.id}'),
                 leading: TopicIcon(topic: x),
                 title: Text(topicName(l, x)),
-                additionalInfo: x.closed ? Icon(CupertinoIcons.lock_fill, size: 15, color: p.secondaryLabel) : null,
+                additionalInfo: x.closed ? Icon(Ic.lock, size: 15, color: p.secondaryLabel) : null,
                 trailing: const IosChevron(),
                 onTap: () => edit(x),
               ),
             IosTile(
               key: const Key('topics-new'),
-              leading: Icon(CupertinoIcons.plus_circle_fill, size: Tokens.topicIcon, color: p.accent),
+              leading: Icon(Ic.plusCircle, size: Tokens.topicIcon, color: p.accent),
               title: Text(l.topicNew, style: TextStyle(color: p.accent)),
               onTap: () => edit(null),
             ),
@@ -862,7 +918,7 @@ class _TopicEditPageState extends State<TopicEditPage> {
                         width: 32,
                         height: 32,
                         decoration: BoxDecoration(color: topicColor(p, i), shape: BoxShape.circle),
-                        child: color == i && icon.isEmpty ? const Icon(CupertinoIcons.checkmark_alt, size: 18, color: Color(0xFFFFFFFF)) : null,
+                        child: color == i && icon.isEmpty ? const Icon(Ic.check, size: 18, color: Color(0xFFFFFFFF)) : null,
                       ),
                     ),
                 ],
@@ -883,12 +939,12 @@ class _TopicEditPageState extends State<TopicEditPage> {
                     onTap: () => setState(() => icon = ''),
                     child: TopicIcon(topic: draft.copyWith(icon: ''), size: 26),
                   ),
-                  for (final e in topicEmoji)
+                  for (final e in Ic.topics.entries)
                     _IconPick(
-                      key: Key('topic-icon-$e'),
-                      on: icon == e,
-                      onTap: () => setState(() => icon = e),
-                      child: Text(e, style: const TextStyle(fontSize: 24, height: 1.1, fontFamilyFallback: Tokens.emojiFallback)),
+                      key: Key('topic-icon-${e.key}'),
+                      on: icon == '$topicIconPrefix${e.key}',
+                      onTap: () => setState(() => icon = '$topicIconPrefix${e.key}'),
+                      child: TopicIcon(topic: draft.copyWith(icon: '$topicIconPrefix${e.key}'), size: 26),
                     ),
                 ],
               ),
@@ -898,7 +954,7 @@ class _TopicEditPageState extends State<TopicEditPage> {
             group(context, [
               IosTile(
                 key: const Key('topic-close'),
-                leading: iconTile(closed ? p.tileGreen : Palette.tileOrange, closed ? CupertinoIcons.lock_open_fill : CupertinoIcons.lock_fill),
+                leading: iconTile(closed ? p.tileGreen : Palette.tileOrange, closed ? Ic.lockOpen : Ic.lock),
                 title: Text(closed ? l.topicReopen : l.topicClose),
                 onTap: () => setState(() => closed = !closed),
               ),

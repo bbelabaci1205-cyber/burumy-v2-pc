@@ -74,7 +74,7 @@ import '../core/link_check.dart';
 import '../core/voice.dart';
 import '../design/tokens.dart';
 import '../l10n/app_localizations.dart';
-import 'moving_emoji.dart';
+import 'emoji_art.dart';
 import 'common.dart';
 import 'trust_ui.dart';
 import '../core/automod.dart' show hasLinkText;
@@ -106,7 +106,8 @@ import '../core/screen_guard.dart';
 import '../core/shot_alert.dart';
 import '../core/memories.dart';
 import 'memories_ui.dart' show MemoriesBar;
-import 'chat_row_actions.dart' show showInfoBanner;
+import 'chat_row_actions.dart' show showInfoBanner, PendingDelete;
+import 'undo.dart';
 import '../brand/mark.dart';
 import '../core/effects.dart';
 import 'ai_editor.dart';
@@ -159,6 +160,7 @@ import 'suggest_post.dart';
 import 'emoji_suggest.dart';
 import 'chat_windows.dart' show ChatWindows, ChatWindowScope;
 import 'sticker_sets_ui.dart' show StickerSetBubble;
+import '../design/icons.dart';
 
 /// Opens a chat over the whole screen (tab bar hidden, like Telegram).
 /// Message links (tip 302): a link tapped inside the chat that is already
@@ -851,6 +853,9 @@ class _ChatPageState extends State<ChatPage> {
     if (s != state) {
       state?.removeListener(load);
       state = s..addListener(load);
+      // 되돌리기: the app closing while a send, delete or quick forward
+      // waits its 5 seconds does it at once (nothing is lost).
+      Undo.hold(this, flushWaiting);
       if (Features.funFx) {
         // 직접 만든 이모지 (354): this account's pictures; a tap saves one.
         CustomEmojis.load(s);
@@ -896,8 +901,18 @@ class _ChatPageState extends State<ChatPage> {
     }
   }
 
+  /// Everything still in its 5 seconds happens now.
+  Future<void> flushWaiting() async {
+    Undo.hold(this, flushWaiting);
+    if (!mounted) return;
+    if (pendingSend != null) await flushSend();
+    if (pendingDelete != null) await commitDelete();
+    if (pendingQuick != null) await flushQuick();
+  }
+
   @override
   void dispose() {
+    Undo.release(this);
     chatJump.removeListener(onChatJump);
     // Keep what was typed but not sent (shown in the chat list, v1), and
     // pass it to my other devices (tip 241).
@@ -1881,7 +1896,11 @@ class _ChatPageState extends State<ChatPage> {
     );
     if (pick == null || !mounted) return;
     final nav = Navigator.of(context);
-    await state!.declineRequest(widget.roomId, block: pick == 'block');
+    // 되돌리기: 5 seconds in the list's bar before it really goes.
+    final app = state!;
+    final block = pick == 'block';
+    PendingDelete.start(context, widget.roomId, text: block ? (l, n) => l.undoBlockDeleteIn(n) : (l, n) => l.undoDeclineIn(n), run: (id) => app.declineRequest(id, block: block));
+    unawaited(app.refresh());
     if (nav.canPop()) nav.pop();
   }
 
@@ -1919,7 +1938,7 @@ class _ChatPageState extends State<ChatPage> {
                 leading: Avatar(name: ch.name, size: 30, squircle: true, roomId: ch.roomId),
                 title: Text(ch.name),
                 trailing: Icon(
-                  picked.contains(ch.roomId) ? CupertinoIcons.check_mark_circled_solid : CupertinoIcons.circle,
+                  picked.contains(ch.roomId) ? Ic.picked : Ic.circle,
                   color: picked.contains(ch.roomId) ? paletteOf(c).accent : paletteOf(c).secondaryLabel,
                 ),
                 onTap: () => set(() => picked.contains(ch.roomId) ? picked.remove(ch.roomId) : picked.add(ch.roomId)),
@@ -2310,7 +2329,7 @@ class _ChatPageState extends State<ChatPage> {
             key: const Key('rec-trash'),
             size: Tokens.closeButton,
             onTap: cancelRecording,
-            child: Icon(CupertinoIcons.trash, color: Palette.tileRed, size: Tokens.listIcon),
+            child: Icon(Ic.trash, color: Palette.tileRed, size: Tokens.listIcon),
           ),
           SizedBox(width: Tokens.space[1]),
           Expanded(
@@ -2341,7 +2360,7 @@ class _ChatPageState extends State<ChatPage> {
                       minimumSize: const Size(40, 40),
                       onPressed: toggleRecPause,
                       child: Icon(
-                        recPaused ? CupertinoIcons.mic_fill : CupertinoIcons.pause_fill,
+                        recPaused ? Ic.mic : Ic.pause,
                         semanticLabel: recPaused ? l.voiceResume : l.voicePause,
                         color: recPaused ? Palette.tileRed : p.label,
                         size: Tokens.listIcon,
@@ -2386,7 +2405,7 @@ class _ChatPageState extends State<ChatPage> {
               width: 40,
               height: 40,
               decoration: BoxDecoration(color: p.accent, shape: BoxShape.circle),
-              child: Icon(CupertinoIcons.arrow_up, color: p.onAccent, size: Tokens.listIcon),
+              child: Icon(Ic.arrowUp, color: p.onAccent, size: Tokens.listIcon),
             ),
           ),
         ],
@@ -2428,7 +2447,7 @@ class _ChatPageState extends State<ChatPage> {
             ),
           ),
           SizedBox(width: Tokens.space[2]),
-          Icon(CupertinoIcons.lock, key: const Key('rec-lock-hint'), size: Tokens.listIconSmall, color: p.secondaryLabel, semanticLabel: l.voiceLockHint),
+          Icon(Ic.lock, key: const Key('rec-lock-hint'), size: Tokens.listIconSmall, color: p.secondaryLabel, semanticLabel: l.voiceLockHint),
         ],
       ),
     );
@@ -3017,7 +3036,7 @@ class _ChatPageState extends State<ChatPage> {
               radius: Tokens.capsule,
               child: SizedBox(
                 height: Tokens.closeButton,
-                child: CupertinoSearchTextField(
+                child: CupertinoSearchTextField(prefixIcon: const Icon(Ic.search), suffixIcon: const Icon(Ic.clear), 
                   key: const Key('msg-search'),
                   controller: searchInput,
                   autofocus: true,
@@ -3034,7 +3053,7 @@ class _ChatPageState extends State<ChatPage> {
             ),
           ),
           SizedBox(width: Tokens.space[1]),
-          GlassCircle(key: const Key('search-cancel'), onTap: closeSearch, child: GlassCircle.icon(context, CupertinoIcons.xmark)),
+          GlassCircle(key: const Key('search-cancel'), onTap: closeSearch, child: GlassCircle.icon(context, Ic.close)),
         ],
       ),
     );
@@ -3076,7 +3095,7 @@ class _ChatPageState extends State<ChatPage> {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(CupertinoIcons.calendar, size: Tokens.listIcon, color: p.label),
+                  Icon(Ic.calendar, size: Tokens.listIcon, color: p.label),
                   SizedBox(width: Tokens.space[1]),
                   Flexible(
                     child: Text(
@@ -3094,7 +3113,7 @@ class _ChatPageState extends State<ChatPage> {
           ),
           if (!has) ...[
             SizedBox(width: Tokens.space[1]),
-            GlassCircle(key: const Key('search-kind'), onTap: pickSearchKind, child: GlassCircle.icon(context, CupertinoIcons.line_horizontal_3_decrease)),
+            GlassCircle(key: const Key('search-kind'), onTap: pickSearchKind, child: GlassCircle.icon(context, Ic.filter)),
           ],
           if (isGroup && !has) ...[
             SizedBox(width: Tokens.space[1]),
@@ -3106,9 +3125,9 @@ class _ChatPageState extends State<ChatPage> {
           ],
           if (has) ...[
             SizedBox(width: Tokens.space[1]),
-            arrow('search-older', CupertinoIcons.chevron_up, hitAt < hits.length - 1, () => stepHit(1)),
+            arrow('search-older', Ic.caretUp, hitAt < hits.length - 1, () => stepHit(1)),
             SizedBox(width: Tokens.space[1]),
-            arrow('search-newer', CupertinoIcons.chevron_down, hitAt > 0, () => stepHit(-1)),
+            arrow('search-newer', Ic.caretDown, hitAt > 0, () => stepHit(-1)),
             SizedBox(width: Tokens.space[1]),
             capsule('search-list', Text(l.searchAsList, style: Tokens.body.style.copyWith(color: p.label)), openHitList),
           ],
@@ -3258,8 +3277,8 @@ class _ChatPageState extends State<ChatPage> {
       quotable: false,
       bubble: m.kind == 'text' ? Bubble(msg: m, roomId: widget.roomId, chatTitle: widget.title) : ImportedMedia(msg: m),
       items: [
-        if (canPost && text) MenuItem('reply', l.reply, CupertinoIcons.arrowshape_turn_up_left),
-        if (text && !protected) MenuItem('copy', l.copy, CupertinoIcons.doc_on_doc),
+        if (canPost && text) MenuItem('reply', l.reply, Ic.reply),
+        if (text && !protected) MenuItem('copy', l.copy, Ic.copy),
       ],
     );
     if (choice == 'reply') quoteImported(m);
@@ -3301,31 +3320,31 @@ class _ChatPageState extends State<ChatPage> {
       footer: protected && Features.chatSafety ? l.protectMenuFooter : null,
       bubble: Bubble(msg: m, roomId: widget.roomId, chatTitle: widget.title),
       items: [
-        if (canPost) MenuItem('reply', l.reply, CupertinoIcons.arrowshape_turn_up_left),
-        if (text && !protected) MenuItem('copy', l.copy, CupertinoIcons.doc_on_doc),
-        if (text && m.kind == 'text' && state!.on(TrPrefs.button)) MenuItem('translate', l.translate, CupertinoIcons.globe),
-        if (readerUrl(m) != null) MenuItem('reader', l.readerMenu, CupertinoIcons.book),
-        if (m.mine && (text || mediaEditable(m)) && canPost && canEditNow(m)) MenuItem('edit', l.edit, CupertinoIcons.pencil),
-        if (canPost && canPin) MenuItem('pin', pinned ? l.unpin : l.pin, pinned ? CupertinoIcons.pin_slash : CupertinoIcons.pin),
-        if (forwardable) MenuItem('forward', l.forward, CupertinoIcons.arrowshape_turn_up_right),
-        if (real && (isGroup || isChannel)) MenuItem('link', l.copyMsgLink, CupertinoIcons.link),
-        if (forwardable && !saved) MenuItem('save', l.saveToSaved, CupertinoIcons.bookmark),
-        if (forwardable && !kIsWeb && (m.kind == 'image' || m.kind == 'video')) MenuItem('gallery', l.saveToGallery, CupertinoIcons.photo_on_rectangle),
-        if (Features.funFx && forwardable && Gifs.isGifMsg(m)) MenuItem('gif-save', l.gifSave, CupertinoIcons.square_stack),
+        if (canPost) MenuItem('reply', l.reply, Ic.reply),
+        if (text && !protected) MenuItem('copy', l.copy, Ic.copy),
+        if (text && m.kind == 'text' && state!.on(TrPrefs.button)) MenuItem('translate', l.translate, Ic.globe),
+        if (readerUrl(m) != null) MenuItem('reader', l.readerMenu, Ic.book),
+        if (m.mine && (text || mediaEditable(m)) && canPost && canEditNow(m)) MenuItem('edit', l.edit, Ic.pencil),
+        if (canPost && canPin) MenuItem('pin', pinned ? l.unpin : l.pin, pinned ? Ic.unpin : Ic.pin),
+        if (forwardable) MenuItem('forward', l.forward, Ic.forward),
+        if (real && (isGroup || isChannel)) MenuItem('link', l.copyMsgLink, Ic.link),
+        if (forwardable && !saved) MenuItem('save', l.saveToSaved, Ic.bookmark),
+        if (forwardable && !kIsWeb && (m.kind == 'image' || m.kind == 'video')) MenuItem('gallery', l.saveToGallery, Ic.images),
+        if (Features.funFx && forwardable && Gifs.isGifMsg(m)) MenuItem('gif-save', l.gifSave, Ic.cards),
         // 알림음으로 저장 (tip 329): short voice / audio messages.
-        if (m.kind == 'audio' && !protected && !m.viewOnce && m.body != null) MenuItem('tone', l.saveAsTone, CupertinoIcons.bell),
-        if (saved) MenuItem('tag', l.tagMsg, CupertinoIcons.tag),
-        if (real) MenuItem('remind', l.remindMe, CupertinoIcons.alarm),
-        if (real) MenuItem('emergency', isMarked ? l.emergencyDeleteOff : l.emergencyDelete, CupertinoIcons.exclamationmark_shield),
-        if (real) MenuItem('emergency-hide', isVeiled ? l.emergencyHideMsgOff : l.emergencyHideMsg, CupertinoIcons.eye_slash),
+        if (m.kind == 'audio' && !protected && !m.viewOnce && m.body != null) MenuItem('tone', l.saveAsTone, Ic.bell),
+        if (saved) MenuItem('tag', l.tagMsg, Ic.tag),
+        if (real) MenuItem('remind', l.remindMe, Ic.alarm),
+        if (real) MenuItem('emergency', isMarked ? l.emergencyDeleteOff : l.emergencyDelete, Ic.shieldWarning),
+        if (real) MenuItem('emergency-hide', isVeiled ? l.emergencyHideMsgOff : l.emergencyHideMsg, Ic.eyeSlash),
         if (m.poll != null && !m.poll!.closedAt(DateTime.now()) && !m.poll!.isQuiz && m.poll!.changeVote && m.poll!.mine.isNotEmpty)
-          MenuItem('retract', l.pollRetract, CupertinoIcons.arrow_uturn_left),
-        if (m.poll != null && m.mine && !m.poll!.closed) MenuItem('close-poll', l.pollClose, CupertinoIcons.stop_circle),
-        if (m.card?.kind == 'flow' && FlowProgress.of(m.id).isNotEmpty) MenuItem('flow-revert', l.flowRevert, CupertinoIcons.arrow_counterclockwise),
-        if (m.mine) MenuItem('delete', l.delete, CupertinoIcons.trash, danger: true),
+          MenuItem('retract', l.pollRetract, Ic.undo),
+        if (m.poll != null && m.mine && !m.poll!.closed) MenuItem('close-poll', l.pollClose, Ic.stopCircle),
+        if (m.card?.kind == 'flow' && FlowProgress.of(m.id).isNotEmpty) MenuItem('flow-revert', l.flowRevert, Ic.rotateLeft),
+        if (m.mine) MenuItem('delete', l.delete, Ic.trash, danger: true),
         // 478: 신고 right in the menu for other people's messages (Telegram).
-        if (Features.chatSafety && real && !m.mine && !isSaved) MenuItem('report', l.msgReport, CupertinoIcons.exclamationmark_bubble, danger: true),
-        if (real) MenuItem('select', l.selectMsg, CupertinoIcons.checkmark_circle, group: true),
+        if (Features.chatSafety && real && !m.mine && !isSaved) MenuItem('report', l.msgReport, Ic.report, danger: true),
+        if (real) MenuItem('select', l.selectMsg, Ic.checkCircle, group: true),
       ],
     );
     await doAction(m, choice);
@@ -3593,7 +3612,7 @@ class _ChatPageState extends State<ChatPage> {
                                 ),
                                 Row(
                                   children: [
-                                    Icon(CupertinoIcons.checkmark_alt_circle_fill, size: 13, color: p.accent),
+                                    Icon(Ic.picked, size: 13, color: p.accent),
                                     const SizedBox(width: 3),
                                     Text(readTimeText(at), style: Tokens.caption.style.copyWith(color: p.secondaryLabel)),
                                   ],
@@ -3904,10 +3923,10 @@ class _ChatPageState extends State<ChatPage> {
       ),
     );
     if (ok != true || !mounted) return;
-    await state!.setPref('cleared:${widget.roomId}', '${DateTime.now().millisecondsSinceEpoch}');
     endSelect();
-    await load();
-    if (mounted) showNotice(l.clearChatDone);
+    await clearChatWithUndo(context, widget.roomId, changed: () async {
+      if (mounted) await load();
+    });
   }
 
   /// Bottom bar while selecting: five round glass buttons.
@@ -3930,11 +3949,11 @@ class _ChatPageState extends State<ChatPage> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          b('delete', CupertinoIcons.trash, allMine, color: Palette.tileRed),
-          b('tag', CupertinoIcons.tag, isSaved || fwd),
-          b('share', CupertinoIcons.square_arrow_up, fwd),
-          b('forward', CupertinoIcons.arrowshape_turn_up_right, fwd),
-          b('more', CupertinoIcons.ellipsis, list.length == 1),
+          b('delete', Ic.trash, allMine, color: Palette.tileRed),
+          b('tag', Ic.tag, isSaved || fwd),
+          b('share', Ic.share, fwd),
+          b('forward', Ic.forward, fwd),
+          b('more', Ic.more, list.length == 1),
         ],
       ),
     );
@@ -4001,14 +4020,20 @@ class _ChatPageState extends State<ChatPage> {
   Future<void> blockStranger() async {
     final c = chatRow;
     if (c == null) return;
-    try {
-      await state!.backend.block(c.peer, true);
-      await state!.backend.leave(widget.roomId);
-      await state!.refresh();
-      if (mounted) Navigator.of(context).maybePop();
-    } catch (_) {
-      if (mounted) showNotice(L.of(context).somethingWrong);
-    }
+    // 되돌리기: the chat leaves the list now; block and leave happen after
+    // 5 seconds (or when the app closes), unless taken back.
+    final b = state!.backend;
+    PendingDelete.start(
+      context,
+      widget.roomId,
+      text: (l, n) => l.undoBlockDeleteIn(n),
+      run: (id) async {
+        await b.block(c.peer, true);
+        await b.leave(id);
+      },
+    );
+    unawaited(state!.refresh());
+    if (mounted) Navigator.of(context).maybePop();
   }
 
   Future<void> reportImpersonator() async {
@@ -4397,7 +4422,7 @@ class _ChatPageState extends State<ChatPage> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(CupertinoIcons.camera_viewfinder, size: 14, color: p.secondaryLabel),
+                Icon(Ic.screenshot, size: 14, color: p.secondaryLabel),
                 SizedBox(width: Tokens.space[0]),
                 Flexible(
                   child: Text(
@@ -4494,12 +4519,12 @@ class _ChatPageState extends State<ChatPage> {
             padding: EdgeInsets.symmetric(horizontal: Tokens.space[3], vertical: Tokens.space[2]),
             child: Row(
               children: [
-                Icon(CupertinoIcons.exclamationmark_triangle_fill, size: Tokens.listIconSmall, color: Palette.tileOrange),
+                Icon(Ic.warning, size: Tokens.listIconSmall, color: Palette.tileOrange),
                 SizedBox(width: Tokens.space[2]),
                 Expanded(
                   child: Text(l.lateEditBanner(unseenLate.length), style: Tokens.caption.style.copyWith(color: p.label)),
                 ),
-                Icon(CupertinoIcons.chevron_right, size: Tokens.listIconSmall, color: p.secondaryLabel),
+                Icon(Ic.caretRight, size: Tokens.listIconSmall, color: p.secondaryLabel),
               ],
             ),
           ),
@@ -4567,7 +4592,7 @@ class _ChatPageState extends State<ChatPage> {
               padding: EdgeInsets.zero,
               minimumSize: const Size(Tokens.closeButton, Tokens.closeButton),
               onPressed: openPinnedList,
-              child: Icon(many ? CupertinoIcons.list_bullet : CupertinoIcons.pin, size: Tokens.listIconSmall, color: p.secondaryLabel),
+              child: Icon(many ? Ic.list : Ic.pin, size: Tokens.listIconSmall, color: p.secondaryLabel),
             ),
             SizedBox(width: Tokens.space[1]),
           ],
@@ -4706,7 +4731,7 @@ class _ChatPageState extends State<ChatPage> {
       padding: EdgeInsets.fromLTRB(Tokens.space[3], Tokens.space[1], Tokens.space[1], 0),
       child: Row(
         children: [
-          Icon(CupertinoIcons.link, color: p.accent, size: Tokens.listIcon),
+          Icon(Ic.link, color: p.accent, size: Tokens.listIcon),
           SizedBox(width: Tokens.space[2]),
           Container(width: 2, height: 34, color: p.accent),
           SizedBox(width: Tokens.space[1]),
@@ -4763,7 +4788,7 @@ class _ChatPageState extends State<ChatPage> {
             padding: EdgeInsets.zero,
             minimumSize: const Size(Tokens.closeButton, Tokens.closeButton),
             onPressed: () => setState(() => linkChoice = linkChoice.copyWith(off: true)),
-            child: Icon(CupertinoIcons.xmark, color: p.secondaryLabel, size: Tokens.listIconSmall),
+            child: Icon(Ic.close, color: p.secondaryLabel, size: Tokens.listIconSmall),
           ),
         ],
       ),
@@ -4793,10 +4818,10 @@ class _ChatPageState extends State<ChatPage> {
         children: [
           Icon(
             editing != null
-                ? CupertinoIcons.pencil
+                ? Ic.pencil
                 : part != null
-                ? CupertinoIcons.text_quote
-                : CupertinoIcons.reply,
+                ? Ic.quote
+                : Ic.reply,
             color: p.accent,
             size: Tokens.listIcon,
           ),
@@ -4820,7 +4845,7 @@ class _ChatPageState extends State<ChatPage> {
                               ? Image.memory(Uint8List.fromList(editBytes!), fit: BoxFit.cover)
                               : ColoredBox(
                                   color: p.background,
-                                  child: Icon(CupertinoIcons.videocam_fill, size: 18, color: p.accent),
+                                  child: Icon(Ic.video, size: 18, color: p.accent),
                                 ))
                         : EncryptedImage(roomId: widget.roomId, eventId: editing!.id, msg: editing),
                   ),
@@ -4872,7 +4897,7 @@ class _ChatPageState extends State<ChatPage> {
                 editBytes = editName = null;
               });
             },
-            child: Icon(CupertinoIcons.xmark, color: p.secondaryLabel, size: Tokens.listIconSmall),
+            child: Icon(Ic.close, color: p.secondaryLabel, size: Tokens.listIconSmall),
           ),
         ],
       ),
@@ -4968,7 +4993,7 @@ class _ChatPageState extends State<ChatPage> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 // A guarded public room isn't "locked end to end" for the guard.
-                                if (!guarded) ...[Icon(CupertinoIcons.lock, key: const Key('title-lock'), size: 12, color: p.label), const SizedBox(width: 3)],
+                                if (!guarded) ...[Icon(Ic.lock, key: const Key('title-lock'), size: 12, color: p.label), const SizedBox(width: 3)],
                                 Flexible(
                                   child: Text(
                                     widget.topic != null && topics.byId(widget.topic) != null
@@ -5016,9 +5041,9 @@ class _ChatPageState extends State<ChatPage> {
                   ? Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        GlassCircle(key: const Key('saved-search'), onTap: openSearch, child: GlassCircle.icon(context, CupertinoIcons.search)),
+                        GlassCircle(key: const Key('saved-search'), onTap: openSearch, child: GlassCircle.icon(context, Ic.search)),
                         SizedBox(width: Tokens.space[1]),
-                        GlassCircle(key: const Key('saved-side-open'), onTap: openSavedSideList, child: GlassCircle.icon(context, CupertinoIcons.sidebar_left)),
+                        GlassCircle(key: const Key('saved-side-open'), onTap: openSavedSideList, child: GlassCircle.icon(context, Ic.sidebar)),
                       ],
                     )
                   : GestureDetector(key: const Key('title-photo'), onTap: openInfo, child: headerPhoto(context)),
@@ -5191,7 +5216,7 @@ class _ChatPageState extends State<ChatPage> {
                                             child: Row(
                                               mainAxisSize: MainAxisSize.min,
                                               children: [
-                                                Icon(CupertinoIcons.lock_shield, size: Tokens.listIconSmall, color: p.accent),
+                                                Icon(Ic.security, size: Tokens.listIconSmall, color: p.accent),
                                                 SizedBox(width: Tokens.space[1]),
                                                 Text(l.verifyRequestLine, style: Tokens.caption.style.copyWith(color: p.label)),
                                                 SizedBox(width: Tokens.space[1]),
@@ -5265,7 +5290,7 @@ class _ChatPageState extends State<ChatPage> {
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
                                               Icon(
-                                                m.preview != null ? CupertinoIcons.link : CupertinoIcons.eye_slash,
+                                                m.preview != null ? Ic.link : Ic.eyeSlash,
                                                 size: Tokens.listIconSmall,
                                                 color: p.secondaryLabel,
                                               ),
@@ -5284,7 +5309,7 @@ class _ChatPageState extends State<ChatPage> {
                                         child: hiddenLine(
                                           context,
                                           Key('report-hidden-${m.id}'),
-                                          CupertinoIcons.exclamationmark_shield,
+                                          Ic.shieldWarning,
                                           l.reportHiddenLine,
                                           m.mine,
                                         ),
@@ -5292,11 +5317,11 @@ class _ChatPageState extends State<ChatPage> {
                                     }
                                     // 478 "그냥 싫어요" → hidden on this phone only.
                                     if (Features.chatSafety && dislikedIn(state!, widget.roomId).contains(m.id)) {
-                                      return hiddenLine(context, Key('disliked-${m.id}'), CupertinoIcons.eye_slash, l.reportHiddenMsg, false);
+                                      return hiddenLine(context, Key('disliked-${m.id}'), Ic.eyeSlash, l.reportHiddenMsg, false);
                                     }
                                     // New member's photo/video/link while the room's limit is on.
                                     if (hiddenForNew(m)) {
-                                      return hiddenLine(context, Key('new-hidden-${m.id}'), CupertinoIcons.eye_slash, l.newMediaHidden, false);
+                                      return hiddenLine(context, Key('new-hidden-${m.id}'), Ic.eyeSlash, l.newMediaHidden, false);
                                     }
                                     final q = m.replyTo == null ? null : msgs.where((x) => x.id == m.replyTo).firstOrNull;
                                     final focused = m.id == focusId;
@@ -5529,7 +5554,7 @@ class _ChatPageState extends State<ChatPage> {
                                       child: Row(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
-                                          Icon(CupertinoIcons.lock_shield, size: Tokens.listIconSmall, color: p.accent),
+                                          Icon(Ic.security, size: Tokens.listIconSmall, color: p.accent),
                                           SizedBox(width: Tokens.space[1]),
                                           Text(l.verifyRequestLine, style: Tokens.caption.style.copyWith(color: p.label)),
                                           SizedBox(width: Tokens.space[1]),
@@ -5603,7 +5628,7 @@ class _ChatPageState extends State<ChatPage> {
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
                                         Icon(
-                                          m.preview != null ? CupertinoIcons.link : CupertinoIcons.eye_slash,
+                                          m.preview != null ? Ic.link : Ic.eyeSlash,
                                           size: Tokens.listIconSmall,
                                           color: p.secondaryLabel,
                                         ),
@@ -5619,16 +5644,16 @@ class _ChatPageState extends State<ChatPage> {
                               if (state!.trust.hidden.contains(m.id)) {
                                 return GestureDetector(
                                   onLongPress: isAdmin || m.mine ? () => menu(m) : null,
-                                  child: hiddenLine(context, Key('report-hidden-${m.id}'), CupertinoIcons.exclamationmark_shield, l.reportHiddenLine, m.mine),
+                                  child: hiddenLine(context, Key('report-hidden-${m.id}'), Ic.shieldWarning, l.reportHiddenLine, m.mine),
                                 );
                               }
                               // 478 "그냥 싫어요" → hidden on this phone only.
                               if (Features.chatSafety && dislikedIn(state!, widget.roomId).contains(m.id)) {
-                                return hiddenLine(context, Key('disliked-${m.id}'), CupertinoIcons.eye_slash, l.reportHiddenMsg, false);
+                                return hiddenLine(context, Key('disliked-${m.id}'), Ic.eyeSlash, l.reportHiddenMsg, false);
                               }
                               // New member's photo/video/link while the room's limit is on.
                               if (hiddenForNew(m)) {
-                                return hiddenLine(context, Key('new-hidden-${m.id}'), CupertinoIcons.eye_slash, l.newMediaHidden, false);
+                                return hiddenLine(context, Key('new-hidden-${m.id}'), Ic.eyeSlash, l.newMediaHidden, false);
                               }
                               final q = m.replyTo == null ? null : msgs.where((x) => x.id == m.replyTo).firstOrNull;
                               final focused = m.id == focusId;
@@ -5762,7 +5787,7 @@ class _ChatPageState extends State<ChatPage> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(CupertinoIcons.clock, size: 15, color: p.accent),
+                        Icon(Ic.clock, size: 15, color: p.accent),
                         const SizedBox(width: 4),
                         Text(
                           L.of(context).scheduledCount(state!.scheduled.where((m) => m['room'] == widget.roomId).length),
@@ -5804,7 +5829,7 @@ class _ChatPageState extends State<ChatPage> {
                           ),
                         ),
                       ),
-                      GlassCircle(key: const Key('saved-source-search'), onTap: openSearch, child: GlassCircle.icon(context, CupertinoIcons.search)),
+                      GlassCircle(key: const Key('saved-source-search'), onTap: openSearch, child: GlassCircle.icon(context, Ic.search)),
                     ],
                   ),
                 )
@@ -5854,7 +5879,7 @@ class _ChatPageState extends State<ChatPage> {
                         GlassCircle(
                           key: const Key('channel-dm'),
                           onTap: openChannelDm,
-                          child: Icon(CupertinoIcons.chat_bubble_2, size: 22, color: p.accent),
+                          child: Icon(Ic.chats, size: 22, color: p.accent),
                         )
                       else if (Features.channelTips && isChannel)
                         const SizedBox(width: Tokens.closeButton),
@@ -5903,7 +5928,7 @@ class _ChatPageState extends State<ChatPage> {
                           key: const Key('attach'),
                           size: Tokens.closeButton,
                           onTap: attach,
-                          child: Icon(CupertinoIcons.plus, color: p.label, size: 22),
+                          child: Icon(Ic.plus, color: p.label, size: 22),
                         ),
                         SizedBox(width: Tokens.space[1]),
                         Expanded(
@@ -5926,7 +5951,7 @@ class _ChatPageState extends State<ChatPage> {
                                       ? Padding(
                                           key: const Key('text-locked'),
                                           padding: EdgeInsets.only(left: Tokens.space[2]),
-                                          child: Icon(CupertinoIcons.lock_fill, size: 16, color: p.secondaryLabel),
+                                          child: Icon(Ic.lock, size: 16, color: p.secondaryLabel),
                                         )
                                       : Features.channelTips && (authorsOn || myChannels.isNotEmpty)
                                       ? sendAsButton(context)
@@ -5958,7 +5983,7 @@ class _ChatPageState extends State<ChatPage> {
                                             padding: EdgeInsets.only(right: Tokens.space[1]),
                                             minimumSize: const Size(32, 32),
                                             onPressed: openAi,
-                                            child: Icon(CupertinoIcons.wand_stars, color: p.accent, size: Tokens.listIcon + 2),
+                                            child: Icon(Ic.magicWand, color: p.accent, size: Tokens.listIcon + 2),
                                           );
                                         },
                                       ),
@@ -5971,7 +5996,7 @@ class _ChatPageState extends State<ChatPage> {
                                                 padding: EdgeInsets.only(right: Tokens.space[1]),
                                                 minimumSize: const Size(32, 32),
                                                 onPressed: expandComposer,
-                                                child: Icon(CupertinoIcons.arrow_up_left_arrow_down_right, color: p.secondaryLabel, size: Tokens.listIcon),
+                                                child: Icon(Ic.expand, color: p.secondaryLabel, size: Tokens.listIcon),
                                               )
                                             : const SizedBox.shrink(),
                                       ),
@@ -5982,7 +6007,7 @@ class _ChatPageState extends State<ChatPage> {
                                           minimumSize: const Size(32, 32),
                                           onPressed: toggleChannelBell,
                                           child: Icon(
-                                            channelSilent ? CupertinoIcons.bell_slash : CupertinoIcons.bell,
+                                            channelSilent ? Ic.bellOff : Ic.bell,
                                             color: p.secondaryLabel,
                                             size: Tokens.listIcon + 2,
                                           ),
@@ -5994,7 +6019,7 @@ class _ChatPageState extends State<ChatPage> {
                                         minimumSize: const Size(32, 32),
                                         onPressed: chooseTimer,
                                         child: Icon(
-                                          timerSecs > 0 ? CupertinoIcons.timer_fill : CupertinoIcons.timer,
+                                          timerSecs > 0 ? Ic.timerOn : Ic.timer,
                                           color: timerSecs > 0 ? p.accent : p.secondaryLabel,
                                           size: Tokens.listIcon + 2,
                                         ),
@@ -6008,7 +6033,7 @@ class _ChatPageState extends State<ChatPage> {
                                           setState(() => stickersOpen = !stickersOpen);
                                         },
                                         child: Icon(
-                                          stickersOpen ? CupertinoIcons.keyboard : CupertinoIcons.smiley,
+                                          stickersOpen ? Ic.keyboard : Ic.smiley,
                                           color: p.secondaryLabel,
                                           size: Tokens.listIcon + 2,
                                         ),
@@ -6060,7 +6085,7 @@ class _ChatPageState extends State<ChatPage> {
                                     width: Tokens.closeButton,
                                     height: Tokens.closeButton,
                                     decoration: BoxDecoration(color: p.incoming, shape: BoxShape.circle),
-                                    child: Icon(CupertinoIcons.mic_slash_fill, color: p.secondaryLabel, size: Tokens.listIcon + 2),
+                                    child: Icon(Ic.micOff, color: p.secondaryLabel, size: Tokens.listIcon + 2),
                                   ),
                                 ),
                               );
@@ -6101,7 +6126,7 @@ class _ChatPageState extends State<ChatPage> {
                                 width: recStart != null ? 48 : Tokens.closeButton,
                                 height: recStart != null ? 48 : Tokens.closeButton,
                                 decoration: BoxDecoration(color: recStart != null ? p.accent : p.incoming, shape: BoxShape.circle),
-                                child: Icon(CupertinoIcons.mic_fill, color: recStart != null ? p.onAccent : p.secondaryLabel, size: Tokens.listIcon + 2),
+                                child: Icon(Ic.mic, color: recStart != null ? p.onAccent : p.secondaryLabel, size: Tokens.listIcon + 2),
                               ),
                             );
                           },
@@ -6439,7 +6464,7 @@ class Bubble extends StatelessWidget {
       children: [
         // New-engine channel posts: how many people saw it (Telegram look).
         if (msg.views case final v? when v > 0) ...[
-          Icon(CupertinoIcons.eye, key: const Key('views'), size: 12, color: fg.withValues(alpha: 0.6)),
+          Icon(Ic.eye, key: const Key('views'), size: 12, color: fg.withValues(alpha: 0.6)),
           const SizedBox(width: 2),
           Text(
             '${NumberFormat.compact(locale: Localizations.localeOf(context).languageCode).format(v)} ',
@@ -6456,14 +6481,14 @@ class Bubble extends StatelessWidget {
             style: Tokens.bubbleMeta.style.copyWith(color: fg.withValues(alpha: 0.6)),
           ),
         if (msg.expiresAt != null) ...[
-          Icon(CupertinoIcons.timer, key: const Key('expires'), size: 11, color: fg.withValues(alpha: 0.6)),
+          Icon(Ic.timer, key: const Key('expires'), size: 11, color: fg.withValues(alpha: 0.6)),
           const SizedBox(width: 2),
         ],
         if (toDelete) ...[
-          Icon(CupertinoIcons.exclamationmark_shield, key: const Key('mark-delete'), size: 11, color: fg.withValues(alpha: 0.6)),
+          Icon(Ic.shieldWarning, key: const Key('mark-delete'), size: 11, color: fg.withValues(alpha: 0.6)),
           const SizedBox(width: 2),
         ],
-        if (toHide) ...[Icon(CupertinoIcons.eye_slash, key: const Key('mark-hide'), size: 11, color: fg.withValues(alpha: 0.6)), const SizedBox(width: 2)],
+        if (toHide) ...[Icon(Ic.eyeSlash, key: const Key('mark-hide'), size: 11, color: fg.withValues(alpha: 0.6)), const SizedBox(width: 2)],
         // 다른 앱 대화 가져오기: "가져옴 7:30", never read ticks.
         if (msg.imported != null)
           Text(
@@ -6478,7 +6503,7 @@ class Bubble extends StatelessWidget {
         if (mine && msg.imported == null) ...[
           const SizedBox(width: 2),
           Icon(
-            read ? CupertinoIcons.checkmark_alt_circle_fill : CupertinoIcons.checkmark_alt,
+            read ? Ic.picked : Ic.check,
             key: Key(read ? 'tick-read' : 'tick-sent'),
             size: 13,
             color: fg.withValues(alpha: 0.75),
@@ -6547,7 +6572,7 @@ class Bubble extends StatelessWidget {
                     : made
                     ? CustomStickerView(roomId: roomId, msg: msg)
                     : asset == null
-                    ? Icon(CupertinoIcons.smiley, color: p.secondaryLabel, size: 48)
+                    ? Icon(Ic.smiley, color: p.secondaryLabel, size: 48)
                     // 자동 재생 off or power saving: a moving sticker stays still.
                     : TickerMode(
                         enabled: AppScope.of(context).gifsMove,
@@ -6898,7 +6923,7 @@ class Bubble extends StatelessWidget {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(msg.kind == 'video' ? CupertinoIcons.videocam_fill : CupertinoIcons.doc, size: Tokens.listIcon, color: fg),
+              Icon(msg.kind == 'video' ? Ic.video : Ic.file, size: Tokens.listIcon, color: fg),
               SizedBox(width: Tokens.space[1]),
               Flexible(
                 child: Text(
@@ -6937,7 +6962,7 @@ class Bubble extends StatelessWidget {
         crossAxisAlignment: WrapCrossAlignment.end,
         spacing: Tokens.space[1],
         children: [
-          if (msg.kind == 'file') Icon(CupertinoIcons.doc, size: Tokens.listIcon, color: fg),
+          if (msg.kind == 'file') Icon(Ic.file, size: Tokens.listIcon, color: fg),
           if (msg.kind == 'text' && !mine && chatTranslateTo(AppScope.of(context), roomId).isNotEmpty)
             // 대화 전체 번역: the words in my language (marks dropped).
             TranslatedWords(
@@ -6990,7 +7015,7 @@ class Bubble extends StatelessWidget {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(CupertinoIcons.exclamationmark_triangle_fill, color: Palette.tileRed, size: 15),
+                    const Icon(Ic.warning, color: Palette.tileRed, size: 15),
                     SizedBox(width: Tokens.space[0]),
                     Flexible(
                       child: Text(L.of(context).scamLink, style: Tokens.caption.style.copyWith(color: Palette.tileRed)),
@@ -7045,7 +7070,7 @@ class Bubble extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(CupertinoIcons.arrowshape_turn_up_right_fill, size: 12, color: mine ? p.onAccent : p.accent),
+                Icon(Ic.forward, size: 12, color: mine ? p.onAccent : p.accent),
                 const SizedBox(width: 3),
                 Text(l.forwarded, style: Tokens.caption.style.copyWith(color: mine ? p.onAccent : p.accent)),
               ],
@@ -7147,14 +7172,14 @@ class Bubble extends StatelessWidget {
     );
     final code = Features.tipsD1 && !mine && onCopyCode != null && msg.kind == 'text' ? findCode(msg.body ?? '') : null;
     final extra = [
-      if (code != null) pill(Key('copy-code-${msg.id}'), CupertinoIcons.doc_on_doc, l.copyCodeButton(code), () => onCopyCode!(code)),
+      if (code != null) pill(Key('copy-code-${msg.id}'), Ic.copy, l.copyCodeButton(code), () => onCopyCode!(code)),
       if (onComments != null)
-        pill(Key('comments-${msg.id}'), CupertinoIcons.chat_bubble_2, switch (msg.comments) {
+        pill(Key('comments-${msg.id}'), Ic.chats, switch (msg.comments) {
           null => l.comments,
           0 => l.leaveComment,
           final n => l.commentsCount(n),
         }, onComments!),
-      if (onThread != null && threadCount > 0) pill(Key('thread-${msg.id}'), CupertinoIcons.text_bubble, l.threadReplies(threadCount), onThread!),
+      if (onThread != null && threadCount > 0) pill(Key('thread-${msg.id}'), Ic.chatText, l.threadReplies(threadCount), onThread!),
     ];
     final comments = extra.isEmpty
         ? null
@@ -7213,7 +7238,7 @@ class Bubble extends StatelessWidget {
                               ? Opacity(opacity: 0.45, child: Text(r.key, style: Tokens.caption.style))
                               : ReactionGlyph(r.key, size: 16, opacity: 0.45),
                           const SizedBox(width: 3),
-                          Icon(CupertinoIcons.eye_slash, size: 12, color: p.secondaryLabel),
+                          Icon(Ic.eyeSlash, size: 12, color: p.secondaryLabel),
                         ],
                       ),
                     ),
@@ -7425,7 +7450,7 @@ class _EncryptedImageState extends State<EncryptedImage> {
       return GestureDetector(
         key: const Key('tap-to-download'),
         onTap: load,
-        child: box(const _PhotoMark(icon: CupertinoIcons.arrow_down), note: sizeNote),
+        child: box(const _PhotoMark(icon: Ic.arrowDown), note: sizeNote),
       );
     }
     return FutureBuilder<List<int>>(
@@ -7436,7 +7461,7 @@ class _EncryptedImageState extends State<EncryptedImage> {
           return GestureDetector(
             key: const Key('photo-retry'),
             onTap: load,
-            child: box(const _PhotoMark(icon: CupertinoIcons.arrow_clockwise), note: l.photoRetry),
+            child: box(const _PhotoMark(icon: Ic.rotateRight), note: l.photoRetry),
           );
         }
         final data = snap.data;
@@ -7445,7 +7470,7 @@ class _EncryptedImageState extends State<EncryptedImage> {
           return GestureDetector(
             key: const Key('photo-downloading'),
             onTap: m == null ? null : () => unawaited(Downloads.instance.cancel(AppScope.read(context), m.fileId)),
-            child: box(const _PhotoMark(icon: CupertinoIcons.xmark, turning: true), note: sizeNote),
+            child: box(const _PhotoMark(icon: Ic.close, turning: true), note: sizeNote),
           );
         }
         // Stopped with X (nothing came back): back to "tap to download".
@@ -7453,7 +7478,7 @@ class _EncryptedImageState extends State<EncryptedImage> {
           return GestureDetector(
             key: const Key('tap-to-download'),
             onTap: load,
-            child: box(const _PhotoMark(icon: CupertinoIcons.arrow_down), note: sizeNote),
+            child: box(const _PhotoMark(icon: Ic.arrowDown), note: sizeNote),
           );
         }
         final raw = Uint8List.fromList(data);
@@ -7641,7 +7666,7 @@ class ViewOncePage extends StatelessWidget {
           key: const Key('view-once-close'),
           padding: EdgeInsets.zero,
           onPressed: () => Navigator.pop(context),
-          child: const Icon(CupertinoIcons.xmark, color: Color(0xFFFFFFFF)),
+          child: const Icon(Ic.close, color: Color(0xFFFFFFFF)),
         ),
         middle: Text(l.viewOnceInfo, style: Tokens.caption.style.copyWith(color: const Color(0xFFFFFFFF))),
       ),
@@ -7710,7 +7735,7 @@ class _ForwardPickPageState extends State<ForwardPickPage> {
           children: [
             Padding(
               padding: EdgeInsets.fromLTRB(Tokens.space[3], Tokens.space[1], Tokens.space[3], Tokens.space[1]),
-              child: CupertinoSearchTextField(
+              child: CupertinoSearchTextField(prefixIcon: const Icon(Ic.search), suffixIcon: const Icon(Ic.clear), 
                 borderRadius: const BorderRadius.all(Radius.circular(18)),
                 key: const Key('forward-search'),
                 placeholder: l.searchChats,
@@ -7896,13 +7921,13 @@ class _LinkCardViewState extends State<LinkCardView> {
         Row(
           children: [
             if (reader)
-              Expanded(child: cardButton(Key('reader-open-${widget.eventId}'), CupertinoIcons.book, l.readerButton, line, () => openReader(context, c.url))),
+              Expanded(child: cardButton(Key('reader-open-${widget.eventId}'), Ic.book, l.readerButton, line, () => openReader(context, c.url))),
             if (reader && sum) SizedBox(width: Tokens.space[1]),
             if (sum)
               Expanded(
                 child: cardButton(
                   Key('link-summary-${widget.eventId}'),
-                  summaryOpen ? CupertinoIcons.chevron_up : CupertinoIcons.sparkles,
+                  summaryOpen ? Ic.caretUp : Ic.sparkle,
                   summaryBusy ? l.linkSummaryBusy : (summaryOpen ? l.linkSummaryHide : l.linkSummaryButton),
                   line,
                   summaryBusy ? null : summarize,
@@ -8156,7 +8181,7 @@ class _VoiceBubbleState extends State<VoiceBubble> {
             width: 40,
             height: 40,
             decoration: BoxDecoration(color: mine ? p.onAccent : p.accent, shape: BoxShape.circle),
-            child: Icon(playing ? CupertinoIcons.pause_fill : CupertinoIcons.play_fill, color: mine ? p.accent : p.onAccent, size: 20),
+            child: Icon(playing ? Ic.pause : Ic.play, color: mine ? p.accent : p.onAccent, size: 20),
           ),
         ),
         SizedBox(width: Tokens.space[1]),
@@ -8513,14 +8538,14 @@ class ScheduledPage extends StatelessWidget {
                           ]);
                           await s.sendDue();
                         },
-                        child: Icon(CupertinoIcons.paperplane_fill, color: p.accent),
+                        child: Icon(Ic.send, color: p.accent),
                       ),
                       CupertinoButton(
                         key: Key('sched-del-${m['id']}'),
                         padding: EdgeInsets.zero,
                         minimumSize: const Size(36, 36),
                         onPressed: () => s.setScheduled(s.scheduled.where((x) => x['id'] != m['id']).toList()),
-                        child: const Icon(CupertinoIcons.trash, color: Palette.tileRed),
+                        child: const Icon(Ic.trash, color: Palette.tileRed),
                       ),
                     ],
                   ),
@@ -8617,11 +8642,24 @@ class BigEmoji extends StatelessWidget {
         children: [for (final id in chars) CharEmoji(id, size: size)],
       );
     }
-    // A lone emoji we have a moving picture for (v1): it moves (stays still
-    // when 'GIF 자동 재생' is off or in power saving, like stickers).
-    final moving = movingEmojiName(text);
-    if (moving != null) return TickerMode(enabled: AppScope.of(context).gifsMove, child: MovingEmoji(moving));
-    return Text(text, style: TextStyle(fontSize: 48, height: 1.15, fontFamilyFallback: Tokens.emojiFallback));
+    // 1–3 emoji alone: Fluent 3D pictures (Eric 2026-12-04), the flat
+    // emoji for ones without a picture. One is the size of a small sticker.
+    final list = text.characters.where((c) => c.trim().isNotEmpty).toList();
+    final size = switch (list.length) {
+      1 => Tokens.bigEmoji1,
+      2 => Tokens.bigEmoji2,
+      _ => Tokens.bigEmoji3,
+    };
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (i, e) in list.indexed)
+          Padding(
+            padding: EdgeInsets.only(left: i == 0 ? 0 : Tokens.space[0]),
+            child: BigEmojiArt(e, size: size),
+          ),
+      ],
+    );
   }
 }
 
@@ -8644,7 +8682,7 @@ class SelectCircle extends StatelessWidget {
           color: on ? p.accent : const Color(0x00000000),
           border: on ? null : Border.all(color: p.secondaryLabel, width: 1.5),
         ),
-        child: on ? Icon(CupertinoIcons.checkmark_alt, size: Tokens.listIconSmall - 2, color: p.onAccent) : null,
+        child: on ? Icon(Ic.check, size: Tokens.listIconSmall - 2, color: p.onAccent) : null,
       ),
     );
   }
@@ -8857,7 +8895,7 @@ class _ThreadPageState extends State<ThreadPage> {
                   ),
                   SizedBox(width: Tokens.space[1]),
                   KeepKeyboard(
-                    child: AccentCircle(key: const Key('thread-send'), icon: CupertinoIcons.arrow_up, onTap: send),
+                    child: AccentCircle(key: const Key('thread-send'), icon: Ic.arrowUp, onTap: send),
                   ),
                 ],
               ),

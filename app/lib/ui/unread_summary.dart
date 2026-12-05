@@ -15,6 +15,7 @@ import '../design/tokens.dart';
 import '../l10n/app_localizations.dart';
 import 'common.dart';
 import 'ai_age_ui.dart';
+import '../design/icons.dart';
 
 class UnreadSummary {
   const UnreadSummary._();
@@ -114,7 +115,7 @@ class _UnreadSummaryBarState extends State<UnreadSummaryBar> {
           children: [
             Row(
               children: [
-                Icon(CupertinoIcons.sparkles, size: 18, color: p.accent),
+                Icon(Ic.sparkle, size: 18, color: p.accent),
                 SizedBox(width: Tokens.space[1]),
                 Expanded(
                   child: GestureDetector(
@@ -130,7 +131,7 @@ class _UnreadSummaryBarState extends State<UnreadSummaryBar> {
                 GestureDetector(
                   key: const Key('unread-summary-close'),
                   onTap: () => setState(() => closed = true),
-                  child: Icon(CupertinoIcons.xmark, size: 16, color: p.secondaryLabel, semanticLabel: l.close),
+                  child: Icon(Ic.close, size: 16, color: p.secondaryLabel, semanticLabel: l.close),
                 ),
               ],
             ),

@@ -14,6 +14,8 @@ import 'glass.dart';
 import 'ios_route.dart';
 import 'keep_keyboard.dart';
 import 'wide.dart';
+import 'undo.dart';
+import '../design/icons.dart';
 
 /// The name I know [who] by.
 String commenterName(AppState s, L l, String who) {
@@ -130,7 +132,13 @@ class _FeedCommentsPageState extends State<FeedCommentsPage> {
         cancelButton: CupertinoActionSheetAction(onPressed: () => Navigator.pop(x), child: Text(l.cancel)),
       ),
     );
-    if (go == true) await FeedComments.remove(s, widget.post, c);
+    if (go == true && mounted) {
+      // 되돌리기: the comment goes after 5 seconds.
+      Undo.later(context, l.undoDeleteIn, () async {
+        await FeedComments.remove(s, widget.post, c);
+        if (mounted) setState(() {});
+      });
+    }
   }
 
   @override
@@ -155,7 +163,7 @@ class _FeedCommentsPageState extends State<FeedCommentsPage> {
                   padding: EdgeInsets.symmetric(horizontal: Tokens.space[4]),
                   child: Row(
                     children: [
-                      Icon(widget.post.mine ? CupertinoIcons.person_2_fill : CupertinoIcons.person_crop_circle_badge_checkmark, size: 16, color: p.accent),
+                      Icon(widget.post.mine ? Ic.people : Ic.personCheck, size: 16, color: p.accent),
                       SizedBox(width: Tokens.space[1]),
                       Expanded(
                         child: Text(
@@ -243,7 +251,7 @@ class _FeedCommentsPageState extends State<FeedCommentsPage> {
                       decoration: BoxDecoration(color: text.text.trim().isEmpty ? p.incoming : p.accent, shape: BoxShape.circle),
                       child: busy
                           ? const CupertinoActivityIndicator()
-                          : Icon(CupertinoIcons.arrow_up, size: 20, color: text.text.trim().isEmpty ? p.secondaryLabel : p.onAccent),
+                          : Icon(Ic.arrowUp, size: 20, color: text.text.trim().isEmpty ? p.secondaryLabel : p.onAccent),
                     ),
                   ),
                 ),

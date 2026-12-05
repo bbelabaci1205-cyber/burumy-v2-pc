@@ -949,6 +949,7 @@ async fn run() {
     let big = bd.create_chat().await.unwrap();
     let mut in_big = vec![big_owner];
     let mut big_fail: Option<String> = None;
+    let mut big_days = 1u32;
     let mut next = 0usize;
     w.devs[big_owner] = Some(bd);
     // Add 20 at a time (all at once fails past ~40: see big_group_limit),
@@ -957,7 +958,22 @@ async fn run() {
         let add: Vec<usize> = (next..(next + 20).min(n - 1)).collect();
         let who: Vec<&str> = add.iter().map(|&i| names[i].as_str()).collect();
         let mut bd = w.devs[big_owner].take().unwrap();
-        let r = bd.add(&big, &who).await;
+        let mut r = bd.add(&big, &who).await;
+        // 하루 초대 200명: past that the admin goes on "the next day" (the
+        // server forgets today's counts on restart, as with sign-ups).
+        if matches!(&r, Err(burumy_mls::Error::Other(m)) if *m == burumy_mls::invites::INVITES_USED_UP) {
+            big_days += 1;
+            eprintln!("  big group: invites used up at {} -> next day", in_big.len());
+            srv.crash_and_restart();
+            // The server just came back: a call may hit it while it starts.
+            for _ in 0..5 {
+                r = bd.add(&big, &who).await;
+                if !matches!(&r, Err(burumy_mls::Error::Ds(e)) if e.code == 0) {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(500)).await;
+            }
+        }
         w.devs[big_owner] = Some(bd);
         if let Err(e) = r {
             big_fail = Some(format!("{}명에서 {}명 더 넣기 실패: {e:?}", in_big.len(), add.len()));
@@ -1027,7 +1043,7 @@ async fn run() {
         "R12",
         &format!("큰 단체방 {}명까지 늘리기", n),
         big_fail.is_none() && joined_big == in_big.len(),
-        format!("방에 든 사람 {}명 (폰에 열린 방 {joined_big}), {}", in_big.len(), big_fail.clone().unwrap_or_else(|| "실패 없음".into())),
+        format!("방에 든 사람 {}명 (폰에 열린 방 {joined_big}), 초대한 날 {big_days}일 (하루 200명), {}", in_big.len(), big_fail.clone().unwrap_or_else(|| "실패 없음".into())),
     );
     rep.check(
         "큰 단체방",

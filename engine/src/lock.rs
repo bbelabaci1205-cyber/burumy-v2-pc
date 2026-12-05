@@ -76,6 +76,15 @@ pub struct LockFile {
     /// Older files: two entries with 3 = not set (upgraded on the next
     /// change made with the normal password).
     map: String,
+    /// One sealed note per slot (same order), readable only with that
+    /// slot's password: what the hide password hides (accounts) and what
+    /// the account password erases (Eric 12-04: the normal password must
+    /// not be able to see or count them). Unused slots hold random notes of
+    /// the same size, and a new password for a slot starts with a new
+    /// random (empty) note, so a forced "set a new one" erases instead of
+    /// showing anything.
+    #[serde(default)]
+    notes: Vec<String>,
     /// Wrong tries in a row.
     pub fails: u32,
     /// After this many wrong tries in a row, every chat on this phone is
@@ -140,6 +149,59 @@ fn decoy() -> Slot {
     }
 }
 
+/// Plain text of a note, padded (a few dozen account entries fit).
+const NOTE_LEN: usize = 1024;
+
+fn note_key(k: &[u8; 64]) -> chacha20poly1305::Key {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    h.update(b"burumy lock note v1");
+    h.update(&k[32..64]);
+    let d = h.finalize();
+    *chacha20poly1305::Key::from_slice(&d)
+}
+
+/// Random bytes of the same size as a real note.
+fn decoy_note() -> String {
+    let mut b = vec![0u8; 12 + 4 + NOTE_LEN + 16];
+    OsRng.fill_bytes(&mut b);
+    hex(&b)
+}
+
+fn seal_note(k: &[u8; 64], text: &str) -> Result<String> {
+    use chacha20poly1305::{ChaCha20Poly1305, KeyInit, aead::Aead};
+    if text.len() > NOTE_LEN {
+        bail!("note too long");
+    }
+    let mut plain = (text.len() as u32).to_be_bytes().to_vec();
+    plain.extend_from_slice(text.as_bytes());
+    plain.resize(4 + NOTE_LEN, 0);
+    let nonce = random::<12>();
+    let ct = ChaCha20Poly1305::new(&note_key(k))
+        .encrypt(chacha20poly1305::Nonce::from_slice(&nonce), plain.as_slice())
+        .map_err(|_| anyhow::anyhow!("seal"))?;
+    let mut out = nonce.to_vec();
+    out.extend_from_slice(&ct);
+    // 12 + 4 + NOTE_LEN + 16 bytes: the size of a decoy minus the 4-byte
+    // length that sits inside the ciphertext.
+    out.resize(12 + 4 + NOTE_LEN + 16, 0);
+    Ok(hex(&out))
+}
+
+/// The note's text, or "" when it is a decoy / new (never an error).
+fn open_note(k: &[u8; 64], note: &str) -> String {
+    use chacha20poly1305::{ChaCha20Poly1305, KeyInit, aead::Aead};
+    let b = unhex(note);
+    if b.len() < 12 + 4 + NOTE_LEN + 16 {
+        return String::new();
+    }
+    let Ok(plain) = ChaCha20Poly1305::new(&note_key(k)).decrypt(chacha20poly1305::Nonce::from_slice(&b[..12]), &b[12..12 + 4 + NOTE_LEN + 16]) else {
+        return String::new();
+    };
+    let n = u32::from_be_bytes([plain[0], plain[1], plain[2], plain[3]]) as usize;
+    plain.get(4..4 + n).and_then(|t| std::str::from_utf8(t).ok()).unwrap_or_default().to_string()
+}
+
 fn make(pw: &str, role: Role) -> (Slot, [u8; 64]) {
     let salt = random::<16>();
     let k = derive(pw, &salt);
@@ -173,6 +235,7 @@ impl LockFile {
         k.zeroize();
         Ok(LockFile {
             slots,
+            notes: (0..SLOTS).map(|_| decoy_note()).collect(),
             map,
             fails: 0,
             wipe_after: default_wipe_after(),
@@ -183,6 +246,9 @@ impl LockFile {
         let mut f: LockFile = serde_json::from_str(s)?;
         while f.slots.len() < SLOTS {
             f.slots.push(decoy());
+        }
+        while f.notes.len() < f.slots.len() {
+            f.notes.push(decoy_note());
         }
         Ok(f)
     }
@@ -264,6 +330,30 @@ impl LockFile {
         Ok(())
     }
 
+    /// Like `unlock`, with that password's note ("" if none yet).
+    pub fn unlock_with_note(&mut self, pw: &str) -> Option<(Role, String)> {
+        self.open(pw).map(|(r, i, mut k)| {
+            let text = open_note(&k, &self.notes[i]);
+            k.zeroize();
+            (r, text)
+        })
+    }
+
+    /// Write the note of the password `pw` (it must be `role`'s).
+    pub fn set_note(&mut self, pw: &str, role: Role, text: &str) -> Result<()> {
+        let Some((r, i, mut k)) = self.open(pw) else {
+            bail!("wrong password")
+        };
+        if r != role {
+            k.zeroize();
+            bail!("wrong password");
+        }
+        let sealed = seal_note(&k, text);
+        k.zeroize();
+        self.notes[i] = sealed?;
+        Ok(())
+    }
+
     pub fn unlock(&mut self, pw: &str) -> Option<Role> {
         self.open(pw).map(|(r, _, mut k)| {
             k.zeroize();
@@ -296,12 +386,16 @@ impl LockFile {
             // count); that hide password just stops working (검수 A4).
             if let Some((r, i, mut k)) = self.clone().find_any(p) {
                 k.zeroize();
-                if r != Role::Hide || map[0] as usize != i {
+                // Typing the current password of this same role again just
+                // sets it anew (the neutral lock page always says "set new").
+                let same = r == role && map[role as usize - 1] as usize == i;
+                if !same && (r != Role::Hide || map[0] as usize != i) {
                     nk.zeroize();
                     bail!("password already used");
                 }
-                if role != Role::Hide {
+                if !same && role != Role::Hide {
                     self.slots[i] = decoy();
+                    self.notes[i] = decoy_note();
                 }
             }
         }
@@ -319,10 +413,13 @@ impl LockFile {
                 let (s, mut k) = make(p, role);
                 k.zeroize();
                 self.slots[slot] = s;
+                // A new password starts with nothing chosen.
+                self.notes[slot] = decoy_note();
                 map[idx] = slot as u8;
             }
             None => {
                 self.slots[slot] = decoy();
+                self.notes[slot] = decoy_note();
                 // The hide slot stays where it is: "never set" and "removed"
                 // look the same (검수 A5).
                 if role != Role::Hide {
@@ -356,11 +453,15 @@ impl LockFile {
         let Some((Role::Hide, hi, mut ok)) = self.open(old) else {
             bail!("wrong password")
         };
-        ok.zeroize();
         if self.clone().unlock(new).is_some_and(|r| r != Role::Hide) {
+            ok.zeroize();
             bail!("password already used");
         }
+        // The hidden accounts stay hidden under the new password.
+        let text = open_note(&ok, &self.notes[hi]);
         let (s, mut k) = make(new, Role::Hide);
+        ok.zeroize();
+        self.notes[hi] = seal_note(&k, &text)?;
         k.zeroize();
         self.slots[hi] = s;
         Ok(())
@@ -487,5 +588,45 @@ mod tests {
         assert_eq!(f.unlock("account-pass4"), Some(Role::Account));
         assert_eq!(f.unlock("hide-pass22"), Some(Role::Hide));
         assert_eq!(f.unlock("normal-pass1"), Some(Role::Normal));
+    }
+
+    #[test]
+    fn notes_only_with_their_password() {
+        let mut f = LockFile::new("normal-pass1").unwrap();
+        f.set_extra("normal-pass1", Role::Hide, Some("hide-pass22")).unwrap();
+        f.set_extra("normal-pass1", Role::Account, Some("account-pass4")).unwrap();
+        let plain = f.to_json();
+        f.set_note("hide-pass22", Role::Hide, r#"{"accounts":["@x:y"]}"#).unwrap();
+        f.set_note("account-pass4", Role::Account, r#"{"erase":["@z:y"]}"#).unwrap();
+        assert!(f.set_note("normal-pass1", Role::Hide, "x").is_err());
+        // Same size and shape with or without notes.
+        assert_eq!(f.to_json().len(), plain.len());
+        assert!(!f.to_json().contains("accounts"));
+        let mut g = LockFile::from_json(&f.to_json()).unwrap();
+        assert_eq!(g.unlock_with_note("hide-pass22").unwrap().1, r#"{"accounts":["@x:y"]}"#);
+        assert_eq!(g.unlock_with_note("account-pass4").unwrap().1, r#"{"erase":["@z:y"]}"#);
+        assert_eq!(g.unlock_with_note("normal-pass1").unwrap().1, "");
+        // Changing the hide password keeps its note.
+        g.change_hide("hide-pass22", "hide-pass33").unwrap();
+        assert_eq!(g.unlock_with_note("hide-pass33").unwrap().1, r#"{"accounts":["@x:y"]}"#);
+        // A forced new account password (with the normal one) starts empty:
+        // the old list is gone, never shown.
+        g.set_extra("normal-pass1", Role::Account, Some("account-pass5")).unwrap();
+        assert_eq!(g.unlock_with_note("account-pass5").unwrap().1, "");
+        // A new hide password set with the normal one: empty too.
+        g.set_extra("normal-pass1", Role::Hide, Some("hide-pass44")).unwrap();
+        assert_eq!(g.unlock_with_note("hide-pass44").unwrap().1, "");
+        // The same account password typed again: set anew, list emptied.
+        g.set_note("account-pass5", Role::Account, r#"{"erase":["@z:y"]}"#).unwrap();
+        g.set_extra("normal-pass1", Role::Account, Some("account-pass5")).unwrap();
+        assert_eq!(g.unlock_with_note("account-pass5").unwrap(), (Role::Account, String::new()));
+        // Another role's password is still refused.
+        assert!(g.set_extra("normal-pass1", Role::Delete, Some("account-pass5")).is_err());
+        // Old files without notes still open.
+        let mut v: serde_json::Value = serde_json::from_str(&g.to_json()).unwrap();
+        v.as_object_mut().unwrap().remove("notes");
+        let mut h = LockFile::from_json(&v.to_string()).unwrap();
+        assert_eq!(h.unlock_with_note("normal-pass1").unwrap().0, Role::Normal);
+        assert_eq!(h.to_json().len(), plain.len());
     }
 }

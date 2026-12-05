@@ -16,6 +16,7 @@ import '../stickers/char_emoji.dart';
 import 'common.dart';
 import 'glass.dart';
 import 'wide.dart';
+import '../design/icons.dart';
 
 /// One menu row. [group] starts a new block (iOS thick separator above).
 class MenuItem {
@@ -205,14 +206,16 @@ class _MessageMenuState extends State<_MessageMenu> {
     child: child,
   );
 
-  Widget emoji(String e, {double size = 26}) => GestureDetector(
+  /// [flat]: the long all-emoji grids keep the flat emoji (3D only for the
+  /// common ones would mix the two looks in one grid).
+  Widget emoji(String e, {double size = 26, bool flat = false}) => GestureDetector(
     key: Key('react-$e'),
     behavior: HitTestBehavior.opaque,
     onTap: () => Navigator.pop(context, 'react:$e'),
     child: SizedBox(
       width: _MessageMenu.emoji + 8,
       height: _MessageMenu.emoji + 8,
-      child: Center(child: ReactionGlyph(e, size: size)),
+      child: Center(child: ReactionGlyph(e, size: size, flat: flat)),
     ),
   );
 
@@ -260,7 +263,7 @@ class _MessageMenuState extends State<_MessageMenu> {
                                   ),
                                 ),
                               ),
-                            SliverGrid(gridDelegate: grid, delegate: SliverChildListDelegate([for (final e in hits) emoji(e)])),
+                            SliverGrid(gridDelegate: grid, delegate: SliverChildListDelegate([for (final e in hits) emoji(e, flat: true)])),
                           ]
                         : [
                             SliverToBoxAdapter(
@@ -279,7 +282,7 @@ class _MessageMenuState extends State<_MessageMenu> {
                               for (final list in _groupEmoji)
                                 SliverGrid(
                                   gridDelegate: grid,
-                                  delegate: SliverChildBuilderDelegate((_, i) => emoji(list[i]), childCount: list.length),
+                                  delegate: SliverChildBuilderDelegate((_, i) => emoji(list[i], flat: true), childCount: list.length),
                                 ),
                             ],
                           ],
@@ -308,7 +311,7 @@ class _MessageMenuState extends State<_MessageMenu> {
                   height: _MessageMenu.emoji,
                   margin: EdgeInsets.symmetric(horizontal: Tokens.space[0]),
                   decoration: BoxDecoration(color: p.label.withValues(alpha: 0.08), shape: BoxShape.circle),
-                  child: Icon(CupertinoIcons.chevron_down, size: Tokens.listIconSmall, color: p.secondaryLabel),
+                  child: Icon(Ic.caretDown, size: Tokens.listIconSmall, color: p.secondaryLabel),
                 ),
               ),
           ],
@@ -341,7 +344,7 @@ class _MessageMenuState extends State<_MessageMenu> {
                       padding: EdgeInsets.symmetric(horizontal: Tokens.space[3]),
                       child: Row(
                         children: [
-                          Icon(CupertinoIcons.checkmark_alt_circle, size: 18, color: widget.headerId == null ? p.secondaryLabel : p.label),
+                          Icon(Ic.checkCircle, size: 18, color: widget.headerId == null ? p.secondaryLabel : p.label),
                           SizedBox(width: Tokens.space[1]),
                           Expanded(
                             child: Text(
@@ -354,7 +357,7 @@ class _MessageMenuState extends State<_MessageMenu> {
                           if (widget.headerTrailing != null) ...[SizedBox(width: Tokens.space[1]), widget.headerTrailing!],
                           if (widget.headerId != null) ...[
                             SizedBox(width: Tokens.space[0]),
-                            Icon(CupertinoIcons.chevron_right, size: 14, color: p.secondaryLabel),
+                            Icon(Ic.caretRight, size: 14, color: p.secondaryLabel),
                           ],
                         ],
                       ),
@@ -377,7 +380,7 @@ class _MessageMenuState extends State<_MessageMenu> {
                     children: [
                       Padding(
                         padding: const EdgeInsets.only(top: 1),
-                        child: Icon(CupertinoIcons.hand_raised_fill, size: 14, color: p.label.withValues(alpha: 0.7)),
+                        child: Icon(Ic.hand, size: 14, color: p.label.withValues(alpha: 0.7)),
                       ),
                       SizedBox(width: Tokens.space[1]),
                       Expanded(

@@ -18,6 +18,7 @@ import 'ios.dart';
 import 'login_safety_ui.dart' show showUndoCountdown;
 import 'settings_kit.dart';
 import 'storage_page.dart' show StorageRing;
+import '../design/icons.dart';
 
 Color usageColor(String kind) => switch (kind) {
   'photo' => Palette.tileBlue,
@@ -38,12 +39,12 @@ String usageName(L l, String kind) => switch (kind) {
 };
 
 IconData usageIcon(String kind) => switch (kind) {
-  'photo' => CupertinoIcons.photo_fill,
-  'video' => CupertinoIcons.videocam_fill,
-  'file' => CupertinoIcons.doc_fill,
-  'voice' => CupertinoIcons.mic_fill,
-  'messages' => CupertinoIcons.chat_bubble_fill,
-  _ => CupertinoIcons.phone_fill,
+  'photo' => Ic.image,
+  'video' => Ic.video,
+  'file' => Ic.file,
+  'voice' => Ic.mic,
+  'messages' => Ic.chat,
+  _ => Ic.phoneOn,
 };
 
 class DataUsagePage extends StatefulWidget {
@@ -145,7 +146,7 @@ class _DataUsagePageState extends State<DataUsagePage> {
               leading: iconTile(usageColor(k), usageIcon(k)),
               title: Text(usageName(l, k)),
               additionalInfo: Text(k == 'calls' && by[k]!.total > 0 ? l.usageAbout(sizeText(by[k]!.total)) : sizeText(by[k]!.total)),
-              trailing: Icon(open.contains(k) ? CupertinoIcons.chevron_up : CupertinoIcons.chevron_down, size: 14, color: p.chevron),
+              trailing: Icon(open.contains(k) ? Ic.caretUp : Ic.caretDown, size: 14, color: p.chevron),
               onTap: () => setState(() => open.contains(k) ? open.remove(k) : open.add(k)),
             ),
             if (open.contains(k)) ...[
@@ -170,7 +171,7 @@ class _DataUsagePageState extends State<DataUsagePage> {
             NavRow(
               key: const Key('usage-auto-cell'),
               color: p.tileGreen,
-              icon: CupertinoIcons.antenna_radiowaves_left_right,
+              icon: Ic.broadcast,
               title: l.autoDlCell,
               page: (_) => const AutoDlNetPage(net: 'cell'),
             ),
@@ -178,7 +179,7 @@ class _DataUsagePageState extends State<DataUsagePage> {
             NavRow(
               key: const Key('usage-auto-wifi'),
               color: Palette.tileBlue,
-              icon: CupertinoIcons.wifi,
+              icon: Ic.wifi,
               title: l.autoDlWifi,
               page: (_) => const AutoDlNetPage(net: 'wifi'),
             ),

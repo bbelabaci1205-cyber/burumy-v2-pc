@@ -141,6 +141,9 @@ void main() {
     // The maker cancels it: off the list.
     await t.tap(find.byKey(const Key('meetup-cancel')));
     await t.pumpAndSettle();
+    // 되돌리기: it happens after the 5 seconds.
+    await t.pump(const Duration(seconds: 5));
+    await t.pumpAndSettle();
     expect(MyPlans.find(state, msg.id), isNull);
     expect(reminders(state), isEmpty);
     state.stopLive();

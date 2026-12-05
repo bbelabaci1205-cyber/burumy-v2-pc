@@ -23,6 +23,7 @@ import 'chat_page.dart' show ChatPageMime, EncryptedImage;
 import 'gif_tab.dart' show GifLayerOver;
 import 'media_sizes.dart';
 import 'pinch_zoom.dart';
+import '../design/icons.dart';
 
 /// Rows of the mosaic for [n] pictures (Telegram-like: 2 side by side,
 /// 3 = one big + two, then rows of 2 and 3).
@@ -127,7 +128,7 @@ class AlbumCell extends StatelessWidget {
         : Container(
             color: const Color(0xFF1C1C1E),
             alignment: Alignment.center,
-            child: const Icon(CupertinoIcons.play_circle_fill, color: Color(0xFFFFFFFF), size: 34),
+            child: const Icon(Ic.playCircle, color: Color(0xFFFFFFFF), size: 34),
           );
     c = ClipRect(child: c);
     // Covered pictures never lift (that would show them).
@@ -348,7 +349,7 @@ class _GifVideoBubbleState extends State<GifVideoBubble> {
             alignment: Alignment.center,
             child: started
                 ? const CupertinoActivityIndicator(color: Color(0xFFFFFFFF))
-                : const Icon(CupertinoIcons.arrow_down_circle_fill, color: Color(0xCCFFFFFF), size: 40),
+                : const Icon(Ic.download, color: Color(0xCCFFFFFF), size: 40),
           )
         : GifLayerOver(msg: widget.msg, child: VideoPlayer(v));
     body = MediaTags.of(widget.msg.body).spoiler ? SpoilerCover(child: body) : PinchZoom(radius: Tokens.radius[2], child: body);

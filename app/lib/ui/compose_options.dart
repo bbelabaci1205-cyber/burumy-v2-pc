@@ -27,6 +27,7 @@ import 'common.dart';
 import 'formatting.dart';
 import 'glass.dart';
 import 'wide.dart';
+import '../design/icons.dart';
 
 /// Every web link in [text], in order, once (same rule as the engine).
 List<String> linksIn(String text) {
@@ -312,22 +313,22 @@ class _ComposeOptionsPageState extends State<ComposeOptionsPage> {
         _OptionRow(
           id: link.above ? 'link-down' : 'link-up',
           label: link.above ? l.linkMoveDown : l.linkMoveUp,
-          icon: link.above ? CupertinoIcons.arrow_down_to_line : CupertinoIcons.arrow_up_to_line,
+          icon: link.above ? Ic.toBottom : Ic.toTop,
           onTap: () => setState(() => link = link.copyWith(above: !link.above)),
         ),
         if (picture)
           _OptionRow(
             id: link.small ? 'link-big' : 'link-small',
             label: link.small ? l.linkPhotoBig : l.linkPhotoSmall,
-            icon: link.small ? CupertinoIcons.arrow_up_left_arrow_down_right : CupertinoIcons.arrow_down_right_arrow_up_left,
+            icon: link.small ? Ic.expand : Ic.shrink,
             onTap: () => setState(() => link = link.copyWith(small: !link.small)),
           ),
         gap(p),
-        _OptionRow(id: 'link-apply', label: l.applyChanges, icon: CupertinoIcons.checkmark_circle, onTap: () => done()),
+        _OptionRow(id: 'link-apply', label: l.applyChanges, icon: Ic.checkCircle, onTap: () => done()),
         _OptionRow(
           id: 'link-off',
           label: l.linkNoPreview,
-          icon: CupertinoIcons.trash,
+          icon: Ic.trash,
           danger: true,
           onTap: () => Navigator.pop(context, ComposeOptionsResult(link.copyWith(off: true))),
         ),
@@ -336,12 +337,12 @@ class _ComposeOptionsPageState extends State<ComposeOptionsPage> {
   );
 
   Widget replyMenu(L l, Palette p) => menuBox(p, [
-    if (widget.canQuotePart) _OptionRow(id: 'reply-pick-part', label: l.quotePickPart, icon: CupertinoIcons.text_quote, onTap: () => done('part')),
+    if (widget.canQuotePart) _OptionRow(id: 'reply-pick-part', label: l.quotePickPart, icon: Ic.quote, onTap: () => done('part')),
     if (widget.canReplyElsewhere)
-      _OptionRow(id: 'reply-other-chat', label: l.replyInOtherChat, icon: CupertinoIcons.arrowshape_turn_up_right, onTap: () => done('other')),
+      _OptionRow(id: 'reply-other-chat', label: l.replyInOtherChat, icon: Ic.forward, onTap: () => done('other')),
     if (widget.canQuotePart || widget.canReplyElsewhere) gap(p),
-    _OptionRow(id: 'reply-apply', label: l.applyChanges, icon: CupertinoIcons.checkmark_circle, onTap: () => done()),
-    _OptionRow(id: 'reply-cancel', label: l.replyNone, icon: CupertinoIcons.trash, danger: true, onTap: () => done('none')),
+    _OptionRow(id: 'reply-apply', label: l.applyChanges, icon: Ic.checkCircle, onTap: () => done()),
+    _OptionRow(id: 'reply-cancel', label: l.replyNone, icon: Ic.trash, danger: true, onTap: () => done('none')),
   ]);
 
   /// 답장 | 링크 capsule (tip 401).

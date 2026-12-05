@@ -218,6 +218,9 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('member-ban')));
     await t.pumpAndSettle();
+    // 되돌리기: it happens after the 5 seconds.
+    await t.pump(const Duration(seconds: 5));
+    await t.pumpAndSettle();
     expect(await b.banned('!r1'), ['@mina:test']);
     expect(modLogOf(s.settings, '!r1').first.kind, 'banned');
 

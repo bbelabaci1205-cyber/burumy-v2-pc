@@ -44,6 +44,8 @@ mod audit_pw_tests;
 mod audit_pw2_tests;
 #[cfg(all(test, feature = "mls-active", not(target_arch = "wasm32")))]
 mod login_pw_tests;
+#[cfg(all(test, feature = "mls-active", not(target_arch = "wasm32")))]
+mod audit_dec04_tests;
 #[cfg(all(test, feature = "mls-active", feature = "mls-local", not(target_arch = "wasm32")))]
 mod mls_local_tests;
 #[cfg(all(feature = "mls-active", feature = "mls-local"))]
@@ -802,10 +804,12 @@ pub fn check_room_config(key: &str, v: &serde_json::Value) -> Result<()> {
         // Join questions: a string (written answer) or a quiz question
         // {q, choices (2-6), right}. 가입 심사 도우미 (helper) settings.
         "join_questions" => matches!(v, V::Array(a) if a.len() <= 5 && a.iter().all(join_question_ok)),
-        "gate" => matches!(v, V::Object(o) if o.len() <= 6 && o.iter().all(|(k, x)| match k.as_str() {
+        // terms: the rules people agree to before the questions (2026-12-05).
+        "gate" => matches!(v, V::Object(o) if o.len() <= 7 && o.iter().all(|(k, x)| match k.as_str() {
             "on" | "need_answers" | "ai" => x.is_boolean(),
             "words" => short_list(x, 30, 32),
             "about" => x.as_str().is_some_and(|s| s.chars().count() <= 300),
+            "terms" => x.as_str().is_some_and(|s| s.chars().count() <= 1000),
             _ => false,
         })),
         // 야간 모드: {from, to} hours (0-23) + tz (minutes from UTC).
@@ -2345,6 +2349,24 @@ impl Engine {
     /// services (call pass, trust list) without giving them my login token.
     pub async fn openid_token(&self) -> Result<String> {
         self.t.identity_token().await
+    }
+
+    /// My account's pause and appeal (None on the old engine).
+    pub async fn account_standing(&self) -> Result<Option<transport::AccountStanding>> {
+        self.t.standing(None).await
+    }
+    /// Ask the operator to look at my pause again (10–1000 characters).
+    pub async fn account_appeal(&self, text: &str) -> Result<Option<transport::AccountStanding>> {
+        let t = text.trim();
+        let n = t.chars().count();
+        if !(10..=1000).contains(&n) {
+            anyhow::bail!("appeal: 10-1000 characters");
+        }
+        self.t.standing(Some(t.to_string())).await
+    }
+    /// The operator's notice for every app (None = nothing to show).
+    pub async fn service_notice(&self) -> Result<Option<transport::ServiceNotice>> {
+        self.t.notice().await
     }
 
     /// What the app needs to ask for a call pass itself (used on the web):
@@ -6793,6 +6815,11 @@ impl Engine {
     /// Delete my whole account (new engine): see Transport::delete_account.
     pub async fn delete_account(&self, password: &str) -> Result<()> {
         self.t.delete_account(password).await
+    }
+
+    /// Quiet close (account password): see Transport::quiet_close.
+    pub async fn quiet_close(&self, fast: bool) -> Result<()> {
+        self.t.quiet_close(fast).await
     }
 }
 

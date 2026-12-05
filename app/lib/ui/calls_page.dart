@@ -15,6 +15,7 @@ import 'ios.dart';
 import 'glass.dart';
 import 'login_safety_ui.dart';
 import 'wide.dart';
+import '../design/icons.dart';
 
 class CallsPage extends StatefulWidget {
   const CallsPage({super.key});
@@ -141,10 +142,10 @@ class _CallsPageState extends State<CallsPage> {
                 editing = false;
                 picked.clear();
               }),
-              child: GlassCircle.icon(context, CupertinoIcons.check_mark),
+              child: GlassCircle.icon(context, Ic.check),
             )
           else
-            GlassCircle(key: const Key('calls-more'), onTap: edit ? more : null, child: GlassCircle.icon(context, CupertinoIcons.ellipsis)),
+            GlassCircle(key: const Key('calls-more'), onTap: edit ? more : null, child: GlassCircle.icon(context, Ic.more)),
         ],
         middle: SizedBox(
           width: 180,
@@ -159,7 +160,7 @@ class _CallsPageState extends State<CallsPage> {
           GlassCircle(
             key: const Key('calls-new'),
             onTap: () => openSheet<void>(context, (_) => const _PickToCall()),
-            child: GlassCircle.icon(context, CupertinoIcons.phone_badge_plus),
+            child: GlassCircle.icon(context, Ic.phonePlus),
           ),
         ],
       ),
@@ -257,7 +258,7 @@ class _CallRow extends StatelessWidget {
                   ? Padding(
                       padding: EdgeInsets.only(right: Tokens.space[2]),
                       child: Icon(
-                        picked ? CupertinoIcons.check_mark_circled_solid : CupertinoIcons.circle,
+                        picked ? Ic.picked : Ic.circle,
                         key: Key('call-pick-${c.id}'),
                         size: 24,
                         color: picked ? p.accent : p.chevron,
@@ -280,9 +281,9 @@ class _CallRow extends StatelessWidget {
                   const SizedBox(height: 2),
                   Row(
                     children: [
-                      Icon(item.mine ? CupertinoIcons.arrow_up_right : CupertinoIcons.arrow_down_left, size: 13, color: p.secondaryLabel),
+                      Icon(item.mine ? Ic.arrowUpRight : Ic.arrowDownLeft, size: 13, color: p.secondaryLabel),
                       const SizedBox(width: 3),
-                      Icon(c.video ? CupertinoIcons.video_camera_solid : CupertinoIcons.phone_fill, size: 13, color: p.secondaryLabel),
+                      Icon(c.video ? Ic.video : Ic.phoneOn, size: 13, color: p.secondaryLabel),
                       const SizedBox(width: 4),
                       Flexible(
                         child: Text('$what$talked', maxLines: 1, style: Tokens.caption.style.copyWith(color: p.secondaryLabel)),
@@ -331,7 +332,7 @@ class _PickToCall extends StatelessWidget {
                       Navigator.of(context).pop();
                       startCall(context, c.roomId, c.name, video: false);
                     },
-                    child: Icon(CupertinoIcons.phone, color: p.accent),
+                    child: Icon(Ic.phone, color: p.accent),
                   ),
                   CupertinoButton(
                     padding: EdgeInsets.zero,
@@ -339,7 +340,7 @@ class _PickToCall extends StatelessWidget {
                       Navigator.of(context).pop();
                       startCall(context, c.roomId, c.name, video: true);
                     },
-                    child: Icon(CupertinoIcons.video_camera, color: p.accent),
+                    child: Icon(Ic.video, color: p.accent),
                   ),
                 ],
               ),

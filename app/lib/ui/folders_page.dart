@@ -24,22 +24,24 @@ import 'settings_art.dart';
 import 'folder_share.dart' show FolderSharePage;
 import 'settings_kit.dart';
 import 'wide.dart';
+import 'undo.dart';
+import '../design/icons.dart';
 
 /// Icon, tile colour and name of a chat kind (include or exclude).
 (IconData, Color, String) kindLook(BuildContext context, String k) {
   final l = L.of(context);
   final p = paletteOf(context);
   return switch (k) {
-    'contacts' => (CupertinoIcons.person_crop_circle_fill, Palette.tileBlue, l.kindContacts),
-    'noncontacts' => (CupertinoIcons.person_crop_circle_badge_xmark, Palette.tileTeal, l.kindNonContacts),
-    'direct' => (CupertinoIcons.person_fill, Palette.tileBlue, l.filterPeople),
-    'group' => (CupertinoIcons.person_3_fill, p.tileGreen, l.filterGroups),
-    'channel' => (CupertinoIcons.speaker_2_fill, Palette.tileOrange, l.filterChannels),
-    'bot' => (CupertinoIcons.cube_fill, Palette.tilePurple, l.filterBots),
-    'unread' => (CupertinoIcons.envelope_badge_fill, Palette.tileRed, l.filterUnread),
-    'muted' => (CupertinoIcons.bell_slash_fill, Palette.tileRed, l.kindMuted),
-    'read' => (CupertinoIcons.checkmark_alt_circle_fill, Palette.tileTeal, l.kindRead),
-    _ => (CupertinoIcons.archivebox_fill, Palette.tileOrange, l.kindArchived),
+    'contacts' => (Ic.contactsOn, Palette.tileBlue, l.kindContacts),
+    'noncontacts' => (Ic.personRemove, Palette.tileTeal, l.kindNonContacts),
+    'direct' => (Ic.person, Palette.tileBlue, l.filterPeople),
+    'group' => (Ic.group, p.tileGreen, l.filterGroups),
+    'channel' => (Ic.speaker, Palette.tileOrange, l.filterChannels),
+    'bot' => (Ic.cube, Palette.tilePurple, l.filterBots),
+    'unread' => (Ic.unread, Palette.tileRed, l.filterUnread),
+    'muted' => (Ic.bellOff, Palette.tileRed, l.kindMuted),
+    'read' => (Ic.picked, Palette.tileTeal, l.kindRead),
+    _ => (Ic.archive, Palette.tileOrange, l.kindArchived),
   };
 }
 
@@ -144,12 +146,12 @@ class _FoldersPageState extends State<FoldersPage> {
         IosTile(
           key: const Key('folders-all'),
           backgroundColor: p.card,
-          leading: iconTile(p.tileGreen, CupertinoIcons.chat_bubble_2_fill),
+          leading: iconTile(p.tileGreen, Ic.chatsOn),
           title: Text(l.allChatsFolder),
           trailing: editing && folders.isNotEmpty
               ? ReorderableDragStartListener(
                   index: i,
-                  child: Icon(CupertinoIcons.line_horizontal_3, key: const Key('folder-drag-all'), color: p.secondaryLabel),
+                  child: Icon(Ic.menu, key: const Key('folder-drag-all'), color: p.secondaryLabel),
                 )
               : null,
         ),
@@ -177,10 +179,10 @@ class _FoldersPageState extends State<FoldersPage> {
                   ? GestureDetector(
                       key: Key('folder-minus-${f.id}'),
                       onTap: () => remove(s, f),
-                      child: const Icon(CupertinoIcons.minus_circle_fill, color: Palette.tileRed, size: 24),
+                      child: const Icon(Ic.remove, color: Palette.tileRed, size: 24),
                     )
                   : f.emoji.isEmpty
-                  ? iconTile(c, CupertinoIcons.folder_fill)
+                  ? iconTile(c, Ic.folder)
                   : SizedBox(
                       width: 28,
                       child: Center(child: Text(f.emoji, style: const TextStyle(fontSize: 22))),
@@ -190,7 +192,7 @@ class _FoldersPageState extends State<FoldersPage> {
               trailing: editing
                   ? ReorderableDragStartListener(
                       index: i,
-                      child: Icon(CupertinoIcons.line_horizontal_3, key: Key('folder-drag-${f.id}'), color: p.secondaryLabel),
+                      child: Icon(Ic.menu, key: Key('folder-drag-${f.id}'), color: p.secondaryLabel),
                     )
                   : const IosChevron(),
               onTap: editing ? null : () => edit(f),
@@ -247,7 +249,7 @@ class _FoldersPageState extends State<FoldersPage> {
                 group(context, header: l.myFolders, footer: folders.isEmpty ? null : '${l.foldersEditInfo} ${l.folderDefaultInfo}', [
                   IosTile(
                     key: const Key('folders-new'),
-                    leading: Icon(CupertinoIcons.add, color: p.accent),
+                    leading: Icon(Ic.plus, color: p.accent),
                     title: Text(l.createFolder, style: TextStyle(color: p.accent)),
                     onTap: () => edit(null),
                   ),
@@ -300,7 +302,7 @@ class _FoldersPageState extends State<FoldersPage> {
                         ),
                       ),
                   ]),
-                group(context, footer: l.folderTagsInfo, [PrefSwitch('folder_tags', key: const Key('folder-tags'), title: l.folderTags, fallback: true)]),
+                group(context, footer: l.folderTagsInfo, [PrefSwitch('folder_tags', key: const Key('folder-tags'), title: l.folderTags, subtitle: l.folderTagsDesc, fallback: true)]),
               ],
             ),
             if (pending != null)
@@ -372,8 +374,16 @@ class _FolderEditPageState extends State<FolderEditPage> {
 
   Future<void> remove() async {
     final s = AppScope.of(context);
+    final l = L.of(context);
+    final before = s.pref('folders', '');
     await saveFolders(s, foldersOf(s)..removeWhere((x) => x.id == f.id));
-    if (mounted) Navigator.pop(context);
+    if (!mounted) return;
+    // 되돌리기: the folder comes back as it was, in its place.
+    Undo.done(context, l.undoFolderDeleted, () async {
+      await s.setPref('folders', before);
+      await s.refresh();
+    });
+    Navigator.pop(context);
   }
 
   Future<void> pick(bool out) async {
@@ -409,7 +419,7 @@ class _FolderEditPageState extends State<FolderEditPage> {
     Widget drop(Key key, VoidCallback onTap) => GestureDetector(
       key: key,
       onTap: () => setState(onTap),
-      child: Icon(CupertinoIcons.minus_circle, color: p.secondaryLabel, size: 22),
+      child: Icon(Ic.minusCircle, color: p.secondaryLabel, size: 22),
     );
     Widget kindRow(String k, Set<String> from) {
       final (icon, color, title) = kindLook(context, k);
@@ -434,7 +444,7 @@ class _FolderEditPageState extends State<FolderEditPage> {
 
     Widget addRow(Key key, bool out) => IosTile(
       key: key,
-      leading: Icon(CupertinoIcons.add, color: p.accent),
+      leading: Icon(Ic.plus, color: p.accent),
       title: Text(l.folderAddChats, style: TextStyle(color: p.accent)),
       onTap: () => pick(out),
     );
@@ -473,7 +483,7 @@ class _FolderEditPageState extends State<FolderEditPage> {
                     onTap: pickEmoji,
                     child: Padding(
                       padding: EdgeInsets.symmetric(horizontal: Tokens.space[3]),
-                      child: f.emoji.isEmpty ? Icon(CupertinoIcons.folder, color: p.accent, size: 24) : Text(f.emoji, style: const TextStyle(fontSize: 22)),
+                      child: f.emoji.isEmpty ? Icon(Ic.folder, color: p.accent, size: 24) : Text(f.emoji, style: const TextStyle(fontSize: 22)),
                     ),
                   ),
                 ],
@@ -484,6 +494,7 @@ class _FolderEditPageState extends State<FolderEditPage> {
                 IosTile(
                   key: const Key('folder-icon-only'),
                   title: Text(l.folderIconOnly),
+                  subtitle: Text(l.folderIconOnlyDesc, maxLines: 2, style: Tokens.caption.style),
                   trailing: IosSwitch(value: f.iconOnly, onChanged: (v) => setState(() => f.iconOnly = v)),
                 ),
               ]),
@@ -531,7 +542,7 @@ class _FolderEditPageState extends State<FolderEditPage> {
                             ),
                             child: Container(
                               decoration: BoxDecoration(shape: BoxShape.circle, color: i < 0 ? p.background : folderColors[i]),
-                              child: i < 0 ? Icon(CupertinoIcons.nosign, size: 16, color: p.secondaryLabel) : null,
+                              child: i < 0 ? Icon(Ic.block, size: 16, color: p.secondaryLabel) : null,
                             ),
                           ),
                         ),
@@ -546,7 +557,7 @@ class _FolderEditPageState extends State<FolderEditPage> {
                 NavRow(
                   key: const Key('folder-share'),
                   color: Palette.tileBlue,
-                  icon: CupertinoIcons.link,
+                  icon: Ic.link,
                   title: l.folderShare,
                   onTap: () => Navigator.of(context).push(IosPageRoute<void>(builder: (_) => FolderSharePage(folder: f))),
                 ),
@@ -581,7 +592,7 @@ class _ChatPickPageState extends State<ChatPickPage> {
     final chats = widget.exclude ? f.exclude : f.include;
     final other = widget.exclude ? f.include : f.exclude;
     final types = widget.exclude ? const ['muted', 'read', 'archived'] : const ['contacts', 'noncontacts', 'group', 'channel', 'bot'];
-    Widget mark(bool on) => Icon(on ? CupertinoIcons.checkmark_circle_fill : CupertinoIcons.circle, color: on ? p.accent : p.secondaryLabel);
+    Widget mark(bool on) => Icon(on ? Ic.picked : Ic.circle, color: on ? p.accent : p.secondaryLabel);
     final q = query.trim().toLowerCase();
     final list = <ChatPreview>[
       for (final c in s.chats)
@@ -593,7 +604,7 @@ class _ChatPickPageState extends State<ChatPickPage> {
       children: [
         Padding(
           padding: EdgeInsets.fromLTRB(IosSection.sideMargin, Tokens.space[2], IosSection.sideMargin, 0),
-          child: CupertinoSearchTextField(
+          child: CupertinoSearchTextField(prefixIcon: const Icon(Ic.search), suffixIcon: const Icon(Ic.clear), 
             key: const Key('pick-search'),
             borderRadius: const BorderRadius.all(Radius.circular(18)),
             placeholder: l.searchChats,
@@ -682,7 +693,7 @@ class _FolderEmojiSheetState extends State<FolderEmojiSheet> {
   Widget build(BuildContext context) {
     final l = L.of(context);
     final p = paletteOf(context);
-    final groups = <(String, IconData, String)>[('fav', CupertinoIcons.folder, FolderEmojiSheet.favourites), ...emojiGroups];
+    final groups = <(String, IconData, String)>[('fav', Ic.folder, FolderEmojiSheet.favourites), ...emojiGroups];
     Widget cell(String e) => GestureDetector(
       key: Key('folder-emoji-$e'),
       onTap: () => Navigator.pop(context, e),

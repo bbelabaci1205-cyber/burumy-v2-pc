@@ -101,7 +101,7 @@ void main() {
     await hold(t, '첫 글');
     await tap(t, 'menu-emergency');
     expect(await b.markedMessages(room), hasLength(1));
-    expect(find.text('삭제 비밀번호로 열면 이 메시지가 지워져요'), findsOneWidget);
+    expect(find.text('비상 비밀번호(삭제)로 열면 이 메시지가 지워져요'), findsOneWidget);
     await t.pump(const Duration(seconds: 3));
     // The row now offers to take the mark off.
     await hold(t, '첫 글');
@@ -127,7 +127,7 @@ void main() {
     await hold(t, '첫 글');
     await tap(t, 'menu-emergency-hide');
     expect(await b.hideMarkedMessages(room), hasLength(1));
-    expect(find.text('숨김 비밀번호로 열면 이 메시지가 사라져요'), findsOneWidget);
+    expect(find.text('비상 비밀번호(숨김)로 열면 이 메시지가 사라져요'), findsOneWidget);
     expect(find.byKey(const Key('mark-hide')), findsOneWidget);
     await t.pump(const Duration(seconds: 3));
     await hold(t, '첫 글');

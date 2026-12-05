@@ -30,6 +30,7 @@ import 'link_pc.dart' show QrScanPage, confirmPcLink, lumaOf;
 import 'story_camera.dart' show StoryCameraPage;
 import 'links.dart' show openMessageLink, openWebLink;
 import 'wide.dart';
+import '../design/icons.dart';
 
 /// Watches one camera for QR codes.
 class QrWatcher extends ChangeNotifier {
@@ -308,11 +309,11 @@ class _Capsule extends StatelessWidget {
       ),
       'person' => (displayId(t.userId), l.qrChat, Avatar(name: displayId(t.userId).substring(1), userId: t.userId, size: Tokens.qrCapsuleIcon)),
       'chat' => (displayId(t.chat!.userId), l.qrChat, Avatar(name: displayId(t.chat!.userId).substring(1), userId: t.chat!.userId, size: Tokens.qrCapsuleIcon)),
-      'message' => (l.qrMessage, l.qrSee, iconTile(Palette.tileBlue, CupertinoIcons.text_bubble_fill)),
-      'pc' => (l.qrPc, l.qrConnect, iconTile(Palette.tileGrey, CupertinoIcons.device_laptop)),
-      'expired' => (l.qrExpired, '', iconTile(Palette.tileRed, CupertinoIcons.clock_fill)),
-      'web' => (t.host, l.qrOpenLink, iconTile(Palette.tileCyan, CupertinoIcons.globe)),
-      _ => (t.raw.length > 40 ? '${t.raw.substring(0, 40)}…' : t.raw, l.qrCopyText, iconTile(Palette.tileGrey, CupertinoIcons.doc_text_fill)),
+      'message' => (l.qrMessage, l.qrSee, iconTile(Palette.tileBlue, Ic.chatText)),
+      'pc' => (l.qrPc, l.qrConnect, iconTile(Palette.tileGrey, Ic.laptop)),
+      'expired' => (l.qrExpired, '', iconTile(Palette.tileRed, Ic.clock)),
+      'web' => (t.host, l.qrOpenLink, iconTile(Palette.tileCyan, Ic.globe)),
+      _ => (t.raw.length > 40 ? '${t.raw.substring(0, 40)}…' : t.raw, l.qrCopyText, iconTile(Palette.tileGrey, Ic.fileText)),
     };
     return GestureDetector(
       key: Key('qr-capsule-${t.kind}'),
@@ -365,6 +366,9 @@ Future<void> openQr(BuildContext context, QrTarget t, VoidCallback closeCamera) 
   switch (t.kind) {
     case 'room':
       closeCamera();
+      // The camera closes with maybePop, which only pops it while it is on
+      // top: let it go first, or it stays behind the join card.
+      await Future<void>.delayed(Duration.zero);
       await openJoinLink(host, t.room!);
     case 'message':
       closeCamera();

@@ -56,6 +56,10 @@ struct Copy {
     /// My profile key (hex), so a lone new phone still shows my name.
     #[serde(default)]
     pk: String,
+    /// This phone's private mailbox, so a log-in screen can reach my phone
+    /// even when the account has no chat yet (검수 2026-12-04).
+    #[serde(default)]
+    mine: Vec<(String, QueueRef)>,
 }
 
 /// Password -> key (slow on purpose). Same ID and password give the same
@@ -128,7 +132,7 @@ impl<D: DsApi> Device<D> {
     /// give. An empty list turns log-in by password off. Put now, and again
     /// whenever my chats change (next syncs).
     pub async fn set_login_keys(&mut self, keys: Vec<(Vec<u8>, u8, Vec<ChatId>)>) -> Result<()> {
-        if keys.len() > LOGIN_SLOTS || keys.iter().any(|(rk, kind, _)| rk.len() != 32 || *kind > 2) {
+        if keys.len() > LOGIN_SLOTS || keys.iter().any(|(rk, kind, _)| rk.len() != 32 || *kind > 3) {
             return Err(Error::Other("bad log-in keys"));
         }
         let off = keys.is_empty();
@@ -152,7 +156,7 @@ impl<D: DsApi> Device<D> {
     /// normal, 1 hide, 2 delete), keeping its chats-to-leave-out. Removing
     /// the normal one turns log-in by password off.
     pub async fn set_login_key(&mut self, kind: u8, rk: Option<Vec<u8>>) -> Result<()> {
-        if kind > 2 || rk.as_ref().is_some_and(|k| k.len() != 32) {
+        if kind > 3 || rk.as_ref().is_some_and(|k| k.len() != 32) {
             return Err(Error::Other("bad log-in key"));
         }
         // Two kinds with one password would be one slot on the server.
@@ -227,7 +231,7 @@ impl<D: DsApi> Device<D> {
         for k in &self.login_keys {
             let chats = all.iter().filter(|(id, _)| !k.skip.contains(id)).cloned().collect();
             let b = Backup { user: self.user.clone(), uik_sk: self.uik.0.clone(), uik_pub: self.uik.1.clone(), chats, hist: self.hist_key() };
-            plains.push((k.clone(), serde_json::to_vec(&Copy { b, kind: k.kind, pk: pk.clone() }).map_err(mls)?));
+            plains.push((k.clone(), serde_json::to_vec(&Copy { b, kind: k.kind, pk: pk.clone(), mine: vec![(self.identity(), self.private.r.clone())] }).map_err(mls)?));
         }
         let mut h = vec![];
         for (k, p) in &plains {
@@ -315,6 +319,24 @@ impl<D: DsApi> Device<D> {
         if b.user != user {
             return Err(Error::Other("log-in copy damaged"));
         }
+        if copy.kind == 3 {
+            // The account password (Eric 12-04): looks like a wrong
+            // password here; my own phones are told to close the account
+            // quietly. Nothing joins, nothing is kept on this device.
+            let ts = now();
+            let sig = c.sign(SignatureScheme::ED25519, &phone_join_text(&b.user, device, 3, ts), &b.uik_sk).map_err(mls)?;
+            let order = Sealed::PhoneJoin { device: device.to_string(), kind: 3, ts, sig };
+            let provider = new_provider(vec![])?;
+            let mut told: Vec<String> = vec![];
+            let rosters = b.chats.iter().flat_map(|(_, r)| r.iter()).chain(copy.mine.iter());
+            for (ident, q) in rosters {
+                if user_of(ident) == b.user && !told.contains(ident) {
+                    told.push(ident.clone());
+                    let _ = post_with(&provider, &ds, q, &order).await;
+                }
+            }
+            return Err(Error::WrongPassword(got.left));
+        }
         let link = LinkSecret { user: b.user.clone(), uik_private: b.uik_sk.clone(), uik_public: b.uik_pub.clone() };
         let me = Self::create_linked(&link, device, ds, db).await?;
         let mut me = me;
@@ -330,12 +352,10 @@ impl<D: DsApi> Device<D> {
         let sig = c.sign(SignatureScheme::ED25519, &phone_join_text(&b.user, device, copy.kind, ts), &b.uik_sk).map_err(mls)?;
         let join = Sealed::PhoneJoin { device: device.to_string(), kind: copy.kind, ts, sig };
         let mut told: Vec<String> = vec![];
-        for (_, roster) in &b.chats {
-            for (ident, q) in roster {
-                if user_of(ident) == b.user && !ident.ends_with(&format!("/{device}")) && !told.contains(ident) {
-                    told.push(ident.clone());
-                    let _ = me.post(q, &join).await;
-                }
+        for (ident, q) in b.chats.iter().flat_map(|(_, r)| r.iter()).chain(copy.mine.iter()) {
+            if user_of(ident) == b.user && !ident.ends_with(&format!("/{device}")) && !told.contains(ident) {
+                told.push(ident.clone());
+                let _ = me.post(q, &join).await;
             }
         }
         // Friends' phones: put this phone in our chats too (in case all my
@@ -360,6 +380,12 @@ impl<D: DsApi> Device<D> {
             .crypto()
             .verify_signature(SignatureScheme::ED25519, &phone_join_text(&self.user, &device, kind, ts), &self.uik.1, &sig)
             .is_ok();
+        if ok && kind == 3 && now().saturating_sub(ts) <= JOIN_FRESH_SECS && !device.is_empty() {
+            // The account password at a log-in screen: no phone joins; this
+            // phone closes the account quietly (the engine runs it).
+            ev.push(Event::CloseOrdered);
+            return;
+        }
         if !ok || kind > 2 || device == self.device || device.is_empty() || device.contains('/') || now().saturating_sub(ts) > JOIN_FRESH_SECS {
             return;
         }

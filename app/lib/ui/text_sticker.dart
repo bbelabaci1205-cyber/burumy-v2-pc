@@ -15,6 +15,7 @@ import '../l10n/app_localizations.dart';
 import 'common.dart';
 import 'glass.dart';
 import 'sticker_maker.dart' show addMySticker;
+import '../design/icons.dart';
 
 /// The shapes: plain words with an outline, a speech bubble, a round
 /// badge, a tag.
@@ -206,7 +207,7 @@ class _TextStickerPageState extends State<TextStickerPage> {
                   GestureDetector(
                     key: const Key('tsticker-close'),
                     onTap: () => Navigator.pop(context),
-                    child: GlassCircle.icon(context, CupertinoIcons.xmark, size: Tokens.closeIcon),
+                    child: GlassCircle.icon(context, Ic.close, size: Tokens.closeIcon),
                   ),
                   Expanded(
                     child: Text(l.textStickerTitle, textAlign: TextAlign.center, style: Tokens.body.style.copyWith(color: p.label, fontWeight: Tokens.semi)),

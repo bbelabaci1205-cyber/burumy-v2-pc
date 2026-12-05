@@ -149,6 +149,19 @@ class Features {
   /// writing bar. Built, off in real builds until its release drop; the web
   /// demo shows it. --dart-define=BURUMY_CHAT_TABLES=true.
   static bool chatTables = const bool.fromEnvironment('BURUMY_CHAT_TABLES');
+
+  /// 대화 펼치기 (Eric 2026-12-04): long-press a chat → "펼치기"; the row
+  /// grows into a small chat card in the list, several at once, gathered
+  /// at the top on demand. Off in real builds until its release drop; the
+  /// new-engine preview shows it. --dart-define=BURUMY_CHAT_EXPAND=true.
+  static bool chatExpand = const bool.fromEnvironment('BURUMY_CHAT_EXPAND');
+
+  /// 조용한 목록 (Eric 2026-12-04): chats I choose (by kind: muted, groups,
+  /// channels, and one by one) fold into one row "나중에 볼 대화 N개" at the
+  /// bottom of the chat list, always or between two times on chosen days.
+  /// Off in real builds until its release drop; the new-engine preview
+  /// shows it. --dart-define=BURUMY_QUIET_FOLD=true.
+  static bool quietFold = const bool.fromEnvironment('BURUMY_QUIET_FOLD');
 }
 
 /// Where an AI job may run. Everything is [onDevice] while

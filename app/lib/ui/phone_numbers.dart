@@ -17,6 +17,7 @@ import 'chat_row_actions.dart' show showInfoBanner;
 import 'common.dart';
 import 'glass.dart';
 import 'message_menu.dart';
+import '../design/icons.dart';
 
 /// A run of digits that looks like a phone number: starts with +, 0 or a
 /// bracket (Korean and international numbers), or a Korean 4-digit company
@@ -62,10 +63,10 @@ Future<void> openPhoneMenu(BuildContext context, String shown) async {
       ),
     ),
     items: [
-      MenuItem('phone-call', l.phoneCall, CupertinoIcons.phone),
-      MenuItem('phone-sms', l.phoneText, CupertinoIcons.chat_bubble),
-      MenuItem('phone-copy', l.phoneCopy, CupertinoIcons.doc_on_doc),
-      MenuItem('phone-save', l.phoneSave, CupertinoIcons.person_crop_circle_badge_plus, group: true),
+      MenuItem('phone-call', l.phoneCall, Ic.phone),
+      MenuItem('phone-sms', l.phoneText, Ic.chat),
+      MenuItem('phone-copy', l.phoneCopy, Ic.copy),
+      MenuItem('phone-save', l.phoneSave, Ic.personAdd, group: true),
     ],
   );
   if (!context.mounted) return;

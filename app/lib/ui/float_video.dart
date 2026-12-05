@@ -21,6 +21,7 @@ import 'package:video_player/video_player.dart';
 import '../core/app_state.dart';
 import '../design/tokens.dart';
 import 'glass.dart';
+import '../design/icons.dart';
 
 /// What the full-screen player hands to the window (and gets back).
 class FloatHandoff {
@@ -252,7 +253,7 @@ class _FloatWindowState extends State<_FloatWindow> with SingleTickerProviderSta
                             top: 6,
                             child: _Small(
                               key: const Key('float-close'),
-                              icon: CupertinoIcons.xmark,
+                              icon: Ic.close,
                               onTap: FloatVideo.close,
                             ),
                           ),
@@ -261,7 +262,7 @@ class _FloatWindowState extends State<_FloatWindow> with SingleTickerProviderSta
                             top: 6,
                             child: _Small(
                               key: const Key('float-expand'),
-                              icon: CupertinoIcons.arrow_up_left_arrow_down_right,
+                              icon: Ic.expand,
                               onTap: () => FloatVideo.expand(context),
                             ),
                           ),
@@ -273,7 +274,7 @@ class _FloatWindowState extends State<_FloatWindow> with SingleTickerProviderSta
                                 showControls();
                                 showControls();
                               },
-                              child: Icon(v.isPlaying ? CupertinoIcons.pause_fill : CupertinoIcons.play_fill, color: white, size: math.min(36, box.height * 0.3)),
+                              child: Icon(v.isPlaying ? Ic.pause : Ic.play, color: white, size: math.min(36, box.height * 0.3)),
                             ),
                           ),
                         ],

@@ -21,7 +21,12 @@ void addGateSample(FakeBackend b, bool ko) {
     approval: true,
   );
   b.roomConfigs[music] = {
-    'gate': const GateSettings(on: true).toJson(),
+    'gate': GateSettings(
+      on: true,
+      terms: ko
+          ? '1. 서로 존중해요. 비난이나 조롱은 하지 않아요.\n2. 작업물은 내가 만든 것만 올려요.\n3. 광고·홍보 글은 관리자에게 먼저 물어봐요.\n4. 피드백은 구체적으로, 따뜻하게 남겨요.'
+          : '1. Be kind. No insults or mockery.\n2. Share only tracks you made.\n3. Ask an admin before any promotion.\n4. Give feedback that is specific and warm.',
+    ).toJson(),
     'join_questions': [
       GateQuestion(
         q: ko ? 'BPM은 무엇을 나타낼까요?' : 'What does BPM measure?',

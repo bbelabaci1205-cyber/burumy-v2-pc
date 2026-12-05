@@ -145,6 +145,10 @@ void main() {
     await t.tap(find.byKey(const Key('emoji-feel-🎉')));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('emoji-hit-🥳')), findsOneWidget);
+    // ✕ brings every emoji back.
+    await t.tap(find.byKey(const Key('emoji-search-clear')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('emoji-hit-🥳')), findsNothing);
     await t.enterText(find.byKey(const Key('emoji-search-field')), '고양이');
     await t.pumpAndSettle();
     expect(find.byKey(const Key('emoji-hit-🐱')), findsOneWidget);

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:,">
+<title>부루미 관리자 연습판</title>
+<style>
+#bar{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:10px 16px;background:#111;color:#fff;font:14px/1.4 -apple-system,system-ui,'Apple SD Gothic Neo',sans-serif}
+#bar b{margin-right:6px}
+#bar button{font:inherit;border:0;border-radius:99px;padding:6px 12px;background:#3a3a3c;color:#fff;cursor:pointer}
+#bar button.on{background:#34c759}
+#bar .sp{flex:1}
+#bar small{opacity:.7;width:100%}
+#load{padding:24px 16px;font:15px -apple-system,system-ui,sans-serif}
+</style>
+<div id="bar"><b>관리자 연습판</b><span id="people"></span><span class="sp"></span><button id="reset" type="button">처음부터 다시</button>
+<small>사람 버튼을 누르면 그 관리자로 바뀌어요. 주인 두 명(eric, jiho)과 도우미(mina)로 승인 흐름을 해 볼 수 있어요.</small></div>
+<div id="load">불러오는 중…</div>
+<style id="pagestyle"></style>
+<main id="page"></main>
+<script type="module" src="board.js"></script>
+</html>

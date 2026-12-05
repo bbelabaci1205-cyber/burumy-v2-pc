@@ -14,6 +14,7 @@ import 'common.dart';
 import 'glass.dart';
 import 'ios.dart';
 import 'wide.dart';
+import '../design/icons.dart';
 
 /// The name another account goes by (its own profile name, else its ID).
 class AccountName extends StatelessWidget {
@@ -100,7 +101,7 @@ class AccountsSection extends StatelessWidget {
             leading: SizedBox(
               width: 30,
               height: 30,
-              child: Icon(CupertinoIcons.plus, color: p.accent, size: Tokens.tileGlyph + 2),
+              child: Icon(Ic.plus, color: p.accent, size: Tokens.tileGlyph + 2),
             ),
             title: Text(l.accountsAdd, style: TextStyle(color: p.accent)),
             onTap: () => addAccount(context),
@@ -131,7 +132,7 @@ Future<void> showAccountsMenu(BuildContext context) async {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Flexible(child: AccountName(a, e)),
-                if (e.slot == a.active) ...[SizedBox(width: Tokens.space[1]), const Icon(CupertinoIcons.checkmark_alt, size: 18)],
+                if (e.slot == a.active) ...[SizedBox(width: Tokens.space[1]), const Icon(Ic.check, size: 18)],
               ],
             ),
           ),
@@ -146,13 +147,21 @@ Future<void> showAccountsMenu(BuildContext context) async {
 }
 
 /// App lock: which accounts the account password erases (never all).
-class AccountErasePage extends StatefulWidget {
-  const AccountErasePage({super.key});
+/// Choose accounts (right after setting the account password): saved only
+/// under that password, so this page never shows a choice made before.
+class AccountPickPage extends StatefulWidget {
+  const AccountPickPage({super.key, required this.title, required this.info, required this.chosen, required this.onSave});
+  final String title;
+  final String info;
+  final Set<String> chosen;
+  final Future<void> Function(Set<String>) onSave;
   @override
-  State<AccountErasePage> createState() => _AccountErasePageState();
+  State<AccountPickPage> createState() => _AccountPickPageState();
 }
 
-class _AccountErasePageState extends State<AccountErasePage> {
+class _AccountPickPageState extends State<AccountPickPage> {
+  late final picked = {...widget.chosen};
+
   @override
   Widget build(BuildContext context) {
     final a = AppScope.of(context).accounts!;
@@ -160,27 +169,40 @@ class _AccountErasePageState extends State<AccountErasePage> {
     final p = paletteOf(context);
     return CupertinoPageScaffold(
       backgroundColor: p.background,
-      navigationBar: GlassTopBar.nav(leading: const GlassBack(), middle: Text(l.accountEraseList), backgroundColor: p.background, border: null),
+      navigationBar: GlassTopBar.nav(
+        leading: const GlassBack(),
+        middle: Text(widget.title),
+        backgroundColor: p.background,
+        border: null,
+        trailing: CupertinoButton(
+          key: const Key('account-pick-save'),
+          padding: EdgeInsets.zero,
+          onPressed: () async {
+            await widget.onSave(picked);
+            if (context.mounted) Navigator.pop(context);
+          },
+          child: Text(l.save),
+        ),
+      ),
       child: SafeArea(
         child: ListView(
           children: [
             IosSection(
-              footer: sectionFooter(context, l.accountEraseListInfo),
+              footer: sectionFooter(context, widget.info),
               children: [
                 for (final e in a.list)
                   IosTile(
                     key: Key('erase-${e.slot}'),
                     leading: Avatar(name: displayId(e.userId).replaceFirst('@', ''), userId: e.userId, size: 30, round: true),
                     title: AccountName(a, e),
-                    trailing: a.toErase.contains(e.slot) ? Icon(CupertinoIcons.checkmark_alt, color: p.accent) : null,
-                    onTap: () async {
-                      final next = {...a.toErase};
-                      next.contains(e.slot) ? next.remove(e.slot) : next.add(e.slot);
-                      // One account must stay.
-                      if (next.length >= a.list.length) return;
-                      await a.setToErase(next);
-                      setState(() {});
-                    },
+                    trailing: picked.contains(e.userId) ? Icon(Ic.check, color: p.accent) : null,
+                    onTap: () => setState(() {
+                      if (!picked.remove(e.userId)) {
+                        // One account must stay.
+                        if (picked.length + 1 >= a.list.length) return;
+                        picked.add(e.userId);
+                      }
+                    }),
                   ),
               ],
             ),
@@ -392,7 +414,7 @@ class _AccountPreviewState extends State<_AccountPreview> {
                   Expanded(
                     child: Text(l.accountPreviewSwitch, style: Tokens.body.style.copyWith(color: p.label)),
                   ),
-                  Icon(CupertinoIcons.arrow_right_arrow_left, size: Tokens.listIcon, color: p.label),
+                  Icon(Ic.swap, size: Tokens.listIcon, color: p.label),
                 ],
               ),
             ),

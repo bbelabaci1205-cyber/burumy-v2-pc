@@ -17,6 +17,7 @@ import 'chat_row_actions.dart' show showInfoBanner;
 import 'common.dart';
 import 'ios.dart';
 import 'wide.dart';
+import '../design/icons.dart';
 
 /// Opens the sheet; null = cancelled.
 Future<DateTime?> pickDateTime(BuildContext context, {DateTime? initial, String? button}) {
@@ -115,14 +116,14 @@ class _DatePickSheetState extends State<DatePickSheet> {
                     padding: EdgeInsets.zero,
                     minimumSize: const Size(44, 44),
                     onPressed: () => turn(-1),
-                    child: Icon(CupertinoIcons.chevron_left, color: p.accent, size: Tokens.listIcon),
+                    child: Icon(Ic.caretLeft, color: p.accent, size: Tokens.listIcon),
                   ),
                   CupertinoButton(
                     key: const Key('date-next'),
                     padding: EdgeInsets.zero,
                     minimumSize: const Size(44, 44),
                     onPressed: () => turn(1),
-                    child: Icon(CupertinoIcons.chevron_right, color: p.accent, size: Tokens.listIcon),
+                    child: Icon(Ic.caretRight, color: p.accent, size: Tokens.listIcon),
                   ),
                 ],
               ),
@@ -230,10 +231,10 @@ Future<void> openDateSheet(BuildContext context, DateTime at, String title, {Val
   switch (pick) {
     case 'copy':
       await Clipboard.setData(ClipboardData(text: shown));
-      if (context.mounted) showInfoBanner(context, l.dateCopied, '', icon: CupertinoIcons.doc_on_doc_fill);
+      if (context.mounted) showInfoBanner(context, l.dateCopied, '', icon: Ic.copy);
     case 'calendar':
       final ok = await CalendarEvent(title: title, start: at, end: at.add(const Duration(hours: 1))).add();
-      if (!ok && context.mounted) showInfoBanner(context, l.dateCalendarFailed, '', icon: CupertinoIcons.exclamationmark_circle_fill);
+      if (!ok && context.mounted) showInfoBanner(context, l.dateCalendarFailed, '', icon: Ic.warningCircle);
     case 'remind':
       onRemind!(at);
   }

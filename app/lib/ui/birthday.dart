@@ -16,6 +16,7 @@ import 'chat_page.dart' show openChat;
 import 'common.dart';
 import 'ios.dart';
 import 'wide.dart';
+import '../design/icons.dart';
 
 /// True when "MM-DD" (or "YYYY-MM-DD") is [day].
 bool isBirthdayOn(String birthday, DateTime day) {
@@ -109,7 +110,7 @@ class BirthdayBanner extends StatelessWidget {
                 padding: EdgeInsets.zero,
                 minimumSize: const Size(44, 44),
                 onPressed: () => s.setPref('birthday_banner_closed', todayKey(now)),
-                child: Icon(CupertinoIcons.xmark, size: Tokens.listIcon - 4, color: p.secondaryLabel),
+                child: Icon(Ic.close, size: Tokens.listIcon - 4, color: p.secondaryLabel),
               ),
             ],
           ),

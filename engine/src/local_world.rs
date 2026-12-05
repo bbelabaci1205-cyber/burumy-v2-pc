@@ -654,6 +654,16 @@ async fn step(me: &Engine, people: &mut People, play: &mut Play, op: &Value) -> 
             }
             None
         }
+        // A public address, and "an admin says yes" (들어오기 전 퀴즈,
+        // 2026-12-05: someone else's group the person can ask to join).
+        "public_link" => {
+            e.set_public_link(&r, s(op, "code")).await?;
+            None
+        }
+        "approval" => {
+            e.set_link_approval(&r, true).await?;
+            None
+        }
         "link" => {
             // An open chat: anyone with the link comes straight in.
             e.new_private_link(&r).await?;
@@ -805,5 +815,43 @@ mod broadcast_tests {
         assert!(is_broadcast(&serde_json::json!({"msgtype": "m.image", crate::STORY_FIELD: {"until": 1}})));
         assert!(is_broadcast(&serde_json::json!({"msgtype": "m.text", crate::FEED_FIELD: true})));
         assert!(!is_broadcast(&serde_json::json!({"msgtype": "m.image", "body": "a.jpg"})));
+    }
+}
+
+// ------------------------------------------------- QR 새 기기 로그인 (12-04)
+
+/// 미리보기 only: a pretend new phone lying next to mine. It shows a real
+/// link QR (made through the server in this page); once my phone scans it
+/// and says yes, it really becomes one of my phones (kept in memory only,
+/// so a reload forgets it; my phone still lists it until I unlink it).
+enum NewPhone {
+    Waiting(burumy_mls::LinkRequest),
+    Linked(Box<crate::transport::mls::Dev>),
+}
+static NEW_PHONE: Mutex<Option<NewPhone>> = Mutex::const_new(None);
+
+/// The pretend new phone's QR (a fresh one each call).
+pub async fn new_phone_qr() -> Result<String> {
+    let ds = crate::transport::mls::here::server_for(LOCAL).await?;
+    let r = crate::transport::mls::Dev::link_request_as(&ds, burumy_mls::LinkKind::Phone).await?;
+    let qr = r.qr.clone();
+    *NEW_PHONE.lock().await = Some(NewPhone::Waiting(r));
+    Ok(qr)
+}
+
+/// True once my phone's answer reached the pretend new phone.
+pub async fn new_phone_finish() -> Result<bool> {
+    let mut g = NEW_PHONE.lock().await;
+    let Some(NewPhone::Waiting(req)) = g.as_mut() else {
+        return Ok(matches!(*g, Some(NewPhone::Linked(_))));
+    };
+    let ds = crate::transport::mls::here::server_for(LOCAL).await?;
+    let db = burumy_mls::Db::in_memory("preview-new-phone")?;
+    match crate::transport::mls::Dev::finish_link(req, ds, db).await? {
+        Ok(d) => {
+            *g = Some(NewPhone::Linked(Box::new(d)));
+            Ok(true)
+        }
+        Err(_) => Ok(false),
     }
 }

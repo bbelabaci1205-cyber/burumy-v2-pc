@@ -19,6 +19,7 @@ import '../core/looks.dart';
 import '../design/tokens.dart';
 import '../l10n/app_localizations.dart';
 import 'common.dart';
+import '../design/icons.dart';
 
 class ChatTheme {
   const ChatTheme(this.id, this.light, this.dark, this.icons);
@@ -30,22 +31,22 @@ class ChatTheme {
   static const all = [
     plain,
     ChatTheme('secure', [Color(0xFFE3F4E8), Color(0xFFCDEBD7)], [Color(0xFF0E2016), Color(0xFF07140D)], [
-      CupertinoIcons.lock_fill,
-      CupertinoIcons.shield_fill,
-      CupertinoIcons.eye_slash_fill,
-      CupertinoIcons.chat_bubble_fill,
+      Ic.lock,
+      Ic.shield,
+      Ic.eyeSlash,
+      Ic.chat,
     ]),
     ChatTheme('nature', [Color(0xFFEAF2E3), Color(0xFFD5E6CB)], [Color(0xFF15200F), Color(0xFF0C1509)], [
-      CupertinoIcons.leaf_arrow_circlepath,
-      CupertinoIcons.tree,
-      CupertinoIcons.drop_fill,
-      CupertinoIcons.sun_max_fill,
+      Ic.leaf,
+      Ic.tree,
+      Ic.drop,
+      Ic.sun,
     ]),
     ChatTheme('daily', [Color(0xFFF6EEDF), Color(0xFFEBDDC4)], [Color(0xFF221B12), Color(0xFF16110A)], [
-      CupertinoIcons.book_fill,
-      CupertinoIcons.music_note,
-      CupertinoIcons.camera_fill,
-      CupertinoIcons.cart_fill,
+      Ic.book,
+      Ic.musicNote,
+      Ic.camera,
+      Ic.cart,
     ]),
     // Our own hip-hop doodles (Burumy v1 art, 3 looks; colours from its README).
     ChatTheme('hiphop', [Color(0xFFFF5DA2), Color(0xFF7C4DFF), Color(0xFF00BFA6), Color(0xFF3D5AFE)], [], []),
@@ -199,14 +200,14 @@ class WallArt extends StatelessWidget {
 
 /// The icons of a pattern id (see core/looks.dart Patterns).
 List<IconData> patternIcons(String id) => switch (id) {
-  'hearts' => const [CupertinoIcons.heart_fill, CupertinoIcons.heart, CupertinoIcons.suit_heart_fill],
-  'stars' => const [CupertinoIcons.star_fill, CupertinoIcons.sparkles, CupertinoIcons.moon_stars_fill],
-  'music' => const [CupertinoIcons.music_note, CupertinoIcons.music_note_2, CupertinoIcons.headphones],
-  'paws' => const [CupertinoIcons.paw_solid, CupertinoIcons.paw, CupertinoIcons.hare_fill],
-  'weather' => const [CupertinoIcons.sun_max_fill, CupertinoIcons.cloud_fill, CupertinoIcons.snow, CupertinoIcons.drop_fill],
-  'travel' => const [CupertinoIcons.airplane, CupertinoIcons.globe, CupertinoIcons.car_fill, CupertinoIcons.camera_fill],
-  'games' => const [CupertinoIcons.gamecontroller_fill, CupertinoIcons.sportscourt_fill, CupertinoIcons.flag_fill, CupertinoIcons.rocket_fill],
-  'nature' => const [CupertinoIcons.tree, CupertinoIcons.leaf_arrow_circlepath, CupertinoIcons.ant_fill, CupertinoIcons.tortoise_fill],
+  'hearts' => const [Ic.heart, Ic.heart, Ic.heart],
+  'stars' => const [Ic.star, Ic.sparkle, Ic.moonStars],
+  'music' => const [Ic.musicNote, Ic.music, Ic.headphones],
+  'paws' => const [Ic.paw, Ic.paw, Ic.fast],
+  'weather' => const [Ic.sun, Ic.cloud, Ic.snow, Ic.drop],
+  'travel' => const [Ic.airplane, Ic.globe, Ic.car, Ic.camera],
+  'games' => const [Ic.game, Ic.sport, Ic.flag, Ic.rocket],
+  'nature' => const [Ic.tree, Ic.leaf, Ic.bug, Ic.flower],
   _ => const <IconData>[],
 };
 

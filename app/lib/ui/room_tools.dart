@@ -35,6 +35,8 @@ import 'room_rules_pages.dart';
 import '../core/room_rules.dart';
 import '../core/room_texts.dart';
 import 'wide.dart';
+import 'undo.dart';
+import '../design/icons.dart';
 
 /// Emoji admins can choose from for "some reactions".
 const reactionPool = [
@@ -133,12 +135,12 @@ class _ManageToolsPageState extends State<ManageToolsPage> {
     return SettingsScaffold(
       title: l.manageTools,
       children: [
-        HeaderCard(color: Palette.tileBlue, icon: CupertinoIcons.shield_lefthalf_fill, title: l.manageTools, body: l.manageToolsInfo),
+        HeaderCard(color: Palette.tileBlue, icon: Ic.privacy, title: l.manageTools, body: l.manageToolsInfo),
         group(context, header: l.toolsJoin, footer: l.raidLockInfo, [
           NavRow(
             key: const Key('tool-rules'),
             color: Palette.tileOrange,
-            icon: CupertinoIcons.doc_text_fill,
+            icon: Ic.fileText,
             title: l.roomRules,
             value: rulesOn ? l.stateOn : l.stateOff,
             onTap: () => open(RoomTextPage(roomId: id, configKey: 'rules')),
@@ -146,7 +148,7 @@ class _ManageToolsPageState extends State<ManageToolsPage> {
           NavRow(
             key: const Key('tool-welcome'),
             color: p.tileGreen,
-            icon: CupertinoIcons.hand_raised_fill,
+            icon: Ic.hand,
             title: l.welcomeMessage,
             value: welcomeOn ? l.stateOn : l.stateOff,
             onTap: () => open(WelcomeEditorPage(roomId: id, roomName: titleOf(s, id, ''), channel: widget.isChannel)),
@@ -154,12 +156,12 @@ class _ManageToolsPageState extends State<ManageToolsPage> {
           NavRow(
             key: const Key('tool-level'),
             color: Palette.tilePurple,
-            icon: CupertinoIcons.star_fill,
+            icon: Ic.star,
             title: l.roomLevel,
             onTap: () => open(LevelPage(roomId: id)),
           ),
           IosTile(
-            leading: iconTile(Palette.tileRed, CupertinoIcons.lock_shield_fill),
+            leading: iconTile(Palette.tileRed, Ic.security),
             title: Text(l.raidLock),
             trailing: IosSwitch(key: const Key('tool-raid'), value: cfg['raid'] == true, activeTrackColor: p.accent, onChanged: setRaid),
           ),
@@ -169,7 +171,7 @@ class _ManageToolsPageState extends State<ManageToolsPage> {
             NavRow(
               key: const Key('tool-member-perms'),
               color: p.tileGreen,
-              icon: CupertinoIcons.person_2_fill,
+              icon: Ic.people,
               title: l.memberPerms,
               value: Features.chatSafety
                   ? '${RoomRules.memberPermsSplit.where((k) => RoomRules.memberMay(cfg, k)).length}/${RoomRules.memberPermsSplit.length}'
@@ -179,7 +181,7 @@ class _ManageToolsPageState extends State<ManageToolsPage> {
             NavRow(
               key: const Key('tool-slow'),
               color: Palette.tileOrange,
-              icon: CupertinoIcons.timer,
+              icon: Ic.timer,
               title: l.slowMode,
               value: slowLabel(l, RoomRules.slowSeconds(cfg)),
               onTap: () => open(slowModePage(s, id, cfg, l)),
@@ -187,7 +189,7 @@ class _ManageToolsPageState extends State<ManageToolsPage> {
             NavRow(
               key: const Key('tool-night'),
               color: Palette.tileIndigo,
-              icon: CupertinoIcons.moon_fill,
+              icon: Ic.moon,
               title: l.roomNight,
               value: nightLabel(l, RoomRules.nightValue(cfg)),
               onTap: () => open(nightModePage(s, id, cfg, l)),
@@ -197,13 +199,13 @@ class _ManageToolsPageState extends State<ManageToolsPage> {
               NavRow(
                 key: const Key('tool-group-emoji'),
                 color: Palette.tileYellow,
-                icon: CupertinoIcons.smiley_fill,
+                icon: Ic.smiley,
                 title: l.cxGroupTitle,
                 value: '${CustomEmojis.pack(s, id).length}',
                 onTap: () => open(GroupEmojiPage(roomId: id, admin: true)),
               ),
             IosTile(
-              leading: iconTile(Palette.tileRed, CupertinoIcons.chat_bubble_2_fill),
+              leading: iconTile(Palette.tileRed, Ic.chatsOn),
               title: Text(l.noMemberDm),
               trailing: IosSwitch(
                 key: const Key('tool-no-member-dm'),
@@ -219,7 +221,7 @@ class _ManageToolsPageState extends State<ManageToolsPage> {
             NavRow(
               key: const Key('tool-topics'),
               color: Palette.tileBlue,
-              icon: CupertinoIcons.square_grid_2x2_fill,
+              icon: Ic.grid,
               title: l.topics,
               value: Topics.fingerprintIn(cfg) != null && Topics.of(s, id, cfg).on ? l.stateOn : l.stateOff,
               onTap: () => open(TopicsPage(roomId: id)),
@@ -227,7 +229,7 @@ class _ManageToolsPageState extends State<ManageToolsPage> {
           NavRow(
             key: const Key('tool-reactions'),
             color: Palette.tilePink,
-            icon: CupertinoIcons.heart_fill,
+            icon: Ic.heart,
             title: l.reactionsSetting,
             value: reactionsLabel(l, cfg),
             onTap: () => open(ReactionsPage(roomId: id)),
@@ -235,7 +237,7 @@ class _ManageToolsPageState extends State<ManageToolsPage> {
           NavRow(
             key: const Key('tool-automod'),
             color: Palette.tileIndigo,
-            icon: CupertinoIcons.wand_stars,
+            icon: Ic.magicWand,
             title: l.autoMod,
             value: s.on('automod_on:$id') ? l.stateOn : l.stateOff,
             onTap: () => open(AutoModPage(roomId: id)),
@@ -244,7 +246,7 @@ class _ManageToolsPageState extends State<ManageToolsPage> {
             NavRow(
               key: const Key('tool-keywords'),
               color: Palette.tileTeal,
-              icon: CupertinoIcons.text_bubble_fill,
+              icon: Ic.chatText,
               title: l.keywordReplies,
               value: '${keywordRules(s.settings, id).length}',
               onTap: () => open(KeywordRepliesPage(roomId: id)),
@@ -253,13 +255,13 @@ class _ManageToolsPageState extends State<ManageToolsPage> {
             NavRow(
               key: const Key('tool-discussion'),
               color: Palette.tileCyan,
-              icon: CupertinoIcons.chat_bubble_2_fill,
+              icon: Ic.chatsOn,
               title: l.discussion,
               value: discussionName(s, cfg) ?? l.discussionNone,
               onTap: () => open(DiscussionPage(roomId: id, now: cfg['discussion'] as String? ?? '')),
             ),
           IosTile(
-            leading: iconTile(Palette.tileGrey, CupertinoIcons.number),
+            leading: iconTile(Palette.tileGrey, Ic.hash),
             title: Text(l.hideCounts),
             trailing: IosSwitch(
               key: const Key('tool-hide-counts'),
@@ -284,7 +286,7 @@ class _ManageToolsPageState extends State<ManageToolsPage> {
             NavRow(
               key: const Key('tool-antispam'),
               color: Palette.tileIndigo,
-              icon: CupertinoIcons.shield_lefthalf_fill,
+              icon: Ic.privacy,
               title: l.antiSpam,
               value: AntiSpam.on(cfg) ? l.stateOn : l.stateOff,
               onTap: () => open(AntiSpamPage(roomId: id)),
@@ -292,7 +294,7 @@ class _ManageToolsPageState extends State<ManageToolsPage> {
           NavRow(
             key: const Key('tool-new-media'),
             color: Palette.tileOrange,
-            icon: CupertinoIcons.person_badge_minus_fill,
+            icon: Ic.userMinus,
             title: l.newMediaTitle,
             value: newMediaDays(cfg) == 0 ? l.stateOff : l.newMediaDays(newMediaDays(cfg)),
             onTap: () => open(NewMediaPage(roomId: id, days: newMediaDays(cfg))),
@@ -300,14 +302,14 @@ class _ManageToolsPageState extends State<ManageToolsPage> {
           NavRow(
             key: const Key('tool-late-edits'),
             color: Palette.tileYellow,
-            icon: CupertinoIcons.pencil_ellipsis_rectangle,
+            icon: Ic.textField,
             title: l.lateEditTitle,
             onTap: () => open(LateEditsPage(roomId: id)),
           ),
           NavRow(
             key: const Key('tool-extortion'),
             color: Palette.tileRed,
-            icon: CupertinoIcons.exclamationmark_bubble_fill,
+            icon: Ic.report,
             title: l.extortionRow,
             onTap: () => open(ExtortionReportPage(roomId: id)),
           ),
@@ -316,21 +318,21 @@ class _ManageToolsPageState extends State<ManageToolsPage> {
           NavRow(
             key: const Key('tool-stats'),
             color: Palette.tileTeal,
-            icon: CupertinoIcons.chart_bar_alt_fill,
+            icon: Ic.chartBar,
             title: l.roomStats,
             onTap: () => open(RoomStatsPage(roomId: id)),
           ),
           NavRow(
             key: const Key('tool-log'),
             color: Palette.tileGrey,
-            icon: CupertinoIcons.list_bullet,
+            icon: Ic.list,
             title: l.modLog,
             onTap: () => open(ModLogPage(roomId: id)),
           ),
           NavRow(
             key: const Key('tool-moving'),
             color: Palette.tileYellow,
-            icon: CupertinoIcons.cube_box_fill,
+            icon: Ic.package,
             title: l.movingBoard,
             value: old > 0 ? '$members/$old' : null,
             onTap: () => open(MovingBoardPage(roomId: id)),
@@ -338,7 +340,7 @@ class _ManageToolsPageState extends State<ManageToolsPage> {
           NavRow(
             key: const Key('tool-banned'),
             color: Palette.tileRed,
-            icon: CupertinoIcons.nosign,
+            icon: Ic.block,
             title: l.bannedUsers,
             onTap: () => open(BannedPage(roomId: id)),
           ),
@@ -523,7 +525,7 @@ class _ReactionsPageState extends State<ReactionsPage> {
             IosTile(
               key: Key('pick-$v'),
               title: Text(label),
-              trailing: v == mode ? Icon(CupertinoIcons.check_mark, color: p.accent, size: 20) : null,
+              trailing: v == mode ? Icon(Ic.check, color: p.accent, size: 20) : null,
               onTap: () => pick(v),
             ),
         ]),
@@ -702,7 +704,7 @@ class _AutoModPageState extends State<AutoModPage> {
     return SettingsScaffold(
       title: l.autoMod,
       children: [
-        group(context, footer: l.autoModInfo, [PrefSwitch('automod_on:$id', title: l.autoMod, icon: CupertinoIcons.wand_stars, color: Palette.tileIndigo)]),
+        group(context, footer: l.autoModInfo, [PrefSwitch('automod_on:$id', title: l.autoMod, icon: Ic.magicWand, color: Palette.tileIndigo)]),
         if (s.on('automod_on:$id')) ...[
           group(context, header: l.modRules, [
             PrefSwitch('automod_links:$id', title: l.modNewLinks, subtitle: l.modNewLinksInfo, fallback: true),
@@ -716,7 +718,7 @@ class _AutoModPageState extends State<AutoModPage> {
                 trailing: GestureDetector(
                   key: Key('word-remove-$i'),
                   onTap: () => save([...words]..removeAt(i)),
-                  child: const Icon(CupertinoIcons.minus_circle_fill, color: Palette.tileRed, size: 22),
+                  child: const Icon(Ic.remove, color: Palette.tileRed, size: 22),
                 ),
               ),
             Padding(
@@ -736,7 +738,7 @@ class _AutoModPageState extends State<AutoModPage> {
                   GestureDetector(
                     key: const Key('word-add'),
                     onTap: add,
-                    child: Icon(CupertinoIcons.add_circled_solid, color: p.accent, size: 24),
+                    child: Icon(Ic.plusCircle, color: p.accent, size: 24),
                   ),
                 ],
               ),
@@ -807,7 +809,7 @@ class _KeywordRepliesPageState extends State<KeywordRepliesPage> {
               trailing: GestureDetector(
                 key: Key('keyword-remove-$i'),
                 onTap: () => save([...rules]..removeAt(i)),
-                child: const Icon(CupertinoIcons.minus_circle_fill, color: Palette.tileRed, size: 22),
+                child: const Icon(Ic.remove, color: Palette.tileRed, size: 22),
               ),
             ),
           Padding(
@@ -826,7 +828,7 @@ class _KeywordRepliesPageState extends State<KeywordRepliesPage> {
                 GestureDetector(
                   key: const Key('keyword-add'),
                   onTap: add,
-                  child: Icon(CupertinoIcons.add_circled_solid, color: p.accent, size: 24),
+                  child: Icon(Ic.plusCircle, color: p.accent, size: 24),
                 ),
               ],
             ),
@@ -1273,7 +1275,7 @@ class _LevelPageState extends State<LevelPage> {
       children: [
         HeaderCard(
           color: Palette.tilePurple,
-          icon: CupertinoIcons.star_fill,
+          icon: Ic.star,
           title: l.levelN(lv),
           body: next == null
               ? l.levelMax
@@ -1457,13 +1459,13 @@ class _NewMediaPageState extends State<NewMediaPage> {
     return SettingsScaffold(
       title: l.newMediaTitle,
       children: [
-        HeaderCard(color: Palette.tileOrange, icon: CupertinoIcons.person_badge_minus_fill, title: l.newMediaTitle, body: l.newMediaInfo),
+        HeaderCard(color: Palette.tileOrange, icon: Ic.userMinus, title: l.newMediaTitle, body: l.newMediaInfo),
         group(context, footer: l.newMediaFooter, [
           for (final d in const [0, 1, 3, 7, 14, 30])
             IosTile(
               key: Key('new-media-$d'),
               title: Text(d == 0 ? l.stateOff : l.newMediaDays(d)),
-              trailing: days == d ? Icon(CupertinoIcons.checkmark_alt, color: p.accent, size: Tokens.listIcon) : null,
+              trailing: days == d ? Icon(Ic.check, color: p.accent, size: Tokens.listIcon) : null,
               onTap: () => pick(d),
             ),
         ]),
@@ -1508,9 +1510,12 @@ class _LateEditsPageState extends State<LateEditsPage> {
 
   Future<void> remove(Msg m) async {
     final s = AppScope.read(context);
-    await s.backend.deleteMessage(widget.roomId, m.id);
-    await s.logMod(widget.roomId, 'removed', names[m.sender] ?? m.sender, 'late_edit');
-    await load();
+    final who = names[m.sender] ?? m.sender;
+    Undo.later(context, L.of(context).undoDeleteIn, () async {
+      await s.backend.deleteMessage(widget.roomId, m.id).catchError((_) {});
+      await s.logMod(widget.roomId, 'removed', who, 'late_edit');
+      if (mounted) await load();
+    });
   }
 
   @override
@@ -1521,7 +1526,7 @@ class _LateEditsPageState extends State<LateEditsPage> {
     return SettingsScaffold(
       title: l.lateEditTitle,
       children: [
-        HeaderCard(color: Palette.tileYellow, icon: CupertinoIcons.pencil_ellipsis_rectangle, title: l.lateEditTitle, body: l.lateEditInfo),
+        HeaderCard(color: Palette.tileYellow, icon: Ic.textField, title: l.lateEditTitle, body: l.lateEditInfo),
         group(context, [
           if (items.isEmpty)
             IosTile(
@@ -1543,7 +1548,7 @@ class _LateEditsPageState extends State<LateEditsPage> {
                   padding: EdgeInsets.zero,
                   minimumSize: const Size(44, 44),
                   onPressed: () => remove(m),
-                  child: Icon(CupertinoIcons.trash, color: Palette.tileRed, size: Tokens.listIcon),
+                  child: Icon(Ic.trash, color: Palette.tileRed, size: Tokens.listIcon),
                 ),
               ),
         ]),
@@ -1599,12 +1604,12 @@ class _ExtortionReportPageState extends State<ExtortionReportPage> {
     return SettingsScaffold(
       title: l.extortionTitle,
       children: [
-        HeaderCard(color: Palette.tileRed, icon: CupertinoIcons.exclamationmark_bubble_fill, title: l.extortionTitle, body: l.extortionInfo),
+        HeaderCard(color: Palette.tileRed, icon: Ic.report, title: l.extortionTitle, body: l.extortionInfo),
         if (sent)
           group(context, [
             IosTile(
               key: const Key('extortion-done'),
-              leading: Icon(CupertinoIcons.checkmark_seal_fill, color: p.accent),
+              leading: Icon(Ic.verified, color: p.accent),
               title: Text(l.extortionDone),
             ),
           ])
@@ -1720,7 +1725,7 @@ class _AntiSpamPageState extends State<AntiSpamPage> {
     return SettingsScaffold(
       title: l.antiSpam,
       children: [
-        HeaderCard(color: Palette.tileIndigo, icon: CupertinoIcons.shield_lefthalf_fill, title: l.antiSpam, body: l.antiSpamIntro),
+        HeaderCard(color: Palette.tileIndigo, icon: Ic.privacy, title: l.antiSpam, body: l.antiSpamIntro),
         group(context, footer: l.antiSpamInfo, [
           IosTile(
             title: Text(l.antiSpam),
@@ -1729,11 +1734,11 @@ class _AntiSpamPageState extends State<AntiSpamPage> {
         ]),
         group(context, header: l.antiSpamChecks, [
           for (final (icon, color, text) in [
-            (CupertinoIcons.textformat, Palette.tileRed, l.antiSpamCheckWords),
-            (CupertinoIcons.link, Palette.tileOrange, l.antiSpamCheckLinks),
-            (CupertinoIcons.doc_on_doc, Palette.tileTeal, l.antiSpamCheckRepeat),
-            (CupertinoIcons.at, Palette.tilePurple, l.antiSpamCheckMentions),
-            (CupertinoIcons.hand_raised_fill, Palette.tileGrey, l.antiSpamCheckStrikes),
+            (Ic.textAa, Palette.tileRed, l.antiSpamCheckWords),
+            (Ic.link, Palette.tileOrange, l.antiSpamCheckLinks),
+            (Ic.copy, Palette.tileTeal, l.antiSpamCheckRepeat),
+            (Ic.at, Palette.tilePurple, l.antiSpamCheckMentions),
+            (Ic.hand, Palette.tileGrey, l.antiSpamCheckStrikes),
           ])
             IosTile(leading: iconTile(color, icon), title: Text(text, maxLines: 3)),
         ]),

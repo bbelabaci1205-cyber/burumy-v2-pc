@@ -53,6 +53,9 @@ void main() {
     // Settings: the page opens on the right.
     await t.tap(find.byKey(const Key('tab-settings')));
     await t.pumpAndSettle();
+    // Settings is in 5 titled groups (2026-12-05): 모양 sits lower now.
+    await t.scrollUntilVisible(find.byKey(const Key('look-row')), 150, scrollable: find.descendant(of: find.byKey(const Key('settings-list')), matching: find.byType(Scrollable)).first);
+    await t.pumpAndSettle();
     await t.tap(find.text('모양'));
     await t.pumpAndSettle();
     expect(find.byType(ChatPage), findsNothing);

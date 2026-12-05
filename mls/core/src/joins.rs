@@ -76,6 +76,10 @@ pub mod gate {
     use serde_json::Value;
 
     pub const LOG_KEEP: usize = 50;
+    /// Turned down this often within DOWN_SECS: further requests are
+    /// dropped until the day is over (stops guessing by a changed app).
+    pub const DOWN_MAX: usize = 3;
+    pub const DOWN_SECS: u64 = 24 * 3600;
     const MAX_QUESTIONS: usize = 5;
     const MAX_ANSWER: usize = 300;
     const KNOCK_PREFIX: &str = "burumy-join:";
@@ -613,14 +617,18 @@ impl<D: DsApi> Device<D> {
     }
 
     /// The questions as people with the link see them: written ones as
-    /// {"q"}, quizzes as {"q","choices","check"}. None when the helper is
-    /// off or there are no questions.
+    /// {"q"}, quizzes as {"q","choices","check"}. With rules to agree to
+    /// first (gate.terms, 2026-12-05) it is {"qs": [...], "terms": "..."}
+    /// (a plain list otherwise, as older apps read it). None when the
+    /// helper is off or there is nothing to ask.
     pub fn gate_public(&self, cfg: &serde_json::Value, code: &str) -> Option<serde_json::Value> {
         if cfg["gate"]["on"] != true {
             return None;
         }
         let list: Vec<serde_json::Value> = cfg["join_questions"]
-            .as_array()?
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or_default()
             .iter()
             .take(5)
             .enumerate()
@@ -638,13 +646,18 @@ impl<D: DsApi> Device<D> {
                 _ => None,
             })
             .collect();
-        (!list.is_empty()).then(|| serde_json::Value::Array(list))
+        let terms: String = cfg["gate"]["terms"].as_str().unwrap_or_default().trim().chars().take(1000).collect();
+        match (list.is_empty(), terms.is_empty()) {
+            (true, true) => None,
+            (_, false) => Some(serde_json::json!({ "qs": list, "terms": terms })),
+            (false, true) => Some(serde_json::Value::Array(list)),
+        }
     }
 
     /// Right / wrong per quiz question (None for written ones), checked
     /// on the asking phone against `gate_public`'s checks.
     pub fn gate_check(&self, public: &serde_json::Value, code: &str, answers: &[String]) -> Vec<Option<bool>> {
-        let list = public.as_array().cloned().unwrap_or_default();
+        let list = public.get("qs").unwrap_or(public).as_array().cloned().unwrap_or_default();
         list.iter()
             .enumerate()
             .map(|(i, q)| {
@@ -797,6 +810,20 @@ impl<D: DsApi> Device<D> {
         Ok(())
     }
 
+    /// How often the helper turned this person down in the last day.
+    fn gate_turned_down(&self, gh: &[u8], user: &str) -> usize {
+        let log: serde_json::Value = self.state_json(gh, GATE_LOG, "").unwrap_or_default();
+        let since = now().saturating_sub(gate::DOWN_SECS) * 1000;
+        log["e"]
+            .as_array()
+            .map(|e| {
+                e.iter()
+                    .filter(|x| x["u"] == user && x["t"].as_u64().unwrap_or(0) >= since && matches!(x["v"].as_str(), Some("quiz" | "empty" | "words")))
+                    .count()
+            })
+            .unwrap_or(0)
+    }
+
     async fn count_use(&mut self, gh: &[u8], code: &str) -> Result<()> {
         if let Some(mut l) = self.state_json::<JoinLink>(gh, LINK, code) {
             l.uses += 1;
@@ -877,6 +904,12 @@ impl<D: DsApi> Device<D> {
             // here the admin's phone applies the same free rules.
             let cfg: serde_json::Value = self.state_json(gh, ROOM_CONFIG, "").unwrap_or_default();
             if cfg["gate"]["on"] == true {
+                // Someone turned down again and again (only a changed app
+                // sends wrong answers: ours checks them first) is not heard
+                // for a day: no log line, no request.
+                if self.gate_turned_down(gh, &user) >= gate::DOWN_MAX {
+                    return Ok(());
+                }
                 let name = match self.profile(&user).await {
                     Ok(Some(b)) => serde_json::from_slice::<serde_json::Value>(&b).ok().and_then(|v| v["name"].as_str().map(str::to_string)).unwrap_or_default(),
                     _ => String::new(),

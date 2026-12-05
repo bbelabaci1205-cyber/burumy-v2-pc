@@ -98,6 +98,8 @@ Future<({FakeBackend b, Uint8List photo})> demoWorld(bool ko) async {
   // shown here too so its comments can be looked at.
   Features.ownWay = true;
   Features.chatTables = true;
+  Features.chatExpand = true;
+  Features.quietFold = true;
   // The web preview has no phone AI: fixed example answers stand in. Set
   // before the first refresh (우리식 asks the AI status after it, and the
   // answer is kept).

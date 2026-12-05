@@ -12,6 +12,7 @@ import 'chat_row_actions.dart';
 import 'common.dart';
 import 'ios.dart';
 import 'settings_kit.dart';
+import '../design/icons.dart';
 
 /// The label of a swipe choice ('' = the usual buttons).
 String swipeChoiceLabel(L l, String id) => switch (id) {
@@ -76,7 +77,7 @@ class _SwipeActionsPageState extends State<SwipeActionsPage> with SingleTickerPr
         IosTile(
           key: Key('swipe-pick-${side > 0 ? 'r' : 'l'}-${id.isEmpty ? 'default' : id}'),
           title: Text(swipeChoiceLabel(l, id)),
-          trailing: s.pref(pref, '') == id ? Icon(CupertinoIcons.check_mark, color: p.accent, size: 20) : null,
+          trailing: s.pref(pref, '') == id ? Icon(Ic.check, color: p.accent, size: 20) : null,
           onTap: () => pick(pref, id, side),
         ),
     ]);

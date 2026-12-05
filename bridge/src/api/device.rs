@@ -328,6 +328,27 @@ pub struct RingingRow {
     pub started_at: u64,
 }
 
+/// My account's pause and appeal, for the 정지 안내 card.
+pub struct StandingRow {
+    pub paused: bool,
+    /// 0 = for good (when paused).
+    pub until: u64,
+    pub why: String,
+    /// "" none · "open" · "rejected" · "accepted" · "shortened".
+    pub appeal: String,
+    pub answer: String,
+    /// When a new appeal may be sent (0 = now).
+    pub appeal_after: u64,
+}
+
+/// The operator's notice for every app (empty text = none).
+pub struct ServiceNoticeRow {
+    pub text: String,
+    /// "info" or "maint".
+    pub kind: String,
+    pub until: u64,
+}
+
 /// What the app sends to the call-pass service, plus the media key.
 pub struct CallAskRow {
     pub openid_token: String,
@@ -1971,6 +1992,21 @@ impl BurumyDevice {
         self.engine.openid_token().await
     }
 
+    /// Is my account paused (None on the old engine).
+    pub async fn account_standing(&self) -> Result<Option<StandingRow>> {
+        Ok(self.engine.account_standing().await?.map(standing_row))
+    }
+
+    /// Send an appeal (10–1000 characters); returns the new standing.
+    pub async fn account_appeal(&self, text: String) -> Result<Option<StandingRow>> {
+        Ok(self.engine.account_appeal(&text).await?.map(standing_row))
+    }
+
+    /// The operator's notice (None = nothing to show).
+    pub async fn service_notice(&self) -> Result<Option<ServiceNoticeRow>> {
+        Ok(self.engine.service_notice().await?.map(|n| ServiceNoticeRow { text: n.text, kind: n.kind, until: n.until }))
+    }
+
     pub async fn call_ask(&self, room_id: String, call_id: String) -> Result<CallAskRow> {
         let (openid_token, media_key, video) = self
             .engine
@@ -2737,6 +2773,13 @@ impl BurumyDevice {
     pub async fn delete_account(&self, password: String) -> Result<()> {
         self.engine.delete_account(&password).await
     }
+
+    /// Quiet close (account password, new engine only): this account leaves
+    /// its chats one at a time later, without this phone, then ends. This
+    /// device forgets it at once. `fast` = test switch (days → seconds).
+    pub async fn quiet_close(&self, fast: bool) -> Result<()> {
+        self.engine.quiet_close(fast).await
+    }
 }
 
 #[frb(init)]
@@ -2755,6 +2798,23 @@ pub fn init_app() {
     }
 }
 
+/// Test page only (QR 새 기기 로그인 미리보기): a pretend new phone next to
+/// mine shows its link QR. Other builds: an error.
+pub async fn local_new_phone_qr() -> Result<String> {
+    #[cfg(feature = "mls-local")]
+    return burumy_engine::local_world::new_phone_qr().await;
+    #[cfg(not(feature = "mls-local"))]
+    anyhow::bail!("preview only")
+}
+
+/// Test page only: true once my phone's answer reached the pretend phone.
+pub async fn local_new_phone_finish() -> Result<bool> {
+    #[cfg(feature = "mls-local")]
+    return burumy_engine::local_world::new_phone_finish().await;
+    #[cfg(not(feature = "mls-local"))]
+    anyhow::bail!("preview only")
+}
+
 /// Test page only (new engine with its server inside the page): the world
 /// the people living in the page bring (the v2 preview's chats, as a
 /// script + one media blob). Call before anyone signs up. Other builds:
@@ -2767,4 +2827,8 @@ pub fn local_world(script: String, media: Vec<u8>) -> Result<()> {
         let _ = (script, media);
         Ok(())
     }
+}
+
+fn standing_row(s: burumy_engine::transport::AccountStanding) -> StandingRow {
+    StandingRow { paused: s.paused, until: s.until, why: s.why, appeal: s.appeal, answer: s.answer, appeal_after: s.appeal_after }
 }

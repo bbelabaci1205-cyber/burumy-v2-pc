@@ -11,6 +11,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/gestures.dart' show GestureBinding;
 import 'package:intl/intl.dart';
 
 import '../brand/mark.dart';
@@ -28,6 +29,7 @@ import 'login_safety_ui.dart' show showUndoCountdown;
 import 'profile_page.dart' show ChatInfoPage;
 import 'saved_page.dart' show SavedInfoPage;
 import 'stories.dart' show showStoryToast;
+import '../design/icons.dart';
 
 /// A table's photo / name: the chat's info page (the person's profile in
 /// a 1:1, the group or channel info), as from the chat's own header.
@@ -789,8 +791,31 @@ class _AppearState extends State<_Appear> with SingleTickerProviderStateMixin {
 /// One table: the chat's name on top, its latest messages, and a writing
 /// bar that sends straight into the chat.
 class ChatTable extends StatefulWidget {
-  const ChatTable({super.key, required this.chat, required this.onOpen, this.onInfo, this.onLift, this.onLiftEnd});
+  const ChatTable({
+    super.key,
+    required this.chat,
+    required this.onOpen,
+    this.onInfo,
+    this.onLift,
+    this.onLiftEnd,
+    this.tag = 'table',
+    this.closeIcon = Ic.close,
+    this.onClose,
+    this.solid = false,
+  });
+
+  /// A card in the list (대화 펼치기): no blur behind it (cheaper while the
+  /// list scrolls), a quiet grey fill instead of glass.
+  final bool solid;
   final ChatPreview chat;
+
+  /// Key prefix ('table', or 'expand' for a chat open in the list).
+  final String tag;
+
+  /// The right-hand button: off the table (x), or folded back into its row
+  /// (⌃, 대화 펼치기).
+  final IconData closeIcon;
+  final VoidCallback? onClose;
 
   /// The top bar dragged up / down (how far), and let go: the tables
   /// trade places. Null with one table.
@@ -805,7 +830,7 @@ class ChatTable extends StatefulWidget {
   State<ChatTable> createState() => _ChatTableState();
 }
 
-class _ChatTableState extends State<ChatTable> {
+class _ChatTableState extends State<ChatTable> with AutomaticKeepAliveClientMixin {
   final input = TextEditingController();
   final focus = FocusNode();
   double liftDy = 0;
@@ -814,6 +839,7 @@ class _ChatTableState extends State<ChatTable> {
   Map<String, String> names = const {};
   int members = 0;
   bool loading = false, again = false;
+  int tries = 0;
 
   String get room => widget.chat.roomId;
 
@@ -821,6 +847,9 @@ class _ChatTableState extends State<ChatTable> {
   void initState() {
     super.initState();
     focus.addListener(() {
+      // A card being written in stays alive while scrolled out of view, so
+      // the keyboard does not drop (대화 펼치기, Eric 2026-12-04).
+      updateKeepAlive();
       if (focus.hasFocus) {
         ChatTables.focused.value = room;
       } else if (ChatTables.focused.value == room) {
@@ -856,7 +885,8 @@ class _ChatTableState extends State<ChatTable> {
     // What I was writing stays as the chat's draft.
     // (After this frame: the app may not change while the tree is locked.)
     final s = state, text = input.text;
-    if (s != null && s.pref('draft:$room', '') != text) unawaited(Future.microtask(() => s.setPref('draft:$room', text)));
+    // A hide session keeps no drafts (검수 F9; 2026-12-04: cards skipped it).
+    if (s != null && !s.keepsNoTraces && s.pref('draft:$room', '') != text) unawaited(Future.microtask(() => s.setPref('draft:$room', text)));
     if (ChatTables.focused.value == room) ChatTables.focused.value = null;
     input.dispose();
     focus.dispose();
@@ -878,7 +908,11 @@ class _ChatTableState extends State<ChatTable> {
       if (changed) setState(() => msgs = m);
       // The table is on screen, so what came in is read (like the chat).
       if (m.isNotEmpty && !m.last.mine && widget.chat.unread > 0 && !s.isRequest(room)) unawaited(s.backend.markRead(room).catchError((_) {}));
+      tries = 0;
     } catch (_) {
+      // The engine was busy (several cards asking at once): try again soon
+      // instead of staying empty until the next new message.
+      if (tries++ < 5) Future.delayed(const Duration(milliseconds: 700), () => mounted ? load() : null);
     } finally {
       loading = false;
       if (again && mounted) {
@@ -904,7 +938,11 @@ class _ChatTableState extends State<ChatTable> {
   }
 
   @override
+  bool get wantKeepAlive => focus.hasFocus;
+
+  @override
   Widget build(BuildContext context) {
+    super.build(context);
     final p = paletteOf(context);
     final l = L.of(context);
     final s = AppScope.of(context);
@@ -912,113 +950,158 @@ class _ChatTableState extends State<ChatTable> {
     final lang = Localizations.localeOf(context).languageCode;
     final sub = c.isDirect ? '' : (c.isChannel ? l.subscribersCount(members) : l.membersCount(members));
     final bubbleMax = MediaQuery.sizeOf(context).width * 0.68;
+    final fill = widget.solid ? Color(p.dark ? 0x66000000 : 0x0B000000) : Color(p.dark ? 0x402C2C2E : 0x40FFFFFF);
     return LiquidGlass(
-      key: Key('table-$room'),
+      key: Key('${widget.tag}-$room'),
       radius: Tokens.radius[3],
+      flat: widget.solid,
       // A little more fill than plain glass so the list behind shows less
       // (Eric 2026-11-28: "조금만" less see-through).
       child: ColoredBox(
-        color: Color(p.dark ? 0x402C2C2E : 0x40FFFFFF),
+        color: fill,
         child: Column(
           children: [
-            // Header: photo + name (tap = open the chat), open and close.
-            // Dragged up / down it carries the table over the other one.
-            GestureDetector(
-              key: Key('table-head-$room'),
-              onVerticalDragStart: widget.onLift == null ? null : (_) => liftDy = 0,
-              onVerticalDragUpdate: widget.onLift == null ? null : (d) => widget.onLift!(liftDy += d.delta.dy),
-              onVerticalDragEnd: widget.onLift == null ? null : (_) => widget.onLiftEnd?.call(),
-              onVerticalDragCancel: widget.onLift == null ? null : () => widget.onLiftEnd?.call(),
-              child: SizedBox(
-                height: ChatTables.head,
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: Tokens.space[2]),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: GestureDetector(
-                          key: Key('table-open-$room'),
-                          behavior: HitTestBehavior.opaque,
-                          onTap: widget.onInfo ?? widget.onOpen,
+            // Messages scroll on under the name bar and show through it,
+            // fading into the card (Eric 2026-12-05: "글씨 좀 보이게").
+            Expanded(
+              child: Stack(
+                children: [
+                  // Latest messages, newest at the bottom.
+                  Positioned.fill(
+                    child: _UnderHead(
+                      name: nameOf(s, c),
+                      sub: sub.isNotEmpty && members > 0 ? sub : '',
+                      child: ListView.builder(
+                        key: Key('${widget.tag}-list-$room'),
+                        reverse: true,
+                        // Runs on under the name bar (it shows through), but the
+                        // oldest message stops below it.
+                        padding: EdgeInsets.fromLTRB(Tokens.space[2], ChatTables.head + Tokens.space[0], Tokens.space[2], Tokens.space[0]),
+                        itemCount: msgs.length,
+                        itemBuilder: (_, i) {
+                          final m = msgs[msgs.length - 1 - i];
+                          final who = !c.isDirect && !m.mine ? (names[m.sender] ?? '') : '';
+                          final ink = m.mine ? p.onAccent : p.label;
+                          return Align(
+                            alignment: m.mine ? Alignment.centerRight : Alignment.centerLeft,
+                            child: Container(
+                              margin: const EdgeInsets.symmetric(vertical: 2),
+                              padding: EdgeInsets.symmetric(horizontal: Tokens.space[2], vertical: Tokens.space[0] + 2),
+                              constraints: BoxConstraints(maxWidth: bubbleMax),
+                              decoration: BoxDecoration(color: m.mine ? p.accent : p.incoming, borderRadius: BorderRadius.circular(Tokens.radius[2] + 2)),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (who.isNotEmpty)
+                                    Text(
+                                      who,
+                                      maxLines: 1,
+                                      style: Tokens.caption.style.copyWith(color: p.accent, fontWeight: FontWeight.w500),
+                                    ),
+                                  Text.rich(
+                                    TextSpan(
+                                      children: [
+                                        TextSpan(
+                                          text: m.viewOnce
+                                              ? (m.kind == 'audio' ? l.onceVoice : l.viewOncePhoto)
+                                              : previewText(context, kind: m.kind, body: m.body),
+                                          style: Tokens.preview.style.copyWith(color: ink),
+                                        ),
+                                        TextSpan(
+                                          text: '  ${DateFormat.jm(lang).format(m.time)}',
+                                          style: Tokens.bubbleMeta.style.copyWith(color: ink.withValues(alpha: 0.6)),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                  // Header: photo + name (tap = open the chat), open and close.
+                  // Dragged up / down it carries the table over the other one.
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: GestureDetector(
+                      key: Key('${widget.tag}-head-$room'),
+                      // The whole bar is the handle (its empty middle too, not the list under it).
+                      behavior: HitTestBehavior.opaque,
+                      onVerticalDragStart: widget.onLift == null ? null : (_) => liftDy = 0,
+                      onVerticalDragUpdate: widget.onLift == null ? null : (d) => widget.onLift!(liftDy += d.delta.dy),
+                      onVerticalDragEnd: widget.onLift == null ? null : (_) => widget.onLiftEnd?.call(),
+                      onVerticalDragCancel: widget.onLift == null ? null : () => widget.onLiftEnd?.call(),
+                      child: SizedBox(
+                        height: ChatTables.head,
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(horizontal: Tokens.space[2]),
                           child: Row(
                             children: [
-                              Avatar(name: c.name, size: ChatTables.photo, squircle: !c.isDirect, userId: c.isDirect ? c.peer : null, roomId: c.roomId),
-                              SizedBox(width: Tokens.space[1]),
                               Expanded(
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      nameOf(s, c),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: Tokens.preview.style.copyWith(color: p.label, fontWeight: FontWeight.w500),
+                                // Only as wide as photo + name: messages step aside
+                                // right behind it (_UnderHead) and show through the
+                                // rest of the bar.
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: GestureDetector(
+                                    key: Key('${widget.tag}-open-$room'),
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: widget.onInfo ?? widget.onOpen,
+                                    child: Container(
+                                      padding: EdgeInsets.zero,
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Avatar(
+                                            name: c.name,
+                                            size: ChatTables.photo,
+                                            squircle: !c.isDirect,
+                                            userId: c.isDirect ? c.peer : null,
+                                            roomId: c.roomId,
+                                          ),
+                                          SizedBox(width: Tokens.space[1]),
+                                          Flexible(
+                                            child: Column(
+                                              mainAxisAlignment: MainAxisAlignment.center,
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  nameOf(s, c),
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: Tokens.preview.style.copyWith(color: p.label, fontWeight: FontWeight.w500),
+                                                ),
+                                                if (sub.isNotEmpty && members > 0)
+                                                  Text(sub, maxLines: 1, style: Tokens.navSubtitle.style.copyWith(color: p.secondaryLabel)),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
-                                    if (sub.isNotEmpty && members > 0)
-                                      Text(sub, maxLines: 1, style: Tokens.navSubtitle.style.copyWith(color: p.secondaryLabel)),
-                                  ],
+                                  ),
                                 ),
+                              ),
+                              _RoundButton(key: Key('${widget.tag}-full-$room'), icon: Ic.expand, onTap: widget.onOpen),
+                              SizedBox(width: Tokens.space[1]),
+                              _RoundButton(
+                                key: Key('${widget.tag}-close-$room'),
+                                icon: widget.closeIcon,
+                                onTap: widget.onClose ?? () => ChatTables.remove(s, room),
                               ),
                             ],
                           ),
                         ),
                       ),
-                      _RoundButton(key: Key('table-full-$room'), icon: CupertinoIcons.arrow_up_left_arrow_down_right, onTap: widget.onOpen),
-                      SizedBox(width: Tokens.space[1]),
-                      _RoundButton(key: Key('table-close-$room'), icon: CupertinoIcons.xmark, onTap: () => ChatTables.remove(s, room)),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            // Latest messages, newest at the bottom.
-            Expanded(
-              child: ListView.builder(
-                key: Key('table-list-$room'),
-                reverse: true,
-                padding: EdgeInsets.symmetric(horizontal: Tokens.space[2], vertical: Tokens.space[0]),
-                itemCount: msgs.length,
-                itemBuilder: (_, i) {
-                  final m = msgs[msgs.length - 1 - i];
-                  final who = !c.isDirect && !m.mine ? (names[m.sender] ?? '') : '';
-                  final ink = m.mine ? p.onAccent : p.label;
-                  return Align(
-                    alignment: m.mine ? Alignment.centerRight : Alignment.centerLeft,
-                    child: Container(
-                      margin: const EdgeInsets.symmetric(vertical: 2),
-                      padding: EdgeInsets.symmetric(horizontal: Tokens.space[2], vertical: Tokens.space[0] + 2),
-                      constraints: BoxConstraints(maxWidth: bubbleMax),
-                      decoration: BoxDecoration(color: m.mine ? p.accent : p.incoming, borderRadius: BorderRadius.circular(Tokens.radius[2] + 2)),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (who.isNotEmpty)
-                            Text(
-                              who,
-                              maxLines: 1,
-                              style: Tokens.caption.style.copyWith(color: p.accent, fontWeight: FontWeight.w500),
-                            ),
-                          Text.rich(
-                            TextSpan(
-                              children: [
-                                TextSpan(
-                                  text: m.viewOnce ? (m.kind == 'audio' ? l.onceVoice : l.viewOncePhoto) : previewText(context, kind: m.kind, body: m.body),
-                                  style: Tokens.preview.style.copyWith(color: ink),
-                                ),
-                                TextSpan(
-                                  text: '  ${DateFormat.jm(lang).format(m.time)}',
-                                  style: Tokens.bubbleMeta.style.copyWith(color: ink.withValues(alpha: 0.6)),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
                     ),
-                  );
-                },
+                  ),
+                ],
               ),
             ),
             // Writing bar.
@@ -1030,9 +1113,25 @@ class _ChatTableState extends State<ChatTable> {
                     child: SizedBox(
                       height: ChatTables.field,
                       child: CupertinoTextField(
-                        key: Key('table-input-$room'),
+                        key: Key('${widget.tag}-input-$room'),
                         controller: input,
                         focusNode: focus,
+                        // Only a tap outside closes the keyboard, not a swipe
+                        // that scrolls the list (Eric 2026-12-04: "대화를 내리고
+                        // 올리면 키보드판이 내려간다"; Flutter on phone web drops
+                        // focus on any touch outside).
+                        // (CupertinoTextField takes onTapUpOutside but never
+                        // calls it, so the touch is followed to its end here.)
+                        onTapOutside: (e) {
+                          final at = e.position, id = e.pointer;
+                          void up(PointerEvent u) {
+                            if (u is! PointerUpEvent && u is! PointerCancelEvent) return;
+                            GestureBinding.instance.pointerRouter.removeRoute(id, up);
+                            if (u is PointerUpEvent && mounted && (u.position - at).distance < Tokens.space[2]) focus.unfocus();
+                          }
+
+                          GestureBinding.instance.pointerRouter.addRoute(id, up);
+                        },
                         placeholder: l.messageHint,
                         textInputAction: TextInputAction.send,
                         onSubmitted: (_) {
@@ -1058,7 +1157,7 @@ class _ChatTableState extends State<ChatTable> {
                     builder: (_, v, _) => KeepKeyboard(
                       // Phone web: tapping send must not close the keyboard.
                       child: GestureDetector(
-                        key: Key('table-send-$room'),
+                        key: Key('${widget.tag}-send-$room'),
                         onTap: send,
                         // Nothing written yet: a quiet grey circle (never a dark
                         // green one); words in it: the theme colour.
@@ -1084,6 +1183,78 @@ class _ChatTableState extends State<ChatTable> {
       ),
     );
   }
+}
+
+/// Messages run on under the name bar (Eric 2026-12-05 "글씨 좀 보이게"):
+/// there they fade a little ([Tokens.cardHeadFade], gone
+/// [Tokens.cardHeadFadeBelow] pt below the bar, no hard edge), and they
+/// step aside right behind the photo + name and the two round buttons so
+/// those stay clear. Fading the messages themselves (not painting a cover
+/// over them) keeps the card's own colour in light and dark.
+class _UnderHead extends StatelessWidget {
+  const _UnderHead({required this.name, required this.sub, required this.child});
+  final String name, sub;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final dir = Directionality.of(context);
+    double wide(String t, TextStyle st) {
+      if (t.isEmpty) return 0;
+      final tp = TextPainter(
+        text: TextSpan(text: t, style: st),
+        textDirection: dir,
+        maxLines: 1,
+      )..layout();
+      final w = tp.width;
+      tp.dispose();
+      return w;
+    }
+
+    final nameW = wide(name, Tokens.preview.style.copyWith(fontWeight: FontWeight.w500));
+    final subW = wide(sub, Tokens.navSubtitle.style);
+    final words = nameW > subW ? nameW : subW;
+    return LayoutBuilder(
+      builder: (_, box) {
+        final w = box.maxWidth, side = Tokens.space[2], b = ChatTables.button, gap = Tokens.space[1];
+        final chipH = ChatTables.photo + Tokens.cardHeadInset * 2;
+        final room = w - side * 2 - b * 2 - gap * 2;
+        final chipW = (Tokens.cardHeadInset + ChatTables.photo + gap + words + side).clamp(chipH, room < chipH ? chipH : room).toDouble();
+        final mid = ChatTables.head / 2;
+        final holes = Path()
+          ..addRRect(RRect.fromRectAndRadius(Rect.fromLTWH(side - Tokens.cardHeadInset, mid - chipH / 2, chipW, chipH), Radius.circular(chipH / 2)))
+          ..addOval(Rect.fromCircle(center: Offset(w - side - b / 2, mid), radius: b / 2 + 1))
+          ..addOval(Rect.fromCircle(center: Offset(w - side - b * 1.5 - gap, mid), radius: b / 2 + 1));
+        final f = Tokens.cardHeadFade;
+        return ShaderMask(
+          blendMode: BlendMode.dstIn,
+          shaderCallback: (r) => LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [for (final a in f) Color.fromRGBO(0, 0, 0, 1 - a)],
+            stops: [0, (ChatTables.head / r.height).clamp(0.0, 1.0), ((ChatTables.head + Tokens.cardHeadFadeBelow) / r.height).clamp(0.0, 1.0)],
+          ).createShader(r),
+          child: ClipPath(clipper: _Holes(holes), child: child),
+        );
+      },
+    );
+  }
+}
+
+class _Holes extends CustomClipper<Path> {
+  _Holes(this.holes);
+  final Path holes;
+
+  @override
+  // Even-odd (the holes inside the whole) rather than Path.combine, which
+  // the web build ignored (2026-12-05).
+  Path getClip(Size size) => Path()
+    ..fillType = PathFillType.evenOdd
+    ..addRect(Offset.zero & size)
+    ..addPath(holes, Offset.zero);
+
+  @override
+  bool shouldReclip(_Holes old) => true;
 }
 
 class _RoundButton extends StatelessWidget {

@@ -138,7 +138,7 @@ async fn the_server_sees_three_same_size_slots_and_off_removes_them() {
     let mut a = Device::create("alice", "phone", l.clone(), mem()).await.unwrap();
     a.set_login_keys(vec![(login_key("alice", "burumy12").unwrap(), 0, vec![])]).await.unwrap();
     let sizes = ds.login_slot_sizes("alice");
-    assert_eq!(sizes.len(), 3);
+    assert_eq!(sizes.len(), burumy_mls_proto::LOGIN_SLOTS);
     assert!(sizes.iter().all(|s| *s == sizes[0]));
     a.set_login_keys(vec![]).await.unwrap();
     assert!(ds.login_slot_sizes("alice").is_empty());

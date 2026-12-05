@@ -8,6 +8,7 @@ import 'package:flutter/cupertino.dart';
 import '../design/tokens.dart';
 import 'common.dart';
 import 'glass.dart';
+import '../design/icons.dart';
 
 class JumpButtons extends StatelessWidget {
   const JumpButtons({
@@ -58,7 +59,7 @@ class JumpButtons extends StatelessWidget {
       ),
     );
     final items = <Widget>[
-      if (reactions > 0) button(const Key('jump-reaction'), GlassCircle.icon(context, CupertinoIcons.heart), reactions, onReaction, onClearReactions),
+      if (reactions > 0) button(const Key('jump-reaction'), GlassCircle.icon(context, Ic.heart), reactions, onReaction, onClearReactions),
       if (mentions > 0)
         button(
           const Key('jump-mention'),
@@ -70,7 +71,7 @@ class JumpButtons extends StatelessWidget {
           onMention,
           onClearMentions,
         ),
-      if (down) button(const Key('jump-down'), GlassCircle.icon(context, CupertinoIcons.chevron_down), 0, onDown, null),
+      if (down) button(const Key('jump-down'), GlassCircle.icon(context, Ic.caretDown), 0, onDown, null),
     ];
     return AnimatedSize(
       duration: const Duration(milliseconds: 180),

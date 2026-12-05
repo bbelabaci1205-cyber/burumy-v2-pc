@@ -23,6 +23,7 @@ import 'common.dart';
 import 'glass.dart';
 import 'ios.dart';
 import 'wide.dart';
+import '../design/icons.dart';
 
 Future<void> openShareIn(BuildContext context, List<SharedItem> items) => openSheet<void>(context, (_) => ShareInPage(items: items));
 
@@ -164,7 +165,7 @@ class _ShareInPageState extends State<ShareInPage> {
             SharedStrip(items: widget.items),
             Padding(
               padding: EdgeInsets.fromLTRB(Tokens.space[3], Tokens.space[1], Tokens.space[3], Tokens.space[1]),
-              child: CupertinoSearchTextField(
+              child: CupertinoSearchTextField(prefixIcon: const Icon(Ic.search), suffixIcon: const Icon(Ic.clear), 
                 key: const Key('share-in-search'),
                 borderRadius: const BorderRadius.all(Radius.circular(18)),
                 placeholder: l.searchChats,
@@ -246,7 +247,7 @@ class _ShareInPageState extends State<ShareInPage> {
                             shape: BoxShape.circle,
                             border: Border.all(color: p.list, width: 2),
                           ),
-                          child: Icon(CupertinoIcons.checkmark_alt, size: Tokens.shareInCheck - 8, color: p.onAccent),
+                          child: Icon(Ic.check, size: Tokens.shareInCheck - 8, color: p.onAccent),
                         ),
                       ),
                   ],
@@ -416,7 +417,7 @@ class SharedStrip extends StatelessWidget {
                               : Column(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
-                                    Icon(i.isVideo ? CupertinoIcons.play_rectangle_fill : CupertinoIcons.doc_fill, color: p.accent, size: Tokens.listIcon),
+                                    Icon(i.isVideo ? Ic.filmStrip : Ic.file, color: p.accent, size: Tokens.listIcon),
                                     SizedBox(height: Tokens.space[0]),
                                     Padding(
                                       padding: EdgeInsets.symmetric(horizontal: Tokens.space[0]),

@@ -17,6 +17,7 @@ import 'common.dart';
 import 'glass.dart';
 import 'name_colors.dart';
 import 'wide.dart';
+import '../design/icons.dart';
 
 /// Pref: tabs down the left side instead of on top.
 const inboxSidePref = 'dm_inbox_side';
@@ -169,7 +170,7 @@ class InboxTabs extends StatelessWidget {
       key: const Key('dm-inbox-toggle'),
       size: 36,
       onTap: onToggle,
-      child: Icon(side ? CupertinoIcons.rectangle_split_3x1 : CupertinoIcons.sidebar_left, size: 18, color: p.label),
+      child: Icon(side ? Ic.columns : Ic.sidebar, size: 18, color: p.label),
     );
     Widget face(ChatPreview r, double size) {
       final sub = ChannelDm.known[r.roomId]?.$2 ?? '';
@@ -200,7 +201,7 @@ class InboxTabs extends StatelessWidget {
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(color: allOn ? p.accent : p.label.withValues(alpha: 0.08), shape: BoxShape.circle),
-                    child: Icon(CupertinoIcons.bubble_left_bubble_right_fill, size: 20, color: allOn ? p.onAccent : p.secondaryLabel),
+                    child: Icon(Ic.requests, size: 20, color: allOn ? p.onAccent : p.secondaryLabel),
                   ),
                   SizedBox(height: Tokens.space[0]),
                   Text(l.dmInboxAll, maxLines: 1, style: Tokens.tabLabel.style.copyWith(color: allOn ? p.accent : p.secondaryLabel)),
@@ -349,7 +350,7 @@ class ChannelDmEmpty extends StatelessWidget {
               width: 64,
               height: 64,
               decoration: BoxDecoration(color: p.accent, shape: BoxShape.circle),
-              child: const Icon(CupertinoIcons.chat_bubble_2_fill, size: 32, color: Color(0xFFFFFFFF)),
+              child: const Icon(Ic.chatsOn, size: 32, color: Color(0xFFFFFFFF)),
             ),
             SizedBox(height: Tokens.space[2]),
             Text(

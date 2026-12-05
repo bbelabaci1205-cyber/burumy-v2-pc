@@ -13,6 +13,7 @@ import 'common.dart';
 import 'ios.dart';
 import 'message_sheets.dart' show AccentButton;
 import 'settings_kit.dart';
+import '../design/icons.dart';
 
 /// How long a room must be quiet to show up here.
 const tidyQuietFor = Duration(days: 182);
@@ -38,7 +39,7 @@ class _TidyChatsPageState extends State<TidyChatsPage> {
     final l = L.of(context);
     final p = paletteOf(context);
     final app = AppScope.of(context);
-    return ValueListenableBuilder<(String, int)?>(
+    return ValueListenableBuilder<Set<String>>(
       valueListenable: PendingDelete.notifier,
       builder: (context, _, _) {
         final list = quietChats(app.chats, app.backend.clock);
@@ -60,7 +61,7 @@ class _TidyChatsPageState extends State<TidyChatsPage> {
                       title: Text(c.name),
                       subtitle: Text(l.tidyLast(DateFormatLite.ymd(c.last!.time))),
                       trailing: Icon(
-                        on.contains(c.roomId) ? CupertinoIcons.check_mark_circled_solid : CupertinoIcons.circle,
+                        on.contains(c.roomId) ? Ic.picked : Ic.circle,
                         color: on.contains(c.roomId) ? p.accent : p.secondaryLabel,
                       ),
                       onTap: () => setState(() => on.contains(c.roomId) ? on.remove(c.roomId) : on.add(c.roomId)),
@@ -70,11 +71,10 @@ class _TidyChatsPageState extends State<TidyChatsPage> {
                 if (chosen.isNotEmpty)
                   Padding(
                     padding: EdgeInsets.all(Tokens.space[3]),
-                    child: AccentButton(key: const Key('tidy-leave'), text: l.tidyLeave(chosen.length), onTap: () => PendingDelete.startMany(app, chosen)),
+                    child: AccentButton(key: const Key('tidy-leave'), text: l.tidyLeave(chosen.length), onTap: () => PendingDelete.startMany(context, chosen, text: (l, n) => l.undoLeaveIn(n))),
                   ),
               ],
             ),
-            Positioned(left: 0, right: 0, bottom: MediaQuery.paddingOf(context).bottom + Tokens.space[2], child: const DeleteUndoBar()),
           ],
         );
       },

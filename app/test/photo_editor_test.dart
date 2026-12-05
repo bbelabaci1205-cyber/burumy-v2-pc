@@ -38,8 +38,8 @@ void main() {
       await loadFont('Pretendard', ['assets/fonts/Pretendard-Regular.otf', 'assets/fonts/Pretendard-Medium.otf']);
       await loadFont('CupertinoSystemText', ['assets/fonts/Pretendard-Regular.otf']);
       await loadFont('.SF Pro Text', ['assets/fonts/Pretendard-Regular.otf']);
-      final home = Platform.environment['HOME'];
-      await loadFont('packages/cupertino_icons/CupertinoIcons', ['$home/.pub-cache/hosted/pub.dev/cupertino_icons-1.0.9/assets/CupertinoIcons.ttf']);
+      await loadFont('PhosphorRegular', ['assets/fonts/Phosphor-Regular.ttf']);
+      await loadFont('PhosphorFill', ['assets/fonts/Phosphor-Fill.ttf']);
       final bytes = File('test/assets/sample_photo.png').readAsBytesSync();
       Uint8List? out;
       await t.pumpWidget(

@@ -243,6 +243,6 @@ void main() {
     expect(find.byKey(const Key('welcome-empty')), findsOneWidget);
     await t.tap(find.byKey(const Key('welcome-save')));
     await t.pumpAndSettle();
-    expect(b.roomConfigs['!r1']!.containsKey('texts'), isFalse);
+    expect(b.roomConfigs['!r1']!.containsKey('texts'), isFalse);    await t.pump(const Duration(seconds: 6));
   });
 }

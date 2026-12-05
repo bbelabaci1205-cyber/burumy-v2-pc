@@ -33,6 +33,7 @@ import 'search_features.dart';
 import 'settings_pages.dart' show packName;
 import 'sticker_shop.dart' show ShopPackPage;
 import 'wide.dart';
+import '../design/icons.dart';
 
 /// Opens the search over the list (fades in, like iOS search).
 Future<void> openSearch(BuildContext context, {String query = ''}) => Navigator.of(context, rootNavigator: !Wide.on).push(
@@ -269,7 +270,7 @@ class _SearchPageState extends State<SearchPage> {
                       color: p.searchFill.withValues(alpha: 0.6),
                       child: SizedBox(
                         height: Tokens.searchField,
-                        child: CupertinoSearchTextField(
+                        child: CupertinoSearchTextField(prefixIcon: const Icon(Ic.search), suffixIcon: const Icon(Ic.clear), 
                           key: const Key('search-input'),
                           controller: input,
                           focusNode: focus,
@@ -291,7 +292,7 @@ class _SearchPageState extends State<SearchPage> {
                 GlassCircle(
                   key: const Key('search-close'),
                   onTap: () => Navigator.of(context).maybePop(),
-                  child: GlassCircle.icon(context, CupertinoIcons.xmark),
+                  child: GlassCircle.icon(context, Ic.close),
                 ),
               ],
             ),
@@ -343,7 +344,7 @@ class _SearchPageState extends State<SearchPage> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(CupertinoIcons.calendar, size: Tokens.listIconSmall, color: chip?.id == d.id ? p.onAccent : p.secondaryLabel),
+                      Icon(Ic.calendar, size: Tokens.listIconSmall, color: chip?.id == d.id ? p.onAccent : p.secondaryLabel),
                       SizedBox(width: Tokens.space[0]),
                       Text(
                         d.month ? DateFormat.yMMMM(lang).format(d.from) : DateFormat.y(lang).format(d.from),
@@ -534,7 +535,7 @@ class _SearchPageState extends State<SearchPage> {
                   style: Tokens.caption.style.copyWith(color: p.accent, fontWeight: Tokens.semi),
                 ),
                 SizedBox(width: Tokens.space[0] / 2),
-                Icon(CupertinoIcons.chevron_down, size: Tokens.caption.size, color: p.accent),
+                Icon(Ic.caretDown, size: Tokens.caption.size, color: p.accent),
               ],
             ),
           ),
@@ -1119,7 +1120,7 @@ class PlayTile extends StatelessWidget {
     height: Tokens.memberAvatar,
     alignment: Alignment.center,
     decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-    child: Icon(CupertinoIcons.play_fill, size: Tokens.listIconSmall, color: const Color(0xFFFFFFFF)),
+    child: Icon(Ic.play, size: Tokens.listIconSmall, color: const Color(0xFFFFFFFF)),
   );
 }
 

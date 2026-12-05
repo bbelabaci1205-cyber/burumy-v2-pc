@@ -25,6 +25,7 @@ import 'ios_route.dart';
 import 'story_stickers.dart';
 import 'story_video.dart';
 import 'wide.dart';
+import '../design/icons.dart';
 
 // ---------------------------------------------------------------- live parts
 
@@ -378,7 +379,7 @@ class _StoryLiveCardState extends State<StoryLiveCard> {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(CupertinoIcons.calendar, color: p.accent, size: Tokens.listIcon),
+                Icon(Ic.calendar, color: p.accent, size: Tokens.listIcon),
                 SizedBox(width: Tokens.space[1]),
                 Flexible(child: title),
               ],
@@ -610,7 +611,7 @@ class _AudiencePageState extends State<_AudiencePage> {
       leading: iconTile(color, icon),
       title: Text(title),
       subtitle: Text(sub, style: Tokens.caption.style.copyWith(color: p.secondaryLabel)),
-      trailing: mode == m ? Icon(CupertinoIcons.checkmark_alt, color: p.accent) : null,
+      trailing: mode == m ? Icon(Ic.check, color: p.accent) : null,
       onTap: () => setState(() => mode = m),
     );
     final listFor = mode == 'close' ? close : picked;
@@ -643,11 +644,11 @@ class _AudiencePageState extends State<_AudiencePage> {
           IosSection(
             footer: sectionFooter(context, l.storyWhoInfo),
             children: [
-              option('all', l.storyAllFriends, l.storyAllFriendsSub(friends.length), CupertinoIcons.person_2_fill, Palette.tileBlue),
-              option('close', l.storyCloseFriends, l.storyCloseFriendsSub(close.length), CupertinoIcons.star_fill, p.tileGreen),
-              option('picked', l.storyPicked, l.storyPickedSub, CupertinoIcons.checkmark_circle_fill, Palette.tileOrange),
+              option('all', l.storyAllFriends, l.storyAllFriendsSub(friends.length), Ic.people, Palette.tileBlue),
+              option('close', l.storyCloseFriends, l.storyCloseFriendsSub(close.length), Ic.star, p.tileGreen),
+              option('picked', l.storyPicked, l.storyPickedSub, Ic.picked, Palette.tileOrange),
               // 그룹 전용 스토리 (4-app board): only that group's members.
-              if (groups.isNotEmpty) option('group', l.storyGroupOnly, l.storyGroupOnlySub, CupertinoIcons.person_3_fill, Palette.tilePurple),
+              if (groups.isNotEmpty) option('group', l.storyGroupOnly, l.storyGroupOnlySub, Ic.group, Palette.tilePurple),
             ],
           ),
           if (mode == 'group')
@@ -662,7 +663,7 @@ class _AudiencePageState extends State<_AudiencePage> {
                     leading: Avatar(name: c.name, size: Tokens.memberAvatar, squircle: true),
                     title: Text(c.name),
                     trailing: Icon(
-                      group == c.roomId ? CupertinoIcons.checkmark_circle_fill : CupertinoIcons.circle,
+                      group == c.roomId ? Ic.picked : Ic.circle,
                       color: group == c.roomId ? p.accent : p.separator,
                     ),
                     onTap: () => setState(() => group = c.roomId),
@@ -680,7 +681,7 @@ class _AudiencePageState extends State<_AudiencePage> {
                     leading: Avatar(name: c.name, size: Tokens.memberAvatar, userId: c.peer),
                     title: Text(c.name),
                     trailing: Icon(
-                      listFor.contains(c.roomId) ? CupertinoIcons.checkmark_circle_fill : CupertinoIcons.circle,
+                      listFor.contains(c.roomId) ? Ic.picked : Ic.circle,
                       color: listFor.contains(c.roomId) ? p.accent : p.separator,
                     ),
                     onTap: () => setState(() => listFor.contains(c.roomId) ? listFor.remove(c.roomId) : listFor.add(c.roomId)),
@@ -850,7 +851,7 @@ class _StoryArchivePageState extends State<StoryArchivePage> {
                                 isStoryVideo(f.path)
                                     ? ColoredBox(
                                         color: p.incoming,
-                                        child: Icon(CupertinoIcons.play_fill, color: p.secondaryLabel),
+                                        child: Icon(Ic.play, color: p.secondaryLabel),
                                       )
                                     : Image.file(f, fit: BoxFit.cover, cacheWidth: 300),
                                 Positioned(

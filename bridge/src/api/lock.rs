@@ -13,6 +13,9 @@ pub struct LockOutcome {
     pub fails: u32,
     /// The wrong-try limit was reached: erase every chat now.
     pub wipe: bool,
+    /// That password's sealed note ("" none): hidden accounts (hide) or
+    /// accounts to erase (account). Never readable with another password.
+    pub note: String,
 }
 
 pub(crate) fn role_name(r: Role) -> String {
@@ -45,10 +48,19 @@ pub fn lock_new(normal: String) -> Result<String> {
 
 pub fn lock_unlock(file: String, pw: String) -> Result<LockOutcome> {
     let mut f = LockFile::from_json(&file)?;
-    let role = f.unlock(&pw).map(role_name);
+    let hit = f.unlock_with_note(&pw);
+    let role = hit.as_ref().map(|(r, _)| role_name(*r));
+    let note = hit.map(|(_, n)| n).unwrap_or_default();
     let fails = f.fails;
     let wipe = role.is_none() && f.take_wipe();
-    Ok(LockOutcome { file: f.to_json(), role, fails, wipe })
+    Ok(LockOutcome { file: f.to_json(), role, fails, wipe, note })
+}
+
+/// Write the note of password `pw` (it must be `role`'s password).
+pub fn lock_set_note(file: String, pw: String, role: String, note: String) -> Result<String> {
+    let mut f = LockFile::from_json(&file)?;
+    f.set_note(&pw, role_from(&role), &note)?;
+    Ok(f.to_json())
 }
 
 /// Sets (pw = Some) or removes (None) the hide or delete password.

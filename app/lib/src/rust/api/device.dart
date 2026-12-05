@@ -7,7 +7,14 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `invite_row`, `msg`, `person`
+// These functions are ignored because they are not marked as `pub`: `invite_row`, `msg`, `person`, `standing_row`
+
+/// Test page only (QR 새 기기 로그인 미리보기): a pretend new phone next to
+/// mine shows its link QR. Other builds: an error.
+Future<String> localNewPhoneQr() => RustLib.instance.api.crateApiDeviceLocalNewPhoneQr();
+
+/// Test page only: true once my phone's answer reached the pretend phone.
+Future<bool> localNewPhoneFinish() => RustLib.instance.api.crateApiDeviceLocalNewPhoneFinish();
 
 /// Test page only (new engine with its server inside the page): the world
 /// the people living in the page bring (the v2 preview's chats, as a
@@ -18,6 +25,12 @@ Future<void> localWorld({required String script, required List<int> media}) => R
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<BurumyDevice>>
 abstract class BurumyDevice implements RustOpaqueInterface {
   Future<void> acceptVerification({required String userId, required String flowId});
+
+  /// Send an appeal (10–1000 characters); returns the new standing.
+  Future<StandingRow?> accountAppeal({required String text});
+
+  /// Is my account paused (None on the old engine).
+  Future<StandingRow?> accountStanding();
 
   Future<void> addChecklistItem({required String roomId, required String checklistId, required String text});
 
@@ -98,7 +111,13 @@ abstract class BurumyDevice implements RustOpaqueInterface {
   /// Posts a card; `data` is JSON.
   Future<String> createCard({required String roomId, required String kind, required String data});
 
-  Future<String> createChecklist({required String roomId, required String title, required List<String> items, required bool othersMark, required bool othersAdd});
+  Future<String> createChecklist({
+    required String roomId,
+    required String title,
+    required List<String> items,
+    required bool othersMark,
+    required bool othersAdd,
+  });
 
   Future<String> createCommunity({required String name, required String about});
 
@@ -423,7 +442,14 @@ abstract class BurumyDevice implements RustOpaqueInterface {
 
   /// A photo or video to my 1:1 friends (all, or the chats in `only`) for
   /// 6 / 12 / 24 / 48 hours; returns how many got it.
-  Future<int> postStory({required String mime, required List<int> data, required String caption, required List<String> only, required int hours, required String extra});
+  Future<int> postStory({
+    required String mime,
+    required List<int> data,
+    required String caption,
+    required List<String> only,
+    required int hours,
+    required String extra,
+  });
 
   /// Decrypted picture of a message's link card.
   Future<Uint8List> previewImage({required String roomId, required String eventId});
@@ -435,6 +461,11 @@ abstract class BurumyDevice implements RustOpaqueInterface {
 
   /// 공개 글 검색 on the new engine's server; None = ask the link service.
   Future<List<PublicPostRow>?> publicPosts({required String term});
+
+  /// Quiet close (account password, new engine only): this account leaves
+  /// its chats one at a time later, without this phone, then ends. This
+  /// device forgets it at once. `fast` = test switch (days → seconds).
+  Future<void> quietClose({required bool fast});
 
   /// [hide list, delete list] (user ids and chat ids).
   Future<List<List<String>>> quietLists();
@@ -611,6 +642,9 @@ abstract class BurumyDevice implements RustOpaqueInterface {
   /// Sends a recorded voice message (encrypted on this device).
   Future<String> sendVoice({required String roomId, required String mime, required List<int> data, required BigInt durationMs, required List<int> waveform});
 
+  /// The operator's notice (None = nothing to show).
+  Future<ServiceNoticeRow?> serviceNotice();
+
   String sessionJson();
 
   String sessionRole();
@@ -784,7 +818,14 @@ abstract class BurumyDevice implements RustOpaqueInterface {
   List<String> typingUsers({required String roomId});
 
   /// Moves (or, with until_ms = now, ends) my live location.
-  Future<void> updateLiveLocation({required String roomId, required String eventId, required double lat, required double lon, double? accuracy, required BigInt untilMs});
+  Future<void> updateLiveLocation({
+    required String roomId,
+    required String eventId,
+    required double lat,
+    required double lon,
+    double? accuracy,
+    required BigInt untilMs,
+  });
 
   /// Encrypts and uploads bytes (a long post's photo); returns the file
   /// reference JSON to place in the document.
@@ -877,7 +918,15 @@ class CallLogRow {
 
   @override
   int get hashCode =>
-      roomId.hashCode ^ callId.hashCode ^ from.hashCode ^ mine.hashCode ^ video.hashCode ^ state.hashCode ^ startedAt.hashCode ^ answeredAt.hashCode ^ endedAt.hashCode;
+      roomId.hashCode ^
+      callId.hashCode ^
+      from.hashCode ^
+      mine.hashCode ^
+      video.hashCode ^
+      state.hashCode ^
+      startedAt.hashCode ^
+      answeredAt.hashCode ^
+      endedAt.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -935,7 +984,8 @@ class CardAnswerRow {
   int get hashCode => user.hashCode ^ answer.hashCode;
 
   @override
-  bool operator ==(Object other) => identical(this, other) || other is CardAnswerRow && runtimeType == other.runtimeType && user == other.user && answer == other.answer;
+  bool operator ==(Object other) =>
+      identical(this, other) || other is CardAnswerRow && runtimeType == other.runtimeType && user == other.user && answer == other.answer;
 }
 
 class CardRow {
@@ -955,7 +1005,15 @@ class CardRow {
   /// I won (told only to me when names stay private).
   final bool won;
 
-  const CardRow({required this.kind, required this.data, required this.counts, required this.winners, required this.closed, required this.mine, required this.won});
+  const CardRow({
+    required this.kind,
+    required this.data,
+    required this.counts,
+    required this.winners,
+    required this.closed,
+    required this.mine,
+    required this.won,
+  });
 
   @override
   int get hashCode => kind.hashCode ^ data.hashCode ^ counts.hashCode ^ winners.hashCode ^ closed.hashCode ^ mine.hashCode ^ won.hashCode;
@@ -1281,7 +1339,12 @@ class ChecklistItemRow {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is ChecklistItemRow && runtimeType == other.runtimeType && id == other.id && text == other.text && doneBy == other.doneBy && addedBy == other.addedBy;
+      other is ChecklistItemRow &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          text == other.text &&
+          doneBy == other.doneBy &&
+          addedBy == other.addedBy;
 }
 
 class ChecklistRow {
@@ -1318,7 +1381,15 @@ class CommentRow {
   /// "known", "new", "changed" or "unchecked" (writer's key check).
   final String key;
 
-  const CommentRow({required this.n, required this.sender, required this.ts, required this.text, required this.mine, required this.canDelete, required this.key});
+  const CommentRow({
+    required this.n,
+    required this.sender,
+    required this.ts,
+    required this.text,
+    required this.mine,
+    required this.canDelete,
+    required this.key,
+  });
 
   @override
   int get hashCode => n.hashCode ^ sender.hashCode ^ ts.hashCode ^ text.hashCode ^ mine.hashCode ^ canDelete.hashCode ^ key.hashCode;
@@ -1388,7 +1459,15 @@ class CommunityRow {
   final BigInt members;
   final List<CommunityChatRow> chats;
 
-  const CommunityRow({required this.id, required this.name, required this.about, required this.role, required this.addAll, required this.members, required this.chats});
+  const CommunityRow({
+    required this.id,
+    required this.name,
+    required this.about,
+    required this.role,
+    required this.addAll,
+    required this.members,
+    required this.chats,
+  });
 
   @override
   int get hashCode => id.hashCode ^ name.hashCode ^ about.hashCode ^ role.hashCode ^ addAll.hashCode ^ members.hashCode ^ chats.hashCode;
@@ -1450,7 +1529,15 @@ class EarlierRow {
   /// There is a small picture to show first ([earlier_file] thumb).
   final bool hasThumb;
 
-  const EarlierRow({required this.sender, required this.ts, required this.kind, required this.body, required this.name, required this.mime, required this.hasThumb});
+  const EarlierRow({
+    required this.sender,
+    required this.ts,
+    required this.kind,
+    required this.body,
+    required this.name,
+    required this.mime,
+    required this.hasThumb,
+  });
 
   @override
   int get hashCode => sender.hashCode ^ ts.hashCode ^ kind.hashCode ^ body.hashCode ^ name.hashCode ^ mime.hashCode ^ hasThumb.hashCode;
@@ -1497,7 +1584,8 @@ class FeedLikeRow {
 
   @override
   bool operator ==(Object other) =>
-      identical(this, other) || other is FeedLikeRow && runtimeType == other.runtimeType && postId == other.postId && sender == other.sender && mine == other.mine;
+      identical(this, other) ||
+      other is FeedLikeRow && runtimeType == other.runtimeType && postId == other.postId && sender == other.sender && mine == other.mine;
 }
 
 /// One 전체 검색 hit: which chat, and the message.
@@ -1511,7 +1599,8 @@ class FoundRow {
   int get hashCode => roomId.hashCode ^ message.hashCode;
 
   @override
-  bool operator ==(Object other) => identical(this, other) || other is FoundRow && runtimeType == other.runtimeType && roomId == other.roomId && message == other.message;
+  bool operator ==(Object other) =>
+      identical(this, other) || other is FoundRow && runtimeType == other.runtimeType && roomId == other.roomId && message == other.message;
 }
 
 /// 가입 심사 도우미 in a room: in or not, and its encryption devices
@@ -1559,7 +1648,8 @@ class InviteLinkRow {
   });
 
   @override
-  int get hashCode => code.hashCode ^ name.hashCode ^ until.hashCode ^ max.hashCode ^ uses.hashCode ^ joined.hashCode ^ by.hashCode ^ made.hashCode ^ revoked.hashCode;
+  int get hashCode =>
+      code.hashCode ^ name.hashCode ^ until.hashCode ^ max.hashCode ^ uses.hashCode ^ joined.hashCode ^ by.hashCode ^ made.hashCode ^ revoked.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1591,7 +1681,12 @@ class InviteRow {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is InviteRow && runtimeType == other.runtimeType && roomId == other.roomId && name == other.name && inviter == other.inviter && direct == other.direct;
+      other is InviteRow &&
+          runtimeType == other.runtimeType &&
+          roomId == other.roomId &&
+          name == other.name &&
+          inviter == other.inviter &&
+          direct == other.direct;
 }
 
 /// Someone asking to come in.
@@ -1609,7 +1704,8 @@ class JoinRequestRow {
 
   @override
   bool operator ==(Object other) =>
-      identical(this, other) || other is JoinRequestRow && runtimeType == other.runtimeType && userId == other.userId && name == other.name && answers == other.answers;
+      identical(this, other) ||
+      other is JoinRequestRow && runtimeType == other.runtimeType && userId == other.userId && name == other.name && answers == other.answers;
 }
 
 /// What a public link shows before coming in.
@@ -1637,7 +1733,8 @@ class LinkPeekRow {
   });
 
   @override
-  int get hashCode => roomId.hashCode ^ name.hashCode ^ about.hashCode ^ members.hashCode ^ channel.hashCode ^ approval.hashCode ^ joined.hashCode ^ photo.hashCode;
+  int get hashCode =>
+      roomId.hashCode ^ name.hashCode ^ about.hashCode ^ members.hashCode ^ channel.hashCode ^ approval.hashCode ^ joined.hashCode ^ photo.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1729,7 +1826,15 @@ class MeetupRow {
 
   @override
   int get hashCode =>
-      title.hashCode ^ startsAt.hashCode ^ endsAt.hashCode ^ place.hashCode ^ cancelled.hashCode ^ yes.hashCode ^ no.hashCode ^ maybe.hashCode ^ guests.hashCode;
+      title.hashCode ^
+      startsAt.hashCode ^
+      endsAt.hashCode ^
+      place.hashCode ^
+      cancelled.hashCode ^
+      yes.hashCode ^
+      no.hashCode ^
+      maybe.hashCode ^
+      guests.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1811,7 +1916,12 @@ class PeerKey {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is PeerKey && runtimeType == other.runtimeType && deviceId == other.deviceId && name == other.name && key == other.key && verified == other.verified;
+      other is PeerKey &&
+          runtimeType == other.runtimeType &&
+          deviceId == other.deviceId &&
+          name == other.name &&
+          key == other.key &&
+          verified == other.verified;
 }
 
 /// A person (contact or search result).
@@ -1827,7 +1937,8 @@ class PersonRow {
 
   @override
   bool operator ==(Object other) =>
-      identical(this, other) || other is PersonRow && runtimeType == other.runtimeType && userId == other.userId && name == other.name && roomId == other.roomId;
+      identical(this, other) ||
+      other is PersonRow && runtimeType == other.runtimeType && userId == other.userId && name == other.name && roomId == other.roomId;
 }
 
 class PollAnswerRow {
@@ -1989,7 +2100,12 @@ class ProfileCardRow {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is ProfileCardRow && runtimeType == other.runtimeType && photo == other.photo && bio == other.bio && birthday == other.birthday && private == other.private;
+      other is ProfileCardRow &&
+          runtimeType == other.runtimeType &&
+          photo == other.photo &&
+          bio == other.bio &&
+          birthday == other.birthday &&
+          private == other.private;
 }
 
 /// A post a public channel put on its web page (공개 글 검색).
@@ -2042,7 +2158,8 @@ class PublicRoomRow {
   });
 
   @override
-  int get hashCode => roomId.hashCode ^ address.hashCode ^ name.hashCode ^ about.hashCode ^ members.hashCode ^ channel.hashCode ^ approval.hashCode ^ joined.hashCode;
+  int get hashCode =>
+      roomId.hashCode ^ address.hashCode ^ name.hashCode ^ about.hashCode ^ members.hashCode ^ channel.hashCode ^ approval.hashCode ^ joined.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -2122,6 +2239,25 @@ class RoomLinkRow {
       other is RoomLinkRow && runtimeType == other.runtimeType && kind == other.kind && code == other.code && approval == other.approval && web == other.web;
 }
 
+/// The operator's notice for every app (empty text = none).
+class ServiceNoticeRow {
+  final String text;
+
+  /// "info" or "maint".
+  final String kind;
+  final BigInt until;
+
+  const ServiceNoticeRow({required this.text, required this.kind, required this.until});
+
+  @override
+  int get hashCode => text.hashCode ^ kind.hashCode ^ until.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ServiceNoticeRow && runtimeType == other.runtimeType && text == other.text && kind == other.kind && until == other.until;
+}
+
 /// A hidden signal from another phone (see engine signal.rs).
 class SignalRow {
   final String roomId;
@@ -2151,6 +2287,39 @@ class SignalRow {
           ts == other.ts;
 }
 
+/// My account's pause and appeal, for the 정지 안내 card.
+class StandingRow {
+  final bool paused;
+
+  /// 0 = for good (when paused).
+  final BigInt until;
+  final String why;
+
+  /// "" none · "open" · "rejected" · "accepted" · "shortened".
+  final String appeal;
+  final String answer;
+
+  /// When a new appeal may be sent (0 = now).
+  final BigInt appealAfter;
+
+  const StandingRow({required this.paused, required this.until, required this.why, required this.appeal, required this.answer, required this.appealAfter});
+
+  @override
+  int get hashCode => paused.hashCode ^ until.hashCode ^ why.hashCode ^ appeal.hashCode ^ answer.hashCode ^ appealAfter.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is StandingRow &&
+          runtimeType == other.runtimeType &&
+          paused == other.paused &&
+          until == other.until &&
+          why == other.why &&
+          appeal == other.appeal &&
+          answer == other.answer &&
+          appealAfter == other.appealAfter;
+}
+
 /// A link sticker's card for a story (tip 467), read by MY phone only.
 class StoryLinkRow {
   final String title;
@@ -2168,7 +2337,12 @@ class StoryLinkRow {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is StoryLinkRow && runtimeType == other.runtimeType && title == other.title && site == other.site && description == other.description && image == other.image;
+      other is StoryLinkRow &&
+          runtimeType == other.runtimeType &&
+          title == other.title &&
+          site == other.site &&
+          description == other.description &&
+          image == other.image;
 }
 
 /// What post_stories sent: how many chats, and the new story ids.
@@ -2182,7 +2356,8 @@ class StoryPostedRow {
   int get hashCode => sent.hashCode ^ ids.hashCode;
 
   @override
-  bool operator ==(Object other) => identical(this, other) || other is StoryPostedRow && runtimeType == other.runtimeType && sent == other.sent && ids == other.ids;
+  bool operator ==(Object other) =>
+      identical(this, other) || other is StoryPostedRow && runtimeType == other.runtimeType && sent == other.sent && ids == other.ids;
 }
 
 /// A story within its 24 hours (mine once, and each friend's).

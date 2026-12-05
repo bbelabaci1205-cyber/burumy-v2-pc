@@ -8,6 +8,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:path_provider/path_provider.dart';
 import 'package:video_player/video_player.dart';
+import '../design/icons.dart';
 
 /// Mime type from a file name (the composer keeps names like story.mp4).
 String storyMime(String name) {
@@ -85,7 +86,7 @@ class _StoryVideoState extends State<StoryVideo> {
     final v = c;
     if (v == null) {
       return Center(
-        child: failed ? const Icon(CupertinoIcons.play_circle, color: Color(0xFFFFFFFF), size: 56) : const CupertinoActivityIndicator(color: Color(0xFFFFFFFF)),
+        child: failed ? const Icon(Ic.playCircleLine, color: Color(0xFFFFFFFF), size: 56) : const CupertinoActivityIndicator(color: Color(0xFFFFFFFF)),
       );
     }
     final size = v.value.size;

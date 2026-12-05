@@ -122,7 +122,7 @@ List<String> audit(WidgetTester t, String screen) {
             final fs = st?.fontSize ?? 14;
             final fw = st?.fontWeight ?? FontWeight.w400;
             final emojiOnly = RegExp(r'^[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}\s]+$', unicode: true).hasMatch(sp.text!);
-            final iconGlyph = st?.fontFamily == 'CupertinoIcons' || (st?.fontFamily ?? '').contains('cupertino_icons');
+            final iconGlyph = st?.fontFamily == 'CupertinoIcons' || (st?.fontFamily ?? '').contains('cupertino_icons') || (st?.fontFamily ?? '').startsWith('Phosphor');
             if (!emojiOnly && !iconGlyph) {
               if (!sizes.contains(fs)) bad.add('$screen: text "${_short(sp.text!)}" is ${fs}pt (allowed ${sizes.toList()..sort()})');
               // 700 only for the settings header card title (iOS 27, Eric 2026-11-25).

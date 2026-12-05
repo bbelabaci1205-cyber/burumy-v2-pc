@@ -25,6 +25,7 @@ import 'ios_route.dart';
 import 'settings_kit.dart';
 import 'sticker_maker.dart' show renderSticker, StickerLook;
 import 'wide.dart';
+import '../design/icons.dart';
 
 /// Motion names, in the order the maker shows them.
 String cxMotionName(L l, CxMotion m) => switch (m) {
@@ -215,7 +216,7 @@ class _CxMakerPageState extends State<CxMakerPage> {
           key: const Key('cx-close'),
           size: Tokens.closeButton,
           onTap: () => Navigator.pop(context),
-          child: GlassCircle.icon(context, CupertinoIcons.xmark, size: Tokens.closeIcon),
+          child: GlassCircle.icon(context, Ic.close, size: Tokens.closeIcon),
         ),
         trailing: GlassDone(key: const Key('cx-done'), onTap: png == null || saving ? null : done),
         backgroundColor: p.background,
@@ -414,7 +415,7 @@ List<Widget> cxPanelSlivers(
             width: 34,
             height: 34,
             decoration: BoxDecoration(color: p.secondaryLabel.withValues(alpha: 0.16), shape: BoxShape.circle),
-            child: Icon(CupertinoIcons.add, size: Tokens.listIconSmall, color: p.secondaryLabel, semanticLabel: l.cxMakeTitle),
+            child: Icon(Ic.plus, size: Tokens.listIconSmall, color: p.secondaryLabel, semanticLabel: l.cxMakeTitle),
           ),
         ),
       ),
@@ -523,7 +524,7 @@ class _GroupEmojiPageState extends State<GroupEmojiPage> {
           Positioned(
             right: 2,
             bottom: 2,
-            child: Icon(on ? CupertinoIcons.checkmark_circle_fill : CupertinoIcons.circle, size: Tokens.listIconSmall, color: on ? p.accent : p.secondaryLabel),
+            child: Icon(on ? Ic.picked : Ic.circle, size: Tokens.listIconSmall, color: on ? p.accent : p.secondaryLabel),
           ),
       ],
     ),
@@ -541,7 +542,7 @@ class _GroupEmojiPageState extends State<GroupEmojiPage> {
       title: l.cxGroupTitle,
       trailing: [if (widget.admin && dirty) GlassDone(key: const Key('gx-done'), onTap: saving ? null : save)],
       children: [
-        HeaderCard(color: Palette.tileYellow, icon: CupertinoIcons.smiley_fill, title: l.cxGroupTitle, body: widget.admin ? l.cxGroupAdminInfo : l.cxGroupInfo),
+        HeaderCard(color: Palette.tileYellow, icon: Ic.smiley, title: l.cxGroupTitle, body: widget.admin ? l.cxGroupAdminInfo : l.cxGroupInfo),
         if (choices.isEmpty)
           Padding(
             padding: EdgeInsets.all(Tokens.space[4]),
@@ -590,7 +591,7 @@ class _GroupEmojiPageState extends State<GroupEmojiPage> {
             NavRow(
               key: const Key('gx-make'),
               color: Palette.tileOrange,
-              icon: CupertinoIcons.add,
+              icon: Ic.plus,
               title: l.cxMakeTitle,
               onTap: () async {
                 final id = await openSheet<String>(context, (_) => const CxMakerPage());
@@ -608,7 +609,7 @@ class _GroupEmojiPageState extends State<GroupEmojiPage> {
             NavRow(
               key: const Key('gx-save-all'),
               color: p.tileGreen,
-              icon: allSaved ? CupertinoIcons.checkmark : CupertinoIcons.tray_arrow_down_fill,
+              icon: allSaved ? Ic.check : Ic.saveDown,
               title: allSaved ? l.cxAllSaved : l.cxSaveAll,
               onTap: allSaved ? null : saveAll,
             ),

@@ -32,6 +32,7 @@ import 'settings_kit.dart';
 import 'stories.dart' show showStoryToast;
 import 'translate_ui.dart' show CapsuleButton;
 import 'wide.dart';
+import '../design/icons.dart';
 
 /// The look-only web demo hands in a sample export so the steps can be
 /// tried without a real KakaoTalk file (lib/demo/import_sample.dart).
@@ -164,7 +165,7 @@ class _ImportGuidePageState extends State<ImportGuidePage> {
       key: const Key('import-guide'),
       title: l.importTitle,
       children: [
-        HeaderCard(color: Palette.tileTeal, icon: CupertinoIcons.tray_arrow_down_fill, title: l.importTitle, body: l.importHeader),
+        HeaderCard(color: Palette.tileTeal, icon: Ic.saveDown, title: l.importTitle, body: l.importHeader),
         Padding(
           padding: EdgeInsets.fromLTRB(Tokens.space[3], Tokens.space[4], Tokens.space[3], 0),
           child: Row(
@@ -235,7 +236,7 @@ class _ImportGuidePageState extends State<ImportGuidePage> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(CupertinoIcons.lock_shield_fill, color: p.accent, size: 22),
+                Icon(Ic.security, color: p.accent, size: 22),
                 SizedBox(width: Tokens.space[2]),
                 Expanded(
                   child: Text(l.importPrivacy, style: Tokens.preview.style.copyWith(color: p.secondaryLabel)),
@@ -291,7 +292,7 @@ class _AppChoice extends StatelessWidget {
         decoration: BoxDecoration(color: on ? p.accent.withValues(alpha: 0.12) : p.card, borderRadius: BorderRadius.circular(Tokens.radius[3])),
         child: Column(
           children: [
-            iconTile(importAppColor(context, app), CupertinoIcons.chat_bubble_2_fill),
+            iconTile(importAppColor(context, app), Ic.chatsOn),
             SizedBox(height: Tokens.space[1]),
             Text(
               importAppName(l, app),
@@ -460,7 +461,7 @@ class _ImportCheckPageState extends State<ImportCheckPage> {
                 height: HeaderCard.tile,
                 child: Container(
                   decoration: BoxDecoration(color: importAppColor(context, c.app.name), borderRadius: BorderRadius.circular(Tokens.radius[2])),
-                  child: const Icon(CupertinoIcons.chat_bubble_2_fill, color: Color(0xFFFFFFFF), size: 32),
+                  child: const Icon(Ic.chatsOn, color: Color(0xFFFFFFFF), size: 32),
                 ),
               ),
               SizedBox(width: Tokens.space[3]),
@@ -496,7 +497,7 @@ class _ImportCheckPageState extends State<ImportCheckPage> {
               key: Key('import-me-$n'),
               title: Text(n),
               additionalInfo: Text(l.importCount(counts[n] ?? 0)),
-              trailing: me == n ? Icon(CupertinoIcons.check_mark, color: p.accent, size: 20) : null,
+              trailing: me == n ? Icon(Ic.check, color: p.accent, size: 20) : null,
               onTap: () => setState(() => me = me == n ? null : n),
             ),
         ]),
@@ -515,7 +516,7 @@ class _ImportCheckPageState extends State<ImportCheckPage> {
           NavRow(
             key: const Key('import-room'),
             color: Palette.tileBlue,
-            icon: CupertinoIcons.chat_bubble_fill,
+            icon: Ic.chat,
             title: roomTitle == null || roomId == null ? l.importPickRoom : roomTitle!,
             onTap: widget.roomId == null ? pickRoom : null,
           ),
@@ -525,12 +526,12 @@ class _ImportCheckPageState extends State<ImportCheckPage> {
             if (c.mediaCount > 0)
               IosTile(
                 key: const Key('import-media'),
-                leading: iconTile(Palette.tileOrange, CupertinoIcons.photo_fill),
+                leading: iconTile(Palette.tileOrange, Ic.image),
                 title: Text(l.importMedia),
                 subtitle: Text(l.importMediaSize(c.mediaCount, sizeLabel(mediaBytes))),
                 trailing: CupertinoSwitch(value: media, onChanged: (v) => setState(() => media = v)),
               ),
-            if (c.mediaCount == 0) IosTile(leading: iconTile(Palette.tileGrey, CupertinoIcons.photo), title: Text(l.importNoMedia)),
+            if (c.mediaCount == 0) IosTile(leading: iconTile(Palette.tileGrey, Ic.image), title: Text(l.importNoMedia)),
           ]),
         Padding(
           padding: EdgeInsets.fromLTRB(Tokens.space[3], Tokens.space[4], Tokens.space[3], 0),
@@ -690,7 +691,7 @@ class _ImportProgressPageState extends State<ImportProgressPage> with TickerProv
                                   duration: const Duration(milliseconds: 420),
                                   curve: Curves.easeOutBack,
                                   builder: (_, v, child) => Transform.scale(scale: v, child: child),
-                                  child: Icon(CupertinoIcons.checkmark_alt, size: 88, color: p.accent),
+                                  child: Icon(Ic.check, size: 88, color: p.accent),
                                 )
                               : Column(
                                   mainAxisSize: MainAxisSize.min,
@@ -876,7 +877,7 @@ class ImportCardLine extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(CupertinoIcons.tray_arrow_down_fill, size: Tokens.listIconSmall, color: importAppColor(context, app)),
+                Icon(Ic.saveDown, size: Tokens.listIconSmall, color: importAppColor(context, app)),
                 SizedBox(width: Tokens.space[1]),
                 Flexible(
                   child: Text(
@@ -920,27 +921,27 @@ class ImportInfoPage extends StatelessWidget {
             IosSection(
               children: [
                 IosTile(
-                  leading: iconTile(importAppColor(context, app), CupertinoIcons.chat_bubble_2_fill),
+                  leading: iconTile(importAppColor(context, app), Ic.chatsOn),
                   title: Text(importAppName(l, app)),
                   subtitle: Text('${d['title'] ?? ''}'),
                 ),
                 IosTile(
-                  leading: iconTile(Palette.tileBlue, CupertinoIcons.text_bubble_fill),
+                  leading: iconTile(Palette.tileBlue, Ic.chatText),
                   title: Text(l.importInfoCount),
                   additionalInfo: Text(l.importCount(n('count'))),
                 ),
                 if (n('media') > 0)
-                  IosTile(leading: iconTile(Palette.tileOrange, CupertinoIcons.photo_fill), title: Text(l.importMedia), additionalInfo: Text('${n('media')}')),
+                  IosTile(leading: iconTile(Palette.tileOrange, Ic.image), title: Text(l.importMedia), additionalInfo: Text('${n('media')}')),
                 if (n('from') > 0)
                   IosTile(
-                    leading: iconTile(Palette.tileRed, CupertinoIcons.calendar),
+                    leading: iconTile(Palette.tileRed, Ic.calendar),
                     title: Text(l.importInfoDates),
                     subtitle: Text(
                       '${day.format(DateTime.fromMillisecondsSinceEpoch(n('from')))} – ${day.format(DateTime.fromMillisecondsSinceEpoch(n('to')))}',
                     ),
                   ),
                 IosTile(
-                  leading: iconTile(Palette.tilePurple, CupertinoIcons.person_fill),
+                  leading: iconTile(Palette.tilePurple, Ic.person),
                   title: Text(l.importInfoBy),
                   additionalInfo: Text(msg.mine ? l.importInfoByMe : who),
                 ),
@@ -1077,11 +1078,11 @@ class _ImportedMediaState extends State<ImportedMedia> {
     if (m.kind == 'missing' || mark.file == null) {
       final k = m.kind == 'missing' ? mark.missing : m.kind;
       final (icon, word) = switch (k) {
-        'image' => (CupertinoIcons.photo, l.kindPhoto),
-        'video' => (CupertinoIcons.videocam, l.kindVideo),
-        'audio' => (CupertinoIcons.mic, l.kindVoice),
-        'sticker' => (CupertinoIcons.smiley, l.importSticker),
-        _ => (CupertinoIcons.doc, l.kindFile),
+        'image' => (Ic.image, l.kindPhoto),
+        'video' => (Ic.video, l.kindVideo),
+        'audio' => (Ic.mic, l.kindVoice),
+        'sticker' => (Ic.smiley, l.importSticker),
+        _ => (Ic.file, l.kindFile),
       };
       body = Container(
         key: Key('imported-missing-${m.id}'),
@@ -1119,14 +1120,14 @@ class _ImportedMediaState extends State<ImportedMedia> {
                 if (snap.hasData) Image.memory(Uint8List.fromList(snap.data!), fit: BoxFit.cover, gaplessPlayback: true),
                 if ((thumb != null && snap.connectionState != ConnectionState.done) || busy) const Center(child: CupertinoActivityIndicator()),
                 if (thumb == null || snap.hasError)
-                  Center(child: Icon(m.kind == 'video' ? CupertinoIcons.videocam : CupertinoIcons.photo, color: p.secondaryLabel, size: 36)),
+                  Center(child: Icon(m.kind == 'video' ? Ic.video : Ic.image, color: p.secondaryLabel, size: 36)),
                 if (m.kind == 'video')
                   Center(
                     child: Container(
                       width: 48,
                       height: 48,
                       decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0x80000000)),
-                      child: const Icon(CupertinoIcons.play_fill, color: Color(0xFFFFFFFF), size: 24),
+                      child: const Icon(Ic.play, color: Color(0xFFFFFFFF), size: 24),
                     ),
                   ),
               ],
@@ -1149,7 +1150,7 @@ class _ImportedMediaState extends State<ImportedMedia> {
               decoration: BoxDecoration(shape: BoxShape.circle, color: m.mine ? p.onAccent : p.accent),
               child: busy
                   ? CupertinoActivityIndicator(color: m.mine ? p.accent : p.onAccent)
-                  : Icon(voice ? CupertinoIcons.play_fill : CupertinoIcons.doc_fill, color: m.mine ? p.accent : p.onAccent, size: 20),
+                  : Icon(voice ? Ic.play : Ic.file, color: m.mine ? p.accent : p.onAccent, size: 20),
             ),
             SizedBox(width: Tokens.space[2]),
             Flexible(

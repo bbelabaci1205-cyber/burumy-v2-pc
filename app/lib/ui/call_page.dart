@@ -18,6 +18,7 @@ import 'glass.dart';
 import 'common.dart';
 import 'ios_route.dart';
 import 'video_note.dart';
+import '../design/icons.dart';
 
 const _white = Color(0xFFFFFFFF);
 const _shade = Color(0x2EFFFFFF);
@@ -207,7 +208,7 @@ class _CallPageState extends State<CallPage> {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(CupertinoIcons.lock_fill, size: 12, color: _white.withValues(alpha: 0.6)),
+                    Icon(Ic.lock, size: 12, color: _white.withValues(alpha: 0.6)),
                     const SizedBox(width: 4),
                     Text(l.callE2ee, style: Tokens.caption.style.copyWith(color: _white.withValues(alpha: 0.6))),
                   ],
@@ -231,7 +232,7 @@ class _CallPageState extends State<CallPage> {
               child: GlassCircle(
                 key: const Key('call-lock'),
                 onTap: () => setState(() => locked = true),
-                child: Icon(CupertinoIcons.lock_fill, color: _white, size: 20, semanticLabel: l.callLock),
+                child: Icon(Ic.lock, color: _white, size: 20, semanticLabel: l.callLock),
               ),
             ),
           if (locked && s.phase != CallPhase.ended)
@@ -250,7 +251,7 @@ class _CallPageState extends State<CallPage> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(CupertinoIcons.lock_fill, color: _white, size: 16),
+                          const Icon(Ic.lock, color: _white, size: 16),
                           SizedBox(width: Tokens.space[1]),
                           Text(l.callLocked, style: Tokens.body.style.copyWith(color: _white)),
                         ],
@@ -283,12 +284,12 @@ class _CallPageState extends State<CallPage> {
   Widget answerRow(L l) => Row(
     mainAxisAlignment: MainAxisAlignment.spaceAround,
     children: [
-      RoundCallButton(key: const Key('call-decline'), icon: CupertinoIcons.phone_down_fill, label: l.callDecline, color: Palette.tileRed, onTap: s.decline),
+      RoundCallButton(key: const Key('call-decline'), icon: Ic.hangUp, label: l.callDecline, color: Palette.tileRed, onTap: s.decline),
       // 무시: quiet on my side, the caller keeps hearing it ring.
-      RoundCallButton(key: const Key('call-ignore'), icon: CupertinoIcons.bell_slash_fill, label: l.callIgnore, onTap: s.ignore),
+      RoundCallButton(key: const Key('call-ignore'), icon: Ic.bellOff, label: l.callIgnore, onTap: s.ignore),
       RoundCallButton(
         key: const Key('call-accept'),
-        icon: s.video ? CupertinoIcons.video_camera_solid : CupertinoIcons.phone_fill,
+        icon: s.video ? Ic.video : Ic.phoneOn,
         label: l.callAccept,
         color: paletteOf(context).tileGreen,
         onTap: s.accept,
@@ -308,11 +309,11 @@ class _CallPageState extends State<CallPage> {
       Row(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [
-          RoundCallButton(key: const Key('call-note-voice'), icon: CupertinoIcons.mic_fill, label: l.callNoteVoice, onTap: () => leave(video: false)),
-          RoundCallButton(key: const Key('call-note-video'), icon: CupertinoIcons.video_camera_solid, label: l.callNoteVideo, onTap: () => leave(video: true)),
+          RoundCallButton(key: const Key('call-note-voice'), icon: Ic.mic, label: l.callNoteVoice, onTap: () => leave(video: false)),
+          RoundCallButton(key: const Key('call-note-video'), icon: Ic.video, label: l.callNoteVideo, onTap: () => leave(video: true)),
           RoundCallButton(
             key: const Key('call-again'),
-            icon: s.video ? CupertinoIcons.video_camera_solid : CupertinoIcons.phone_fill,
+            icon: s.video ? Ic.video : Ic.phoneOn,
             label: l.callBack,
             color: paletteOf(context).tileGreen,
             onTap: callAgain,
@@ -320,7 +321,7 @@ class _CallPageState extends State<CallPage> {
         ],
       ),
       SizedBox(height: Tokens.space[4]),
-      RoundCallButton(key: const Key('call-note-close'), icon: CupertinoIcons.xmark, label: l.close, onTap: () => Navigator.of(context).maybePop()),
+      RoundCallButton(key: const Key('call-note-close'), icon: Ic.close, label: l.close, onTap: () => Navigator.of(context).maybePop()),
     ],
   );
 
@@ -333,21 +334,21 @@ class _CallPageState extends State<CallPage> {
           children: [
             RoundCallButton(
               key: const Key('call-speaker'),
-              icon: CupertinoIcons.speaker_3_fill,
+              icon: Ic.speaker,
               label: l.callSpeaker,
               on: s.speaker,
               onTap: ended ? null : s.toggleSpeaker,
             ),
             RoundCallButton(
               key: const Key('call-camera'),
-              icon: s.camera ? CupertinoIcons.video_camera_solid : CupertinoIcons.video_camera,
+              icon: s.camera ? Ic.video : Ic.video,
               label: l.callCamera,
               on: s.camera,
               onTap: ended || !s.video ? null : s.toggleCamera,
             ),
             RoundCallButton(
               key: const Key('call-mute'),
-              icon: s.mic ? CupertinoIcons.mic_fill : CupertinoIcons.mic_slash_fill,
+              icon: s.mic ? Ic.mic : Ic.micOff,
               label: l.callMute,
               on: !s.mic,
               onTap: ended ? null : s.toggleMic,
@@ -355,7 +356,7 @@ class _CallPageState extends State<CallPage> {
             if (s.video)
               RoundCallButton(
                 key: const Key('call-flip'),
-                icon: CupertinoIcons.camera_rotate_fill,
+                icon: Ic.cameraRotate,
                 label: l.callFlip,
                 onTap: ended || !s.camera ? null : s.flip,
               ),
@@ -364,7 +365,7 @@ class _CallPageState extends State<CallPage> {
         SizedBox(height: Tokens.space[4]),
         RoundCallButton(
           key: const Key('call-end'),
-          icon: CupertinoIcons.phone_down_fill,
+          icon: Ic.hangUp,
           label: l.callEnd,
           color: Palette.tileRed,
           onTap: ended ? null : s.hangUp,
@@ -458,7 +459,7 @@ class CallLine extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
-                        msg.mine ? CupertinoIcons.arrow_up_right : CupertinoIcons.arrow_down_left,
+                        msg.mine ? Ic.arrowUpRight : Ic.arrowDownLeft,
                         size: 13,
                         color: missed || c.state == 'declined' ? Palette.tileRed : p.accent,
                       ),
@@ -469,7 +470,7 @@ class CallLine extends StatelessWidget {
                 ],
               ),
               SizedBox(width: Tokens.space[3]),
-              Icon(c.video ? CupertinoIcons.video_camera : CupertinoIcons.phone, color: p.accent, size: 26),
+              Icon(c.video ? Ic.video : Ic.phone, color: p.accent, size: 26),
             ],
           ),
         ),
@@ -578,11 +579,11 @@ class WaitingBanner extends StatelessWidget {
               ],
             ),
           ),
-          circle(const Key('waiting-decline'), CupertinoIcons.phone_down_fill, Palette.tileRed, onDecline),
+          circle(const Key('waiting-decline'), Ic.hangUp, Palette.tileRed, onDecline),
           SizedBox(width: Tokens.space[2]),
           Column(
             mainAxisSize: MainAxisSize.min,
-            children: [circle(const Key('waiting-answer'), CupertinoIcons.phone_fill, paletteOf(context).tileGreen, onAnswer)],
+            children: [circle(const Key('waiting-answer'), Ic.phoneOn, paletteOf(context).tileGreen, onAnswer)],
           ),
         ],
       ),
@@ -654,7 +655,7 @@ class _CallerInfoState extends State<CallerInfo> {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(CupertinoIcons.person_crop_circle_badge_exclam, color: _white, size: 18),
+                const Icon(Ic.personWarning, color: _white, size: 18),
                 SizedBox(width: Tokens.space[1]),
                 Text(l.callUnknown, style: Tokens.body.style.copyWith(color: _white)),
               ],

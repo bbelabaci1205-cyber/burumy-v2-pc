@@ -22,6 +22,7 @@ import 'ios.dart';
 import 'ios_route.dart';
 import 'message_sheets.dart' show AccentButton;
 import 'settings_kit.dart';
+import '../design/icons.dart';
 
 String suggestWhen(BuildContext context, DateTime at) {
   final lang = Localizations.localeOf(context).languageCode;
@@ -53,7 +54,7 @@ class SuggestBar extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(CupertinoIcons.square_pencil, size: Tokens.listIconSmall, color: p.accent),
+                Icon(Ic.compose, size: Tokens.listIconSmall, color: p.accent),
                 SizedBox(width: Tokens.space[1]),
                 Text(l.suggestBarButton, style: Tokens.body.style.copyWith(color: p.accent)),
               ],
@@ -165,7 +166,7 @@ class _SuggestPostPageState extends State<SuggestPostPage> {
             ),
           IosTile(
             key: const Key('suggest-photo'),
-            leading: iconTile(photo == null ? Palette.tileBlue : Palette.tileRed, photo == null ? CupertinoIcons.photo_fill : CupertinoIcons.trash_fill),
+            leading: iconTile(photo == null ? Palette.tileBlue : Palette.tileRed, photo == null ? Ic.image : Ic.trash),
             title: Text(photo == null ? l.suggestPhoto : l.suggestPhotoRemove),
             onTap: () => photo == null ? pickPhoto() : setState(() => photo = null),
           ),
@@ -173,7 +174,7 @@ class _SuggestPostPageState extends State<SuggestPostPage> {
         group(context, footer: l.suggestTimeInfo, [
           IosTile(
             key: const Key('suggest-time'),
-            leading: iconTile(Palette.tileOrange, CupertinoIcons.clock_fill),
+            leading: iconTile(Palette.tileOrange, Ic.clock),
             title: Text(l.suggestTime),
             additionalInfo: Text(at == null ? l.suggestAnyTime : suggestWhen(context, at!)),
             trailing: at == null
@@ -181,7 +182,7 @@ class _SuggestPostPageState extends State<SuggestPostPage> {
                 : GestureDetector(
                     key: const Key('suggest-time-clear'),
                     onTap: () => setState(() => at = null),
-                    child: Icon(CupertinoIcons.xmark_circle_fill, size: 20, color: p.secondaryLabel),
+                    child: Icon(Ic.clear, size: 20, color: p.secondaryLabel),
                   ),
             onTap: pickTime,
           ),
@@ -224,7 +225,7 @@ class SuggestCard extends StatelessWidget {
       return;
     }
     if (!context.mounted) return;
-    final got = await Navigator.of(context).push<(DateTime?, bool)>(IosPageRoute(builder: (_) => SuggestAcceptPage(wanted: SuggestPost.wantedAt(msg.card!))));
+    final got = await Navigator.of(context).push<(DateTime?, bool)>(IosPageRoute(builder: (_) => SuggestAcceptPage(wanted: SuggestPost.wantedAt(msg.card!), now: s.backend.clock)));
     if (got == null || !context.mounted) return;
     final credit = got.$2 ? l.suggestCreditLine(name) : null;
     await SuggestPost.accept(s, roomId, msg, at: got.$1, credit: credit, creditLine: credit ?? '');
@@ -276,7 +277,7 @@ class SuggestCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Icon(CupertinoIcons.square_pencil, size: 15, color: p.accent),
+                Icon(Ic.compose, size: 15, color: p.accent),
                 SizedBox(width: Tokens.space[0]),
                 Text(
                   l.suggestCardTitle,
@@ -422,11 +423,11 @@ class SuggestDealLine extends StatelessWidget {
               ),
             ),
             if (ok) ...[
-              line(CupertinoIcons.calendar, at == null ? l.suggestDealNow : l.suggestDealAt(suggestWhen(context, at))),
-              line(CupertinoIcons.gift, l.suggestDealFree),
-              if (c.data['credit'] == true) line(CupertinoIcons.pencil, l.suggestDealCredit),
+              line(Ic.calendar, at == null ? l.suggestDealNow : l.suggestDealAt(suggestWhen(context, at))),
+              line(Ic.gift, l.suggestDealFree),
+              if (c.data['credit'] == true) line(Ic.pencil, l.suggestDealCredit),
             ] else if (c.text('note').isNotEmpty)
-              line(CupertinoIcons.text_bubble, l.suggestDealNote(c.text('note'))),
+              line(Ic.chatText, l.suggestDealNote(c.text('note'))),
           ],
         ),
       ),
@@ -436,15 +437,18 @@ class SuggestDealLine extends StatelessWidget {
 
 /// Admin: when to post it, and with the suggester's name or not.
 class SuggestAcceptPage extends StatefulWidget {
-  const SuggestAcceptPage({super.key, this.wanted});
+  const SuggestAcceptPage({super.key, this.wanted, this.now});
   final DateTime? wanted;
+
+  /// The app's clock (the posting job uses the same one).
+  final DateTime? now;
   @override
   State<SuggestAcceptPage> createState() => _SuggestAcceptPageState();
 }
 
 class _SuggestAcceptPageState extends State<SuggestAcceptPage> {
   /// 'now', 'theirs' or 'other'.
-  late String when = widget.wanted != null && widget.wanted!.isAfter(DateTime.now()) ? 'theirs' : 'now';
+  late String when = widget.wanted != null && widget.wanted!.isAfter(widget.now ?? DateTime.now()) ? 'theirs' : 'now';
   DateTime? other;
   bool credit = true;
 
@@ -456,7 +460,7 @@ class _SuggestAcceptPageState extends State<SuggestAcceptPage> {
       key: Key('suggest-when-$key'),
       title: Text(title),
       additionalInfo: info == null ? null : Text(info),
-      trailing: when == key ? Icon(CupertinoIcons.checkmark_alt, size: 22, color: p.accent) : null,
+      trailing: when == key ? Icon(Ic.check, size: 22, color: p.accent) : null,
       onTap: () async {
         if (key == 'other') {
           final got = await dp.pickDateTime(context, initial: other, button: l.topicDone);
@@ -473,7 +477,7 @@ class _SuggestAcceptPageState extends State<SuggestAcceptPage> {
         SizedBox(height: Tokens.space[3]),
         group(context, header: l.suggestTime, footer: when == 'now' ? null : l.suggestPhoneOn, [
           choice('now', l.suggestNow),
-          if (wanted != null && wanted.isAfter(DateTime.now())) choice('theirs', l.suggestTheirTime(suggestWhen(context, wanted))),
+          if (wanted != null && wanted.isAfter(widget.now ?? DateTime.now())) choice('theirs', l.suggestTheirTime(suggestWhen(context, wanted))),
           choice('other', l.suggestOtherTime, info: when == 'other' && other != null ? suggestWhen(context, other!) : null),
         ]),
         group(context, [

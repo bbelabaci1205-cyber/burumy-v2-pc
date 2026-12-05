@@ -317,8 +317,9 @@ void main() {
   });
 
   test('PC QR on the new engine: the link QR is short, reads back, and signs in', () async {
-    // burumy-link:v1: = card id + key + hash (96 bytes, base64url) + size.
-    final text = 'burumy-link:v1:${'A' * 128}.240';
+    // burumy-link:v2: = card id + key + hash (96 bytes, base64url) + size
+    // + kind (p phone / c PC) + when it was made.
+    final text = 'burumy-link:v2:${'A' * 128}.240.c.1764853200';
     expect(PcLinkCode.direct(text), isTrue);
     expect(PcLinkCode.direct(PcLinkCode.of(PcLinkCode.fresh().$2)), isFalse);
     final q = QrCode.encode(text)!;

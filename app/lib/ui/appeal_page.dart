@@ -76,10 +76,22 @@ class _AppealPageState extends State<AppealPage> {
         ? l.notSuspended
         : [
             s.until == null ? l.suspendUntilLifted : l.suspendUntil(date.format(s.until!)),
-            s.reason == 'other_edit' ? l.suspendReasonEdit : l.suspendReasonApp,
+            switch (s.reason) {
+              'other_edit' => l.suspendReasonEdit,
+              'modified_app' || '' => l.suspendReasonApp,
+              // New engine: the operator's own words.
+              final why => l.suspendReasonIs(why),
+            },
           ].join(' · ');
-    final note = s?.appeal == 'waiting' ? l.appealWaiting : (s?.appeal == 'denied' && tooSoon ? l.appealDenied(date.format(s!.againAt!)) : null);
-    final open = s?.suspended == true && note == null;
+    final answer = s == null || s.answer.isEmpty ? '' : '\n${l.appealAnswer(s.answer)}';
+    final note = switch (s?.appeal) {
+      'waiting' => l.appealWaiting,
+      'denied' when tooSoon => l.appealDenied(date.format(s!.againAt!)) + answer,
+      'accepted' => l.appealAccepted + answer,
+      'shortened' => l.appealShortened + answer,
+      _ => null,
+    };
+    final open = s?.suspended == true && (note == null || s?.appeal == 'accepted' || s?.appeal == 'shortened');
     return SettingsScaffold(
       title: l.appealButton,
       trailing: [if (open) GlassDone(key: const Key('appeal-send'), onTap: canSend ? send : null)],

@@ -26,6 +26,8 @@ import 'stories.dart';
 import 'story_more.dart';
 import 'story_video.dart';
 import 'wide.dart';
+import 'undo.dart';
+import '../design/icons.dart';
 
 Future<void> openFeed(BuildContext context) => Navigator.of(context).push(IosPageRoute<void>(builder: (_) => const FeedPage()));
 
@@ -51,6 +53,7 @@ class _FeedPageState extends State<FeedPage> {
   @override
   void dispose() {
     timer?.cancel();
+    Undo.release(this);
     final id = pending;
     if (id != null) unawaited(AppScope.read(context).backend.deleteStory(id).catchError((_) {}));
     super.dispose();
@@ -65,6 +68,13 @@ class _FeedPageState extends State<FeedPage> {
       pending = x.id;
       left = 5;
     });
+    // The app closing in the 5 seconds still deletes it.
+    Undo.hold(this, () async {
+      timer?.cancel();
+      final id = pending;
+      pending = null;
+      if (id != null) await s.backend.deleteStory(id).catchError((_) {});
+    });
     timer = Timer.periodic(const Duration(seconds: 1), (t) async {
       if (!mounted) return;
       if (left > 1) {
@@ -72,6 +82,7 @@ class _FeedPageState extends State<FeedPage> {
         return;
       }
       t.cancel();
+      Undo.release(this);
       final id = pending;
       setState(() => pending = null);
       if (id != null) {
@@ -85,6 +96,7 @@ class _FeedPageState extends State<FeedPage> {
 
   void undo() {
     timer?.cancel();
+    Undo.release(this);
     setState(() => pending = null);
   }
 
@@ -121,7 +133,7 @@ class _FeedPageState extends State<FeedPage> {
               await paneNav(context).push(IosPageRoute<void>(fullscreenDialog: true, builder: (_) => const FeedComposer()));
               await s.refresh();
             },
-            child: GlassCircle.icon(context, CupertinoIcons.plus),
+            child: GlassCircle.icon(context, Ic.plus),
           ),
         ],
         tint: p.background,
@@ -278,7 +290,7 @@ class FeedCard extends StatelessWidget {
                         );
                         if (go == true) onDelete();
                       },
-                      child: Icon(CupertinoIcons.ellipsis, color: p.secondaryLabel, size: 22),
+                      child: Icon(Ic.more, color: p.secondaryLabel, size: 22),
                     ),
                 ],
               ),
@@ -309,7 +321,7 @@ class FeedCard extends StatelessWidget {
                       child: Semantics(
                         label: l.feedLike,
                         selected: liked,
-                        child: Icon(liked ? CupertinoIcons.heart_fill : CupertinoIcons.heart, color: liked ? Palette.tileRed : p.label, size: 26),
+                        child: Icon(liked ? Ic.heart : Ic.heart, color: liked ? Palette.tileRed : p.label, size: 26),
                       ),
                     ),
                     // 댓글 (우리식): each friend sees only comments of people they know.
@@ -322,7 +334,7 @@ class FeedCard extends StatelessWidget {
                         onPressed: () => openFeedComments(context, x),
                         child: Semantics(
                           label: l.feedComment,
-                          child: Icon(CupertinoIcons.chat_bubble, color: p.label, size: 25),
+                          child: Icon(Ic.chat, color: p.label, size: 25),
                         ),
                       ),
                     CupertinoButton(
@@ -332,7 +344,7 @@ class FeedCard extends StatelessWidget {
                       onPressed: () => paneNav(context).push(IosPageRoute<void>(fullscreenDialog: true, builder: (_) => _FeedReply(post: x))),
                       child: Semantics(
                         label: l.feedReply,
-                        child: Icon(Features.ownWay ? CupertinoIcons.paperplane : CupertinoIcons.chat_bubble, color: p.label, size: 25),
+                        child: Icon(Features.ownWay ? Ic.send : Ic.chat, color: p.label, size: 25),
                       ),
                     ),
                   ] else
@@ -340,7 +352,7 @@ class FeedCard extends StatelessWidget {
                       padding: EdgeInsets.only(left: Tokens.space[2]),
                       child: Row(
                         children: [
-                          Icon(CupertinoIcons.heart_fill, color: Palette.tileRed, size: 18),
+                          Icon(Ic.heart, color: Palette.tileRed, size: 18),
                           SizedBox(width: Tokens.space[0]),
                           Text(
                             l.feedLikesN(likes),
@@ -362,7 +374,7 @@ class FeedCard extends StatelessWidget {
                       onPressed: () => openFeedComments(context, x),
                       child: Semantics(
                         label: l.feedComment,
-                        child: Icon(CupertinoIcons.chat_bubble, color: p.label, size: 25),
+                        child: Icon(Ic.chat, color: p.label, size: 25),
                       ),
                     ),
                   ],
@@ -398,7 +410,7 @@ class _Picture extends StatelessWidget {
         builder: (_, snap) {
           final b = snap.data;
           if (b == null) {
-            return snap.hasError ? Icon(CupertinoIcons.photo, color: p.secondaryLabel) : const Center(child: CupertinoActivityIndicator());
+            return snap.hasError ? Icon(Ic.image, color: p.secondaryLabel) : const Center(child: CupertinoActivityIndicator());
           }
           final bytes = b is Uint8List ? b : Uint8List.fromList(b);
           if (post.kind == 'video') return StoryVideo(bytes: bytes, mime: 'video/mp4', loop: true);
@@ -607,7 +619,7 @@ class _FeedComposerState extends State<FeedComposer> {
                         onTap: () => setState(() => photo = null),
                         child: Semantics(
                           label: l.feedRemovePhoto,
-                          child: const Icon(CupertinoIcons.xmark, color: Color(0xFFFFFFFF), size: 16),
+                          child: const Icon(Ic.close, color: Color(0xFFFFFFFF), size: 16),
                         ),
                       ),
                     ),
@@ -619,12 +631,12 @@ class _FeedComposerState extends State<FeedComposer> {
           Row(
             children: [
               if (f == null) ...[
-                _Choice(key: const Key('feed-photo'), icon: CupertinoIcons.photo, text: l.feedAddPhoto, onTap: pick),
+                _Choice(key: const Key('feed-photo'), icon: Ic.image, text: l.feedAddPhoto, onTap: pick),
                 SizedBox(width: Tokens.space[2]),
               ],
               _Choice(
                 key: const Key('feed-audience'),
-                icon: audience.mode == 'close' ? CupertinoIcons.star_fill : CupertinoIcons.person_2_fill,
+                icon: audience.mode == 'close' ? Ic.star : Ic.people,
                 text: audience.label(l),
                 onTap: () async {
                   final a = await pickAudience(context, audience);

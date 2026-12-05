@@ -22,6 +22,7 @@ import 'common.dart';
 import 'glass.dart';
 import 'ios.dart';
 import 'settings_kit.dart';
+import '../design/icons.dart';
 
 /// The support account on the same server as me.
 String supportIdFor(String? me) {
@@ -165,7 +166,7 @@ class _FeedbackPageState extends State<FeedbackPage> {
         sending ? const Padding(padding: EdgeInsets.all(12), child: CupertinoActivityIndicator()) : GlassDone(key: const Key('feedback-send'), onTap: send),
       ],
       children: [
-        HeaderCard(color: Palette.tilePurple, icon: CupertinoIcons.ant_fill, title: l.feedbackTitle, body: l.feedbackHeader),
+        HeaderCard(color: Palette.tilePurple, icon: Ic.bug, title: l.feedbackTitle, body: l.feedbackHeader),
         Padding(
           padding: EdgeInsets.fromLTRB(Tokens.space[3], Tokens.space[2], Tokens.space[3], 0),
           child: IosSegmented<bool>(

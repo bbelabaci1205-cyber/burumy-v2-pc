@@ -19,6 +19,7 @@ import 'common.dart';
 import 'glass.dart';
 import 'ios.dart';
 import 'wide.dart';
+import '../design/icons.dart';
 
 /// One row of the picker: null [as] = myself.
 class SendAsChoice {
@@ -137,7 +138,7 @@ class SendAsSheet extends StatelessWidget {
                             ],
                           ),
                         ),
-                        if (c.key == current) Icon(CupertinoIcons.checkmark_alt, key: const Key('send-as-check'), color: p.accent, size: Tokens.listIcon),
+                        if (c.key == current) Icon(Ic.check, key: const Key('send-as-check'), color: p.accent, size: Tokens.listIcon),
                         SizedBox(width: Tokens.space[3]),
                       ],
                     ),

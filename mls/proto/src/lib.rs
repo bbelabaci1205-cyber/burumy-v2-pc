@@ -414,7 +414,8 @@ pub struct BackupDelete {
 // wrong proofs in a row (until my phone puts new copies).
 
 /// Most sealed copies per person (normal + hide + delete password).
-pub const LOGIN_SLOTS: usize = 3;
+/// (12-04: + the account password, which quietly closes the account.)
+pub const LOGIN_SLOTS: usize = 4;
 /// Wrong tries in a row before log-in by password is locked.
 pub const LOGIN_TRIES: u32 = 10;
 
@@ -494,7 +495,34 @@ pub struct AccountDelete {
     #[serde(with = "b64")]
     pub sig: Vec<u8>,
 }
-pub const ACCOUNT_HOLD_SECS: u64 = 30 * 24 * 3600;
+/// One year (Eric 12-04): the same for a normal delete and a quiet close,
+/// so how long an ID stays locked never tells which of the two it was.
+pub const ACCOUNT_HOLD_SECS: u64 = 365 * 24 * 3600;
+/// Quiet close (account password, Eric 12-04): the account stays as it is
+/// (findable by ID, profile kept) until `at`, then the server deletes it
+/// the same way as `AccountDelete`. Its log-in copies go at once. The
+/// phone has already told each chat, end-to-end, when to let it go (see
+/// core/src/will.rs): the server learns only "this account ends at `at`".
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct AccountClose {
+    pub user: String,
+    /// When (seconds since 1970) the account is deleted.
+    pub at: u64,
+    pub ts: u64,
+    #[serde(with = "b64")]
+    pub sig: Vec<u8>,
+}
+/// The latest a quiet close may be put (a phone with hundreds of chats:
+/// 14 days + 2 days per chat, capped by the phone).
+pub const ACCOUNT_CLOSE_MAX_SECS: u64 = 400 * 24 * 3600;
+pub fn account_close_sig_text(user: &str, at: u64, ts: u64) -> Vec<u8> {
+    let mut v = b"burumy-ds-v0 account close".to_vec();
+    v.extend_from_slice(&(user.len() as u32).to_be_bytes());
+    v.extend_from_slice(user.as_bytes());
+    v.extend_from_slice(&at.to_be_bytes());
+    v.extend_from_slice(&ts.to_be_bytes());
+    v
+}
 pub fn account_delete_sig_text(user: &str, ts: u64) -> Vec<u8> {
     let mut v = b"burumy-ds-v0 account delete".to_vec();
     v.extend_from_slice(&(user.len() as u32).to_be_bytes());
@@ -1129,6 +1157,60 @@ pub struct CallRedeem {
     #[serde(with = "b64")]
     pub output: Vec<u8>,
 }
+/// 계정 상태 · 이의신청 (2026-12-04): a paused person sees why and until
+/// when, and can ask the operator to look again (one open appeal at a
+/// time; after a "no", again after APPEAL_AGAIN_SECS).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Standing {
+    pub user: String,
+    /// Some = send this appeal (10..=1000 characters).
+    #[serde(default)]
+    pub appeal: Option<String>,
+    pub ts: u64,
+    #[serde(with = "b64")]
+    pub sig: Vec<u8>,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StandingOk {
+    pub paused: bool,
+    /// 0 = for good (when paused).
+    pub until: u64,
+    pub why: String,
+    /// "" none · "open" waiting · "rejected" · "accepted" · "shortened".
+    pub appeal: String,
+    /// The operator's answer (shown to the person).
+    pub answer: String,
+    /// When a new appeal may be sent (0 = now).
+    pub appeal_after: u64,
+}
+/// The operator's notice every app shows (e.g. maintenance). Same for all.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct NoticeGet {}
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct NoticeOk {
+    /// Empty = no notice.
+    pub text: String,
+    /// "info" or "maint".
+    pub kind: String,
+    /// 0 = until taken down.
+    pub until: u64,
+    pub at: u64,
+}
+pub const APPEAL_MIN_CHARS: usize = 10;
+pub const APPEAL_MAX_CHARS: usize = 1000;
+pub const APPEAL_AGAIN_SECS: u64 = 7 * 24 * 3600;
+pub fn standing_sig_text(user: &str, appeal: Option<&str>, ts: u64) -> Vec<u8> {
+    let mut v = b"burumy-ds-v0 standing".to_vec();
+    v.extend_from_slice(&(user.len() as u32).to_be_bytes());
+    v.extend_from_slice(user.as_bytes());
+    let a = appeal.unwrap_or("");
+    v.push(appeal.is_some() as u8);
+    v.extend_from_slice(&(a.len() as u32).to_be_bytes());
+    v.extend_from_slice(a.as_bytes());
+    v.extend_from_slice(&ts.to_be_bytes());
+    v
+}
+
 pub fn id_token_sig_text(user: &str, ts: u64) -> Vec<u8> {
     let mut v = b"burumy-ds-v0 id token".to_vec();
     v.extend_from_slice(&(user.len() as u32).to_be_bytes());

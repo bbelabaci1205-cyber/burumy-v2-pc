@@ -11,35 +11,238 @@ import 'ios.dart';
 import 'glass.dart';
 import 'ios_route.dart';
 import 'wide.dart';
+import '../design/icons.dart';
 
 /// A settings sub-page: grey grouped background, glass top bar with a back
 /// button and a small title, rows scrolling underneath.
-class SettingsScaffold extends StatelessWidget {
+///
+/// Settings search (Eric 2026-12-05): when the page was opened from a
+/// search result ([SettingsJump]) it scrolls to that row and flashes it.
+class SettingsScaffold extends StatefulWidget {
   const SettingsScaffold({super.key, required this.title, required this.children, this.trailing = const []});
   final String title;
   final List<Widget> children;
   final List<Widget> trailing;
 
   @override
+  State<SettingsScaffold> createState() => _SettingsScaffoldState();
+}
+
+class _SettingsScaffoldState extends State<SettingsScaffold> {
+  /// The row a search result asked for (its widget key), once.
+  String? target;
+
+  @override
+  void initState() {
+    super.initState();
+    target = SettingsJump.take();
+    if (target != null) WidgetsBinding.instance.addPostFrameCallback((_) => SettingsJump.run(context, target!));
+  }
+
+  @override
   Widget build(BuildContext context) {
     final p = paletteOf(context);
+    final children = widget.children;
     // PC app: kept to a readable width in the right pane, wherever it was opened from.
     return WidePage(
       child: CupertinoPageScaffold(
         backgroundColor: p.background,
         // iOS 27: with a header card the small title only shows once the
         // card scrolls under the bar.
-        navigationBar: GlassTopBar(
-          title: title,
-          back: true,
-          trailing: trailing,
-          tint: p.background,
-          titleOnScroll: children.isNotEmpty && children.first is HeaderCard,
-        ),
+        navigationBar: GlassTopBar(title: widget.title, back: true, trailing: widget.trailing, tint: p.background, titleOnScroll: children.isNotEmpty && children.first is HeaderCard),
         child: ListView(
+          // Jumping to a row: build the whole (short) page so it can be found.
+          scrollCacheExtent: target == null ? null : const ScrollCacheExtent.pixels(6000),
           padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top + GlassTopBar.height, bottom: MediaQuery.paddingOf(context).bottom + Tokens.space[5]),
           children: children,
         ),
+      ),
+    );
+  }
+}
+
+/// Settings search → the page that holds the setting: scroll the row into
+/// view and flash it once, so the eye lands on it (iPhone Settings search).
+class SettingsJump {
+  static String? _target;
+  static DateTime? _at;
+
+  /// Ask the next settings page to show the row with this key.
+  static void to(String? key) {
+    _target = key;
+    _at = DateTime.now();
+  }
+
+  /// The key for the page being built now (only right after [to]).
+  static String? take() {
+    final t = _target, at = _at;
+    _target = null;
+    if (t == null || at == null || DateTime.now().difference(at) > const Duration(seconds: 3)) return null;
+    return t;
+  }
+
+  static Element? _find(Element root, bool Function(Element) hit) {
+    Element? found;
+    void visit(Element e) {
+      if (found != null) return;
+      if (hit(e)) {
+        found = e;
+        return;
+      }
+      e.visitChildElements(visit);
+    }
+
+    root.visitChildElements(visit);
+    return found;
+  }
+
+  /// Waits for the page to finish sliding in, then scrolls and flashes.
+  static Future<void> run(BuildContext context, String key) async {
+    final anim = ModalRoute.of(context)?.animation;
+    if (anim != null && anim.status != AnimationStatus.completed) {
+      await Future.any([
+        Future.delayed(const Duration(milliseconds: 700)),
+        Future(() async {
+          while (anim.status != AnimationStatus.completed) {
+            await Future.delayed(const Duration(milliseconds: 30));
+          }
+        }),
+      ]);
+    }
+    if (!context.mounted) return;
+    final hit = _find(context as Element, (e) => e.widget.key == ValueKey<String>(key));
+    if (hit == null) return;
+    // The whole row: the tile under the keyed widget, or the tile around it
+    // (a switch's key sits inside its row).
+    Element? row = hit.widget is CupertinoListTile ? hit : _find(hit, (e) => e.widget is CupertinoListTile);
+    if (row == null) {
+      hit.visitAncestorElements((a) {
+        if (a.widget is CupertinoListTile) {
+          row = a;
+          return false;
+        }
+        return a.widget is! SettingsScaffold;
+      });
+    }
+    final target = row ?? hit;
+    final overlay = Overlay.maybeOf(context);
+    final color = paletteOf(context).accent;
+    await Scrollable.ensureVisible(target, alignment: 0.4, duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic);
+    if (!target.mounted) return;
+    // Clip the flash to the row's card (its round corners).
+    Element? card;
+    target.visitAncestorElements((a) {
+      if (a.widget is ClipPath) {
+        card = a;
+        return false;
+      }
+      return a.widget is! SettingsScaffold;
+    });
+    if (overlay == null || !overlay.mounted) return;
+    final box = target.renderObject, ob = overlay.context.findRenderObject();
+    if (box is! RenderBox || ob is! RenderBox || !box.hasSize) return;
+    Rect rectOf(RenderBox b) => b.localToGlobal(Offset.zero, ancestor: ob) & b.size;
+    final rowRect = rectOf(box);
+    final cb = card?.renderObject;
+    final cardRect = cb is RenderBox && cb.hasSize ? rectOf(cb) : rowRect;
+    late OverlayEntry entry;
+    entry = OverlayEntry(
+      builder: (_) => _Flash(key: const Key('settings-jump-flash'), card: cardRect, row: rowRect, color: color, rounded: card != null, done: () => entry.remove()),
+    );
+    overlay.insert(entry);
+  }
+}
+
+/// A soft accent glow over one row: in, hold, out (about 1.6 s).
+class _Flash extends StatefulWidget {
+  const _Flash({super.key, required this.card, required this.row, required this.color, required this.rounded, required this.done});
+  final Rect card, row;
+  final Color color;
+  final bool rounded;
+  final VoidCallback done;
+
+  @override
+  State<_Flash> createState() => _FlashState();
+}
+
+class _FlashState extends State<_Flash> with SingleTickerProviderStateMixin {
+  late final AnimationController c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1600))
+    ..forward().whenComplete(() {
+      if (mounted) widget.done();
+    });
+
+  @override
+  void dispose() {
+    c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final shape = RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(widget.rounded ? 26 : 0));
+    final r = widget.row.shift(-widget.card.topLeft);
+    return Positioned.fromRect(
+      rect: widget.card,
+      child: IgnorePointer(
+        child: ClipPath(
+          clipper: ShapeBorderClipper(shape: shape),
+          child: AnimatedBuilder(
+            animation: c,
+            builder: (_, _) {
+              // 0–10 % in, hold to 50 %, then fade out.
+              final v = c.value;
+              final a = v < .1 ? v / .1 : (v < .5 ? 1.0 : 1 - (v - .5) / .5);
+              return Stack(
+                children: [
+                  Positioned.fromRect(
+                    rect: r,
+                    child: ColoredBox(color: widget.color.withValues(alpha: .18 * Curves.easeOut.transform(a.clamp(0, 1)))),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A slider row (iOS 27 Settings): title and its value on top, the slider,
+/// then one plain line saying what it changes.
+class SliderRow extends StatelessWidget {
+  const SliderRow({super.key, required this.title, required this.value, required this.info, required this.slider, this.start, this.end});
+  final String title;
+  final String value;
+  final String info;
+  final Widget slider;
+  final Widget? start, end;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = paletteOf(context);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, Tokens.space[2], 17, Tokens.space[2]),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(title, style: Tokens.body.style.copyWith(color: p.label)),
+              ),
+              Text(value, style: Tokens.body.style.copyWith(color: p.accent)),
+            ],
+          ),
+          Row(
+            children: [
+              ?start,
+              Expanded(child: slider),
+              ?end,
+            ],
+          ),
+          Text(info, style: Tokens.caption.style.copyWith(color: p.secondaryLabel)),
+        ],
       ),
     );
   }
@@ -78,7 +281,7 @@ class HeaderCard extends StatelessWidget {
             width: tile,
             height: tile,
             decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(Tokens.radius[2])),
-            child: Icon(icon, size: 34, color: const Color(0xFFFFFFFF)),
+            child: Icon(Ic.solid(icon), size: 34, color: const Color(0xFFFFFFFF)),
           ),
           // iOS 27 Settings (일반, 손쉬운 사용): 22 semibold title, 17 words.
           SizedBox(height: Tokens.space[2] + Tokens.space[0]),
@@ -202,7 +405,7 @@ class ChoicePage extends StatelessWidget {
             IosTile(
               key: Key('pick-$v'),
               title: Text(label),
-              trailing: v == now ? Icon(CupertinoIcons.check_mark, color: paletteOf(context).accent, size: 20) : null,
+              trailing: v == now ? Icon(Ic.check, color: paletteOf(context).accent, size: 20) : null,
               onTap: () => onPick(v),
             ),
         ]),

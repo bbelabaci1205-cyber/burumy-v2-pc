@@ -31,6 +31,7 @@ import 'ios_route.dart';
 import 'qr_watch.dart';
 import 'stories.dart';
 import 'wide.dart';
+import '../design/icons.dart';
 
 enum CamMode { live, video, photo }
 
@@ -658,7 +659,7 @@ class _StoryCameraPageState extends State<StoryCameraPage> with WidgetsBindingOb
                   key: Key(mode == CamMode.live ? 'cam-live-settings' : 'cam-gallery'),
                   size: CamSize.bar,
                   onTap: mode == CamMode.live ? () => showStoryToast(context, l.camLiveLater) : () => pickFrom(ImageSource.gallery),
-                  child: Icon(mode == CamMode.live ? CupertinoIcons.gear_alt : CupertinoIcons.photo_on_rectangle, color: white, size: Tokens.closeIcon),
+                  child: Icon(mode == CamMode.live ? Ic.settings : Ic.images, color: white, size: Tokens.closeIcon),
                 ),
                 const Spacer(),
                 modeSwitch(l),
@@ -667,7 +668,7 @@ class _StoryCameraPageState extends State<StoryCameraPage> with WidgetsBindingOb
                   key: const Key('cam-flip'),
                   size: CamSize.bar,
                   onTap: flip,
-                  child: const Icon(CupertinoIcons.arrow_2_circlepath, color: white, size: Tokens.closeIcon),
+                  child: const Icon(Ic.refresh, color: white, size: Tokens.closeIcon),
                 ),
               ],
             ),
@@ -702,7 +703,7 @@ class _StoryCameraPageState extends State<StoryCameraPage> with WidgetsBindingOb
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(CupertinoIcons.camera, color: white, size: 48),
+              const Icon(Ic.camera, color: white, size: 48),
               SizedBox(height: Tokens.space[2]),
               Text(
                 L.of(context).camUnavailable,
@@ -785,7 +786,7 @@ class _StoryCameraPageState extends State<StoryCameraPage> with WidgetsBindingOb
                 ? const _FakeScene(front: true)
                 : LiquidGlass(
                     radius: d / 2,
-                    child: const Center(child: Icon(CupertinoIcons.person_fill, color: white, size: 56)),
+                    child: const Center(child: Icon(Ic.person, color: white, size: 56)),
                   ),
           ),
         ),
@@ -927,7 +928,7 @@ class _StoryCameraPageState extends State<StoryCameraPage> with WidgetsBindingOb
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Back to the usual buttons without choosing.
-            topIcon(key: const Key('cam-grid-back'), icon: const Icon(CupertinoIcons.chevron_back), onTap: () => setState(() => pickingGrid = false)),
+            topIcon(key: const Key('cam-grid-back'), icon: const Icon(Ic.back), onTap: () => setState(() => pickingGrid = false)),
             Expanded(
               child: ListView(
                 key: const Key('cam-grid-picker'),
@@ -999,9 +1000,9 @@ class _StoryCameraPageState extends State<StoryCameraPage> with WidgetsBindingOb
           topIcon(
             key: const Key('cam-flash'),
             icon: Icon(switch (flash) {
-              FlashMode.off => CupertinoIcons.bolt_slash,
-              FlashMode.auto => CupertinoIcons.bolt_badge_a,
-              _ => CupertinoIcons.bolt_fill,
+              FlashMode.off => Ic.flashOff,
+              FlashMode.auto => Ic.flashAuto,
+              _ => Ic.flash,
             }),
             onTap: cycleFlash,
             onLongPress: () => setState(() => flashPanel = !flashPanel),
@@ -1010,7 +1011,7 @@ class _StoryCameraPageState extends State<StoryCameraPage> with WidgetsBindingOb
         ],
         topIcon(
           key: const Key('cam-close'),
-          icon: const Icon(CupertinoIcons.xmark),
+          icon: const Icon(Ic.close),
           onTap: () {
             if (recording) stopVideo();
             Navigator.of(context).maybePop();

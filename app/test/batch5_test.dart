@@ -21,6 +21,27 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'fake_backend.dart';
 
+
+/// Scrolls until [f] sits clear of the floating tab bar (Settings is in 5
+/// titled groups since 2026-12-05, so rows sit lower than they used to).
+Future<void> bringUp(WidgetTester t, Finder f, Finder scrollable) async {
+  // Hold on to the list itself: `.last` may point elsewhere once it moves.
+  final settings = find.descendant(of: find.byKey(const Key('settings-list')), matching: find.byType(Scrollable));
+  final lists = settings.evaluate().isNotEmpty ? settings : scrollable;
+  if (lists.evaluate().isEmpty) return;
+  final list = lists.evaluate().first;
+  final same = find.byElementPredicate((e) => identical(e, list));
+  final bottom = t.getRect(same).bottom - 160;
+  for (var i = 0; i < 40; i++) {
+    if (f.evaluate().isNotEmpty) {
+      if (find.ancestor(of: f.first, matching: find.byType(Scrollable)).evaluate().isEmpty) return;
+      if (t.getCenter(f.first).dy < bottom) return;
+    }
+    await t.drag(same, const Offset(0, -150), warnIfMissed: false);
+    await t.pumpAndSettle();
+  }
+}
+
 void main() {
   Future<(FakeBackend, AppState)> app(WidgetTester t) async {
     t.view.physicalSize = const Size(393 * 3, 852 * 3);
@@ -33,8 +54,9 @@ void main() {
   }
 
   Future<void> tap(WidgetTester t, Finder f) async {
-    if (f.evaluate().isEmpty) await t.scrollUntilVisible(f, 200, scrollable: find.byType(Scrollable).last);
-    await t.ensureVisible(f);
+    await bringUp(t, f, find.byType(Scrollable).last);
+    // Not under the glass top bar either.
+    if (t.getCenter(f).dy < 120) await t.ensureVisible(f);
     await t.pumpAndSettle();
     await t.tap(f);
     await t.pumpAndSettle();
@@ -54,6 +76,8 @@ void main() {
     expect(find.text('bob'), findsNothing);
     expect(s.removedContacts, {'@bob:test'});
     expect(b.rooms, hasLength(1), reason: 'the chat itself stays');
+    expect(find.text('연락처에서 지웠어요'), findsOneWidget);
+    await t.pump(const Duration(seconds: 6));
     await s.removeContact('@bob:test', removed: false);
     expect(s.removedContacts, isEmpty);
   });
@@ -88,7 +112,7 @@ void main() {
     expect(find.byKey(Key('tidy-$old')), findsOneWidget);
     expect(find.byKey(Key('tidy-$fresh')), findsNothing);
     await tap(t, find.byKey(const Key('tidy-leave')));
-    expect(find.byKey(const Key('list-undo-bar')), findsOneWidget);
+    expect(find.byKey(const Key('undo-countdown')), findsOneWidget);
     for (var i = 0; i < 7; i++) {
       await t.pump(const Duration(seconds: 1));
     }

@@ -22,17 +22,18 @@ import 'profile_page.dart';
 import 'my_profile_page.dart' show MyProfileViewPage;
 import 'recovery_page.dart';
 import 'chat_links.dart' show chatLinksRow;
-import '../core/share_in.dart';
 import 'settings_kit.dart';
 import 'look_pages.dart' show powerLabel;
 import 'settings_more.dart';
 import 'settings_notify.dart';
 import 'settings_pages.dart';
+import 'settings_search.dart';
 import 'chat_backup_page.dart';
 import 'folders_page.dart';
 import 'my_plans_page.dart';
 import 'ios_route.dart';
 import 'wide.dart';
+import '../design/icons.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -131,12 +132,15 @@ class _SettingsPageState extends State<SettingsPage> {
       navigationBar: GlassTopBar(
         tint: p.background,
         title: l.tabSettings,
-        leading: [GlassCircle(key: const Key('my-qr'), onTap: () => go(const MyQrPage()), child: GlassCircle.icon(context, CupertinoIcons.qrcode))],
+        leading: [GlassCircle(key: const Key('my-qr'), onTap: () => go(const MyQrPage()), child: GlassCircle.icon(context, Ic.qrCode))],
         trailing: [GlassPill(key: const Key('settings-edit'), text: l.editShort, onTap: editProfile)],
       ),
       child: ListView(
+        key: const Key('settings-list'),
         padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top + GlassTopBar.height, bottom: FloatingTabBar.room(context)),
         children: [
+          // 설정 검색 (Eric 2026-12-05).
+          const SettingsSearchBox(),
           GestureDetector(
             key: const Key('my-profile'),
             // 내 프로필 (tip 445): first how others see me; 편집 stays top right.
@@ -178,26 +182,24 @@ class _SettingsPageState extends State<SettingsPage> {
           // Other accounts on this phone + "계정 추가" (Telegram iOS).
           const AccountsSection(),
           const SecurityCheckCard(),
-          group(context, [
-            row('saved-row', p.tileGreen, CupertinoIcons.bookmark_fill, l.savedMessages, onTap: openSaved),
+          // 5 묶음 (Eric 2026-12-05): 내 것 · 대화 · 보안 · 디자인 · 도움, each
+          // with a small grey title. Rulebook D-5 / 10-1: colours by meaning,
+          // never the same colour on neighbouring rows of one card.
+          group(context, header: l.settingsGroupMine, [
+            row('saved-row', p.tileGreen, Ic.bookmark, l.savedMessages, onTap: openSaved),
             // 내 일정: plans from every chat, kept on this phone.
-            row('plans-row', Palette.tileRed, CupertinoIcons.calendar, l.myPlans, page: (_) => const MyPlansPage()),
+            row('plans-row', Palette.tileRed, Ic.calendar, l.myPlans, page: (_) => const MyPlansPage()),
             // 대화 링크 (tip 438): links that open a chat with me, words ready.
             if (Features.shareLinks) chatLinksRow(context),
-            // Look-only demo: what another app's share sheet would open.
-            if (Features.shareLinks && ShareInbox.demo != null)
-              IosTile(
-                key: const Key('share-in-demo'),
-                leading: iconTile(Palette.tileTeal, CupertinoIcons.square_arrow_down),
-                title: Text(l.shareInDemo),
-                onTap: () => ShareInbox.waiting.value = [...ShareInbox.demo!],
-              ),
           ]),
-          group(context, [
+          group(context, header: l.settingsGroupChats, [
+            row('chats-row', p.tileGreen, Ic.chat, l.settingsChatsPage, page: (_) => const ChatSettingsPage()),
+            row('folders-row', Palette.tileOrange, Ic.folder, l.chatFolders, page: (_) => const FoldersPage()),
+            row('notify-row', Palette.tileRed, Ic.bell, l.settingsNotifications, page: (_) => const NotificationsPage()),
             row(
               'backup-row',
-              p.tileGreen,
-              CupertinoIcons.cloud_upload_fill,
+              Palette.tileBlue,
+              Ic.cloudUpload,
               l.chatBackup,
               value: backupOn == null ? null : (backupOn! ? l.stateOn : l.stateOff),
               onTap: () async {
@@ -205,28 +207,19 @@ class _SettingsPageState extends State<SettingsPage> {
                 await load();
               },
             ),
+            row('data-row', Palette.tileIndigo, Ic.chartPie, l.dataStorage, page: (_) => const DataPage()),
           ]),
-          group(context, [
-            row('account-row', Palette.tileGrey, CupertinoIcons.person_crop_circle_fill, l.accountManage, page: (_) => const AccountPage()),
-            // 사칭 막기: public figures, companies and big channels apply here.
-            row('badge-row', Palette.tileBlue, CupertinoIcons.checkmark_seal_fill, l.badgeRow, page: (_) => const BadgeApplyPage()),
+          group(context, header: l.settingsGroupSecurity, [
+            row('privacy-row', Palette.tileBlue, Ic.shieldCheck, l.settingsPrivacy, page: (_) => const PrivacyPage()),
+            row('devices-row', p.tileBlack, Ic.laptop, l.devicesLinked, page: (_) => const DevicesPage()),
+            row('account-row', Palette.tileGrey, Ic.contactsOn, l.accountManage, page: (_) => const AccountPage()),
           ]),
-          // Rulebook D-5 / 10-1: colours by meaning, never the same colour on
-          // neighbouring rows of one card.
-          group(context, [
-            row('look-row', Palette.tileCyan, CupertinoIcons.paintbrush_fill, l.settingsAppearance, page: (_) => const AppearancePage()),
-            row(
-              'power-row',
-              Palette.tileOrange,
-              CupertinoIcons.battery_25,
-              l.powerSaving,
-              value: powerLabel(l, s.powerBelow),
-              page: (_) => const PowerSavingPage(),
-            ),
+          group(context, header: l.settingsGroupDesign, [
+            row('look-row', Palette.tileCyan, Ic.brush, l.settingsAppearance, page: (_) => const AppearancePage()),
             row(
               'language-row',
               Palette.tileGrey,
-              CupertinoIcons.globe,
+              Ic.globe,
               l.settingsLanguage,
               value: switch (lang) {
                 'ko' => l.languageKo,
@@ -235,23 +228,27 @@ class _SettingsPageState extends State<SettingsPage> {
               },
               onTap: () => go(const LanguagePage()),
             ),
-            row('notify-row', Palette.tileRed, CupertinoIcons.bell_fill, l.settingsNotifications, page: (_) => const NotificationsPage()),
-            row('devices-row', p.tileBlack, CupertinoIcons.device_laptop, l.devices, page: (_) => const DevicesPage()),
-            row('chats-row', p.tileGreen, CupertinoIcons.chat_bubble_fill, l.settingsChatsPage, page: (_) => const ChatSettingsPage()),
-            row('folders-row', Palette.tileOrange, CupertinoIcons.folder_fill, l.chatFolders, page: (_) => const FoldersPage()),
-            row('data-row', Palette.tileTeal, CupertinoIcons.chart_pie_fill, l.dataStorage, page: (_) => const DataPage()),
-            row('privacy-row', Palette.tileBlue, CupertinoIcons.checkmark_shield_fill, l.settingsPrivacy, page: (_) => const PrivacyPage()),
+            row(
+              'power-row',
+              Palette.tileOrange,
+              Ic.batteryLow,
+              l.powerSaving,
+              value: powerLabel(l, s.powerBelow),
+              page: (_) => const PowerSavingPage(),
+            ),
           ]),
-          group(context, [
-            row('faq-row', Palette.tileTeal, CupertinoIcons.question_circle_fill, l.faq, page: (_) => const FaqPage()),
-            row('tour-row', Palette.tileYellow, CupertinoIcons.lightbulb_fill, l.featureTour, page: (_) => const FeatureTourPage()),
-            if (Features.tipsD1) row('feedback-row', Palette.tilePurple, CupertinoIcons.ant_fill, l.feedbackTitle, page: (_) => const FeedbackPage()),
-            row('about-row', Palette.tileGrey, CupertinoIcons.info_circle_fill, l.aboutApp, page: (_) => const AboutPage()),
+          group(context, header: l.settingsGroupHelp, [
+            row('tour-row', Palette.tileYellow, Ic.lightbulb, l.featureTour, page: (_) => const FeatureTourPage()),
+            row('faq-row', Palette.tileTeal, Ic.help, l.faq, page: (_) => const FaqPage()),
+            if (Features.tipsD1) row('feedback-row', Palette.tilePurple, Ic.bug, l.feedbackTitle, page: (_) => const FeedbackPage()),
+            // 사칭 막기: public figures, companies and big channels apply here.
+            row('badge-row', Palette.tileBlue, Ic.verified, l.badgeApplyRow, page: (_) => const BadgeApplyPage()),
+            row('about-row', Palette.tileGrey, Ic.info, l.aboutApp, page: (_) => const AboutPage()),
           ]),
           group(context, [
             IosTile(
               key: const Key('logout'),
-              leading: iconTile(Palette.tileRed, CupertinoIcons.square_arrow_right),
+              leading: iconTile(Palette.tileRed, Ic.openOut),
               title: Text(l.logOut, style: const TextStyle(color: Palette.tileRed)),
               onTap: s.logout,
             ),
@@ -290,8 +287,9 @@ class _StreakSwitchTileState extends State<StreakSwitchTile> {
     final l = L.of(context);
     final s = AppScope.of(context);
     return IosTile(
-      leading: iconTile(Palette.tileOrange, CupertinoIcons.flame_fill),
+      leading: iconTile(Palette.tileOrange, Ic.flame),
       title: Text(l.streaks),
+      subtitle: Text(l.streaksDesc, maxLines: 2, style: Tokens.caption.style),
       trailing: IosSwitch(
         key: const Key('streak-switch'),
         value: on ?? true,
@@ -330,8 +328,9 @@ class _LinkPreviewSwitchTileState extends State<LinkPreviewSwitchTile> {
     final l = L.of(context);
     final s = AppScope.of(context);
     return IosTile(
-      leading: iconTile(Palette.tileBlue, CupertinoIcons.link),
+      leading: iconTile(Palette.tileBlue, Ic.link),
       title: Text(l.linkPreviews),
+      subtitle: Text(l.linkPreviewsDesc, maxLines: 2, style: Tokens.caption.style),
       trailing: IosSwitch(
         key: const Key('link-preview-switch'),
         value: on ?? true,
@@ -370,8 +369,9 @@ class _NoticeTextSwitchTileState extends State<NoticeTextSwitchTile> {
     final l = L.of(context);
     final s = AppScope.of(context);
     return IosTile(
-      leading: iconTile(Palette.tileRed, CupertinoIcons.bell_slash),
+      leading: iconTile(Palette.tileRed, Ic.bellOff),
       title: Text(l.noticeTextHidden),
+      subtitle: Text(l.noticeTextHiddenDesc, maxLines: 2, style: Tokens.caption.style),
       trailing: IosSwitch(
         key: const Key('notice-text-switch'),
         value: on ?? false,
@@ -416,7 +416,7 @@ class _CallWaitingTileState extends State<CallWaitingTile> {
     };
     return IosTile(
       key: const Key('call-waiting-tile'),
-      leading: iconTile(paletteOf(context).tileGreen, CupertinoIcons.phone_fill),
+      leading: iconTile(paletteOf(context).tileGreen, Ic.phoneOn),
       title: Text(l.callWaitingTitle),
       additionalInfo: Text(label(mode ?? 'wait')),
       trailing: const IosChevron(),

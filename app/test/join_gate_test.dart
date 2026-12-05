@@ -95,11 +95,20 @@ void main() {
 
   testWidgets('applicant: wrong pick says try again, right moves on, written answer, then in', (t) async {
     final (_, b) = await start(t);
-    final qs = await b.gateQuestions('public', 'music_makers');
-    expect(qs, isNotNull);
-    expect(qs!.length, 3);
+    final intro = await b.gateQuestions('public', 'music_makers');
+    expect(intro, isNotNull);
+    final qs = intro!.questions;
+    expect(qs.length, 3);
+    expect(intro.terms, contains('서로 존중해요'));
     expect(qs.every((q) => q.right == -1), isTrue, reason: 'right answers never reach the applicant');
-    await push(t, JoinQuizPage(kind: 'public', code: 'music_makers', name: '음악 만드는 사람들', questions: qs));
+    await push(t, JoinQuizPage(kind: 'public', code: 'music_makers', name: '음악 만드는 사람들', questions: qs, terms: intro.terms));
+    // Rules first: the button waits for the agree check.
+    expect(find.byKey(const Key('quiz-terms')), findsOneWidget);
+    expect(t.widget<CupertinoButton>(find.descendant(of: find.byKey(const Key('quiz-go')), matching: find.byType(CupertinoButton))).onPressed, isNull);
+    await t.tap(find.byKey(const Key('quiz-agree')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('quiz-go')));
+    await t.pumpAndSettle();
     expect(find.text('질문 1/3'), findsOneWidget);
     await t.tap(find.byKey(const Key('quiz-choice-1')));
     await t.pumpAndSettle();
@@ -119,8 +128,53 @@ void main() {
     await t.tap(find.byKey(const Key('quiz-go')));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('quiz-result-in')), findsOneWidget);
-    expect(find.text('들어왔어요'), findsOneWidget);
+    expect(find.text('들어왔어요!'), findsOneWidget);
     expect(b.rooms.containsKey('!music_makers'), isTrue);
+  });
+
+  testWidgets('applicant: three wrong picks rest the quiz, then it opens again', (t) async {
+    final (_, b) = await start(t);
+    final intro = (await b.gateQuestions('public', 'music_makers'))!;
+    await push(t, JoinQuizPage(kind: 'public', code: 'rest_test', name: '음악 만드는 사람들', questions: intro.questions));
+    for (final i in [1, 2, 3]) {
+      await t.tap(find.byKey(Key('quiz-choice-$i')));
+      await t.pumpAndSettle();
+    }
+    expect(find.byKey(const Key('quiz-rest')), findsOneWidget);
+    expect(find.textContaining(RegExp(r'0:(2\d|30)')), findsOneWidget);
+    // Resting: picks do nothing.
+    await t.tap(find.byKey(const Key('quiz-choice-0')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('quiz-right')), findsNothing);
+    await t.pump(const Duration(seconds: 31));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('quiz-rest')), findsNothing);
+    t.state<NavigatorState>(find.byType(Navigator).first).pop();
+    await t.pumpAndSettle();
+  });
+
+  testWidgets('admin: rules to agree to, and a preview of the quiz', (t) async {
+    final (_, b) = await start(t);
+    final room = b.links.entries.firstWhere((e) => e.value.code == 'mangwon_friends').key;
+    await push(t, GatePage(roomId: room, name: '망원동 친구들'));
+    await tapKey(t, 'gate-terms');
+    await t.enterText(find.byKey(const Key('gate-terms-field')), '서로 존중해요');
+    await t.tap(find.byKey(const Key('gate-terms-done')));
+    await t.pumpAndSettle();
+    expect(GateSettings.from(b.roomConfigs[room]!).terms, '서로 존중해요');
+    await tapKey(t, 'gate-preview');
+    expect(find.text('미리 보기'), findsOneWidget);
+    expect(find.byKey(const Key('quiz-terms')), findsOneWidget);
+    await t.tap(find.byKey(const Key('quiz-agree')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('quiz-go')));
+    await t.pumpAndSettle();
+    // The preview knows the right answer (망원동 = 0) and sends nothing.
+    await t.tap(find.byKey(const Key('quiz-choice-0')));
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('quiz-written')), findsOneWidget);
   });
 
   testWidgets('applicant: link page asks the questions first', (t) async {
@@ -128,10 +182,17 @@ void main() {
     final ctx = t.element(find.byType(Navigator).first);
     openJoinLink(ctx, const LinkTarget(kind: 'public', code: 'music_makers'));
     await t.pumpAndSettle();
-    expect(find.text('질문에 답하고 신청하기'), findsOneWidget);
+    expect(find.text('질문에 답하고 들어가기'), findsOneWidget);
+    expect(find.byKey(const Key('join-sheet')), findsOneWidget);
     await t.tap(find.byKey(const Key('join-go')));
     await t.pumpAndSettle();
-    expect(find.byKey(const Key('quiz-step')), findsOneWidget);
+    // The quiz goes on inside the same card from the bottom.
+    expect(find.byKey(const Key('quiz-sheet')), findsOneWidget);
+    expect(find.byKey(const Key('join-sheet')), findsNothing);
+    expect(find.byKey(const Key('quiz-terms')), findsOneWidget);
+    await t.tap(find.byKey(const Key('sheet-close')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('quiz-sheet')), findsNothing);
   });
 
   testWidgets('admin: answers shown, helper switched on decides the waiting requests', (t) async {

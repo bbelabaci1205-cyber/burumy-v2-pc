@@ -12,6 +12,7 @@ import '../design/tokens.dart';
 import '../l10n/app_localizations.dart';
 import 'chat_row_actions.dart' show showInfoBanner;
 import 'common.dart' show paletteOf;
+import '../design/icons.dart';
 
 class CodeBlockView extends StatelessWidget {
   const CodeBlockView({super.key, required this.code, this.lang = '', required this.fg, required this.accent, this.inset = false, this.onCopied});
@@ -38,7 +39,7 @@ class CodeBlockView extends StatelessWidget {
     if (onCopied != null) {
       onCopied!(l.codeBlockCopied);
     } else {
-      showInfoBanner(context, l.codeBlockCopied, '', icon: CupertinoIcons.doc_on_doc_fill);
+      showInfoBanner(context, l.codeBlockCopied, '', icon: Ic.copy);
     }
   }
 
@@ -109,7 +110,7 @@ class CodeBlockView extends StatelessWidget {
                     padding: EdgeInsets.symmetric(horizontal: Tokens.space[2]),
                     minimumSize: const Size(44, 30),
                     onPressed: () => copy(context),
-                    child: Icon(CupertinoIcons.doc_on_doc, size: Tokens.codeCopy, color: head),
+                    child: Icon(Ic.copy, size: Tokens.codeCopy, color: head),
                   ),
                 ),
               ],

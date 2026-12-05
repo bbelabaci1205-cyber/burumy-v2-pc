@@ -14,12 +14,14 @@ import 'package:flutter/services.dart' show HapticFeedback;
 
 import '../core/app_state.dart';
 import '../core/backend.dart';
-import '../brand/brand.dart';
 import '../design/tokens.dart';
 import '../l10n/app_localizations.dart';
 import '../core/features.dart';
+import '../core/quiet_fold.dart';
 import 'chat_folders.dart';
+import 'chat_expand.dart';
 import 'chat_tables.dart';
+import 'quiet_fold_ui.dart' show toggleQuietFold;
 import 'chat_windows.dart';
 import 'chat_mute_sheet.dart';
 import 'chat_page.dart' show Veil, veilOf;
@@ -32,51 +34,48 @@ import 'ios_route.dart';
 import 'message_menu.dart';
 import 'message_sheets.dart';
 import 'stories.dart' show showStoryToast;
+import 'undo.dart';
 import 'wide.dart';
+import '../design/icons.dart';
 
-/// One chat waiting to be deleted (5 s to undo), shared by the list and
-/// the archive.
+/// Chats waiting to be deleted or left (5 s to undo). The list, the
+/// archive and 메시지 요청 hide them at once; the black capsule (see
+/// undo.dart) offers 되돌리기 on every screen. Also used when a chat is left
+/// from inside it (leave, block a stranger, decline a message request).
 class PendingDelete {
   PendingDelete._();
 
-  /// First chat waiting and the seconds left ([ids] has all of them).
-  static final notifier = ValueNotifier<(String, int)?>(null);
-  static List<String> ids = const [];
-  static Timer? _timer;
+  /// Every chat waiting right now.
+  static final notifier = ValueNotifier<Set<String>>(const {});
 
-  static bool has(String roomId) => notifier.value != null && ids.contains(roomId);
+  static bool has(String roomId) => notifier.value.contains(roomId);
 
-  static void start(AppState app, String roomId) => startMany(app, [roomId]);
+  /// [run] instead of a plain leave (e.g. block first); [text] for the capsule.
+  static void start(BuildContext context, String roomId, {Future<void> Function(String roomId)? run, String Function(L l, int left)? text}) =>
+      startMany(context, [roomId], run: run, text: text);
 
   /// Several chats at once (list edit mode), one undo for all.
-  static void startMany(AppState app, List<String> list) {
+  static void startMany(BuildContext context, List<String> list, {Future<void> Function(String roomId)? run, String Function(L l, int left)? text}) {
     if (list.isEmpty) return;
-    _timer?.cancel();
-    ids = List.of(list);
-    notifier.value = (list.first, 5);
-    _timer = Timer.periodic(const Duration(seconds: 1), (t) async {
-      final v = notifier.value;
-      if (v == null) return t.cancel();
-      if (v.$2 > 1) {
-        notifier.value = (v.$1, v.$2 - 1);
-        return;
-      }
-      t.cancel();
-      for (final id in ids) {
-        try {
-          await app.backend.leave(id);
-        } catch (_) {}
-      }
-      notifier.value = null;
-      ids = const [];
-      await app.refresh();
-    });
-  }
-
-  static void undo() {
-    _timer?.cancel();
-    notifier.value = null;
-    ids = const [];
+    final app = AppScope.read(context);
+    final l = L.of(context);
+    final words = text ?? (L l, int n) => l.deletingIn(n);
+    notifier.value = {...notifier.value, ...list};
+    void drop() => notifier.value = {...notifier.value}..removeAll(list);
+    Undo.later(
+      context,
+      (n) => words(l, n),
+      () async {
+        for (final id in list) {
+          try {
+            run != null ? await run(id) : await app.backend.leave(id);
+          } catch (_) {}
+        }
+        await app.refresh();
+        drop();
+      },
+      onUndo: drop,
+    );
   }
 }
 
@@ -105,7 +104,7 @@ Future<void> runChatAction(BuildContext context, ChatPreview chat, String what) 
     case 'hide':
       await app.setOn(hiddenKey(chat.roomId), true);
     case 'delete':
-      PendingDelete.start(app, chat.roomId);
+      PendingDelete.start(context, chat.roomId);
       return;
     default:
       return;
@@ -128,12 +127,12 @@ const swipeActions = ['read', 'pin', 'mute', 'archive', 'delete'];
   return switch (id) {
     'read' =>
       c.unread > 0
-          ? ('read', l.markRead, CupertinoIcons.chat_bubble_fill, Palette.tileBlue)
-          : ('unread', l.swipeUnread, CupertinoIcons.chat_bubble_fill, Palette.tileBlue),
-    'pin' => ('pin', c.pinned ? l.swipeUnpin : l.swipePin, c.pinned ? CupertinoIcons.pin_slash_fill : CupertinoIcons.pin_fill, p.tileGreen),
-    'mute' => ('mute', c.muted ? l.swipeUnmute : l.swipeMute, c.muted ? CupertinoIcons.bell_fill : CupertinoIcons.bell_slash_fill, Palette.tileOrange),
-    'archive' => ('archive', c.archived ? l.swipeUnarchive : l.swipeArchive, CupertinoIcons.archivebox_fill, Palette.tileGrey),
-    _ => ('delete', l.delete, CupertinoIcons.trash_fill, Palette.tileRed),
+          ? ('read', l.markRead, Ic.chat, Palette.tileBlue)
+          : ('unread', l.swipeUnread, Ic.chat, Palette.tileBlue),
+    'pin' => ('pin', c.pinned ? l.swipeUnpin : l.swipePin, c.pinned ? Ic.unpin : Ic.pin, p.tileGreen),
+    'mute' => ('mute', c.muted ? l.swipeUnmute : l.swipeMute, c.muted ? Ic.bell : Ic.bellOff, Palette.tileOrange),
+    'archive' => ('archive', c.archived ? l.swipeUnarchive : l.swipeArchive, Ic.archive, Palette.tileGrey),
+    _ => ('delete', l.delete, Ic.trash, Palette.tileRed),
   };
 }
 
@@ -344,7 +343,12 @@ class _SwipeRowState extends State<SwipeRow> with SingleTickerProviderStateMixin
         return GestureDetector(
           // PC app: the mouse drags a chat out into its own window instead
           // (and right-click has every action); fingers and pens still swipe.
-          supportedDevices: ChatWindows.supported ? {for (final k in PointerDeviceKind.values) if (k != PointerDeviceKind.mouse) k} : null,
+          supportedDevices: ChatWindows.supported
+              ? {
+                  for (final k in PointerDeviceKind.values)
+                    if (k != PointerDeviceKind.mouse) k,
+                }
+              : null,
           // Telegram (Eric 2026-11-25 "여기까지 당겨 줘"): the row can be pulled
           // almost all the way, leaving a side strip, and the capsule fills it.
           onHorizontalDragUpdate: (d) => move(d.delta.dx),
@@ -397,7 +401,7 @@ class _SwipeRowState extends State<SwipeRow> with SingleTickerProviderStateMixin
 
 /// Telegram-style black banner above the tab bar: an (i), a title and one
 /// line under it; goes away by itself.
-void showInfoBanner(BuildContext context, String title, String body, {IconData icon = CupertinoIcons.info_circle_fill}) {
+void showInfoBanner(BuildContext context, String title, String body, {IconData icon = Ic.info}) {
   final o = Overlay.of(context, rootOverlay: true);
   final e = OverlayEntry(
     builder: (c) => Positioned(
@@ -445,43 +449,6 @@ void showInfoBanner(BuildContext context, String title, String body, {IconData i
 const archiveInMenuPref = 'archive_in_menu';
 const storiesInMenuPref = 'stories_in_menu';
 
-/// Bar above the tab bar while a chat waits to be deleted.
-class DeleteUndoBar extends StatelessWidget {
-  const DeleteUndoBar({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final l = L.of(context);
-    return ValueListenableBuilder<(String, int)?>(
-      valueListenable: PendingDelete.notifier,
-      builder: (_, v, _) {
-        if (v == null) return const SizedBox.shrink();
-        return Container(
-          key: const Key('list-undo-bar'),
-          margin: EdgeInsets.symmetric(horizontal: Tokens.space[3]),
-          padding: EdgeInsets.fromLTRB(Tokens.space[3], Tokens.space[1], Tokens.space[1], Tokens.space[1]),
-          decoration: BoxDecoration(color: const Color(0xE6000000), borderRadius: BorderRadius.circular(Tokens.capsule)),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(l.deletingIn(v.$2), style: Tokens.preview.style.copyWith(color: const Color(0xFFFFFFFF))),
-              ),
-              CupertinoButton(
-                key: const Key('list-undo'),
-                padding: EdgeInsets.symmetric(horizontal: Tokens.space[2]),
-                minimumSize: const Size(0, 36),
-                onPressed: PendingDelete.undo,
-                // Light accent on the black toast; blue theme never shows green.
-                child: Text(l.undo, style: Tokens.body.style.copyWith(color: Brand.accent(paletteOf(context).family, Brightness.dark))),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-}
-
 /// Long press on a chat: a preview of its last messages on the chat's own
 /// background (nothing is marked read) and the v1 menu under it, icons on
 /// the left (Eric 2026-11-24).
@@ -506,7 +473,12 @@ class ChatPressMenu extends StatelessWidget {
     // 대화 테이블 (Eric 2026-11-28): phones only, its own block on top.
     final tableOk = Features.chatTables && !Wide.on;
     final onTable = tableOk && ChatTables.has(app, c.roomId);
-    final rows = (tableOk ? 12 : 11) + (ChatWindows.supported ? 1 : 0);
+    // 대화 펼치기 (Eric 2026-12-04): right under the table, same block.
+    final expandOk = ChatExpand.enabled;
+    final expanded = expandOk && ChatExpand.isOpen(app, c.roomId);
+    final quietOk = Features.quietFold && !saved;
+    final inQuiet = quietOk && QuietFold.on(app) && QuietFold.covers(app, c);
+    final rows = (tableOk ? 12 : 11) + (quietOk ? 1 : 0) + (expandOk ? 1 : 0) + (ChatWindows.supported ? 1 : 0);
     final room = mq.size.height - mq.padding.vertical - rows * 44 - Tokens.space[1] * 4 - Tokens.space[3] * 2;
     final peek = room.clamp(120.0, mq.size.height * 0.4);
     final pick = await showMessageMenu(
@@ -518,24 +490,30 @@ class ChatPressMenu extends StatelessWidget {
       iconsFirst: true,
       items: [
         // PC (Telegram Desktop's first item): this chat in a window of its own.
-        if (ChatWindows.supported) MenuItem('window', l.openInNewWindow, CupertinoIcons.macwindow),
+        if (ChatWindows.supported) MenuItem('window', l.openInNewWindow, Ic.window),
         if (tableOk)
           onTable
-              ? MenuItem('table-off', l.chatTableRemove, CupertinoIcons.rectangle_split_3x1, accent: true)
-              : MenuItem('table', l.chatTableAdd, CupertinoIcons.rectangle_split_3x1, accent: true, badge: l.chatTableNew),
+              ? MenuItem('table-off', l.chatTableRemove, Ic.columns, accent: true)
+              : MenuItem('table', l.chatTableAdd, Ic.columns, accent: true, badge: l.chatTableNew),
+        if (expandOk)
+          expanded
+              ? MenuItem('fold', l.chatFold, Ic.caretUp, accent: true)
+              : MenuItem('expand', l.chatExpand, Ic.caretUpDown, accent: true, badge: l.chatTableNew),
         c.unread > 0
-            ? MenuItem('read', l.markRead, CupertinoIcons.envelope_open, group: tableOk || ChatWindows.supported)
-            : MenuItem('unread', l.markUnread, CupertinoIcons.envelope, group: tableOk || ChatWindows.supported),
-        MenuItem('pin', c.pinned ? l.chatUnpin : l.chatPin, c.pinned ? CupertinoIcons.pin_slash : CupertinoIcons.pin),
-        MenuItem('mute', c.muted ? l.chatUnmute : l.chatMute, c.muted ? CupertinoIcons.bell : CupertinoIcons.bell_slash),
-        MenuItem('archive', c.archived ? l.chatUnarchive : l.chatArchive, CupertinoIcons.archivebox),
-        if (!saved) MenuItem('folder', l.addToFolder, CupertinoIcons.folder_badge_plus),
-        if (!saved) MenuItem('hide-room', hidden ? l.emergencyHideRoomOff : l.emergencyHideRoom, CupertinoIcons.lock, group: true),
-        if (!saved) MenuItem('delete-room', toDelete ? l.emergencyDeleteOff : l.emergencyDeleteRoom, CupertinoIcons.shield),
-        MenuItem('hide', l.hideFromList, CupertinoIcons.eye_slash),
-        if (c.isDirect && !saved && c.peer.isNotEmpty) MenuItem('block', blocked ? l.unblock : l.blockShort, CupertinoIcons.nosign),
-        MenuItem('clear', l.clearChat, CupertinoIcons.paintbrush),
-        MenuItem('delete', l.delete, CupertinoIcons.trash, danger: true),
+            ? MenuItem('read', l.markRead, Ic.mailOpen, group: tableOk || expandOk || ChatWindows.supported)
+            : MenuItem('unread', l.markUnread, Ic.mail, group: tableOk || expandOk || ChatWindows.supported),
+        MenuItem('pin', c.pinned ? l.chatUnpin : l.chatPin, c.pinned ? Ic.unpin : Ic.pin),
+        MenuItem('mute', c.muted ? l.chatUnmute : l.chatMute, c.muted ? Ic.bell : Ic.bellOff),
+        MenuItem('archive', c.archived ? l.chatUnarchive : l.chatArchive, Ic.archive),
+        // 조용한 목록 (Eric 2026-12-04): fold this chat at the list's bottom.
+        if (quietOk) MenuItem('quiet', inQuiet ? l.quietFoldRemove : l.quietFoldAdd, Ic.moon),
+        if (!saved) MenuItem('folder', l.addToFolder, Ic.folderAdd),
+        if (!saved) MenuItem('hide-room', hidden ? l.emergencyHideRoomOff : l.emergencyHideRoom, Ic.lock, group: true),
+        if (!saved) MenuItem('delete-room', toDelete ? l.emergencyDeleteOff : l.emergencyDeleteRoom, Ic.shield),
+        MenuItem('hide', l.hideFromList, Ic.eyeSlash),
+        if (c.isDirect && !saved && c.peer.isNotEmpty) MenuItem('block', blocked ? l.unblock : l.blockShort, Ic.block),
+        MenuItem('clear', l.clearChat, Ic.brush),
+        MenuItem('delete', l.delete, Ic.trash, danger: true),
       ],
     );
     if (pick == null || !context.mounted) return;
@@ -543,7 +521,12 @@ class ChatPressMenu extends StatelessWidget {
       case 'window':
         await ChatWindows.open(c.roomId, c.name);
       case 'table':
-        await ChatTables.add(context, c);
+        await ChatExpand.fold(app, c.roomId);
+        if (context.mounted) await ChatTables.add(context, c);
+      case 'expand':
+        await ChatExpand.expand(context, c);
+      case 'fold':
+        await ChatExpand.fold(app, c.roomId);
       case 'table-off':
         await ChatTables.remove(app, c.roomId);
       case 'hide-room' || 'delete-room':
@@ -554,6 +537,8 @@ class ChatPressMenu extends StatelessWidget {
         if (!context.mounted) return;
         final on = pick == 'hide-room' ? !hidden : !toDelete;
         showStoryToast(context, pick == 'hide-room' ? (on ? l.emergencyHidden : l.emergencyUnhidden) : (on ? l.emergencyRoomMarked : l.emergencyUnmarked));
+      case 'quiet':
+        await toggleQuietFold(context, c);
       case 'mute':
         await openMuteSheet(context, c.roomId, muted: c.muted);
       case 'block':
@@ -577,8 +562,7 @@ class ChatPressMenu extends StatelessWidget {
             cancelButton: CupertinoActionSheetAction(onPressed: () => Navigator.pop(x), child: Text(l.cancel)),
           ),
         );
-        if (ok == true) await app.setPref('cleared:${c.roomId}', '${DateTime.now().millisecondsSinceEpoch}');
-        await app.refresh();
+        if (ok == true && context.mounted) await clearChatWithUndo(context, c.roomId);
       default:
         if (context.mounted) await runChatAction(context, c, pick);
     }

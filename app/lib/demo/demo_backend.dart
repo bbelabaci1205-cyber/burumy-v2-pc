@@ -18,6 +18,8 @@ import 'package:burumy/core/trust.dart';
 /// The app lock is one for the whole phone, shared by every account.
 class FakeLock {
   String? normalPw, hidePw, deletePw, accountPw;
+  /// Sealed notes by password (a new password starts empty).
+  final notes = <String, String>{};
   int fails = 0;
   int wipeN = 10;
 }
@@ -64,7 +66,11 @@ class FakeBackend implements Backend {
   }
 
   @override
-  Future<void> sync({Duration wait = const Duration(seconds: 25)}) => Completer<void>().future; // never: no live server in tests
+  Future<void> sync({Duration wait = const Duration(seconds: 25)}) =>
+      syncReturns ? Future.value() : Completer<void>().future; // never: no live server in tests
+
+  /// Tests: sync comes back at once (a wake-up round).
+  bool syncReturns = false;
 
   @override
   Future<List<ChatPreview>> chats() async {
@@ -575,11 +581,41 @@ class FakeBackend implements Backend {
         ? 'account'
         : null;
     fails = r == null ? fails + 1 : 0;
+    _note = r == null ? '' : lk.notes[password] ?? '';
     if (r == null && fails >= wipeN) {
       fails = 0;
       await eraseEverything();
     }
     return r;
+  }
+
+  String _note = '';
+  @override
+  String takeLockNote() {
+    final n = _note;
+    _note = '';
+    return n;
+  }
+
+  @override
+  Future<void> setLockNote(String password, String role, String note) async {
+    final ok = switch (role) {
+      'hide' => password == hidePw,
+      'account' => password == accountPw,
+      'delete' => password == deletePw,
+      _ => false,
+    };
+    if (!ok) throw StateError('wrong');
+    lk.notes[password] = note;
+  }
+
+  /// Account password: this demo account is gone from the phone (the
+  /// friends' side is not simulated).
+  bool quietClosed = false;
+  @override
+  Future<void> quietClose({bool fast = false}) async {
+    quietClosed = true;
+    _me = null;
   }
 
   int get wipeN => lk.wipeN;
@@ -624,6 +660,11 @@ class FakeBackend implements Backend {
   final appeals = <String>[];
   @override
   Future<Suspension?> suspension() async => paused ?? const Suspension();
+
+  /// The operator's notice on top of the chat list (null = none).
+  ServiceNotice? notice;
+  @override
+  Future<ServiceNotice?> serviceNotice() async => notice;
   @override
   Future<void> appeal(String text) async {
     final p = paused;
@@ -695,8 +736,16 @@ class FakeBackend implements Backend {
   @override
   Future<void> dropBlob(String name) async => savedBlobs.remove(name);
 
+  /// Log-in copies by kind (0 normal, 1 hide, 2 delete, 3 account).
+  final loginCopies = <int, String>{};
   @override
-  Future<void> setLoginPassword(int kind, String? password) async {}
+  Future<void> setLoginPassword(int kind, String? password) async {
+    if (password == null) {
+      loginCopies.remove(kind);
+    } else {
+      loginCopies[kind] = password;
+    }
+  }
 
   @override
   Future<bool?> loginPasswordIs(String password) async => null;
@@ -715,7 +764,14 @@ class FakeBackend implements Backend {
   @override
   Future<List<String>> myPcs() async => const [];
   @override
-  (bool, bool) takePcOrders() => (false, false);
+  (bool, bool) takePcOrders() {
+    final u = unlinkOrder;
+    unlinkOrder = false;
+    return (false, u);
+  }
+
+  /// Tests: my phone's "this account is closed" order is waiting.
+  bool unlinkOrder = false;
 
   @override
   Future<List<String>> takeEraseNotices() async {
@@ -734,6 +790,13 @@ class FakeBackend implements Backend {
   Future<void> setExtraPassword(String normal, String role, String? password) async {
     if (normal != normalPw) throw StateError('wrong');
     if (password != null && [normalPw, hidePw, deletePw, accountPw].contains(password)) throw StateError('used');
+    // A new password starts with nothing chosen (its note is new).
+    final old = switch (role) {
+      'hide' => hidePw,
+      'account' => accountPw,
+      _ => deletePw,
+    };
+    if (old != null) lk.notes.remove(old);
     switch (role) {
       case 'hide':
         hidePw = password;
@@ -2073,13 +2136,20 @@ class FakeBackend implements Backend {
     return links.entries.where((e) => e.value.kind == kind && e.value.code == c).firstOrNull?.key;
   }
 
+  /// Look-only demo: a helper account decides (Matrix); tests and shots of
+  /// the new engine's look set it.
   @override
-  Future<List<GateQuestion>?> gateQuestions(String kind, String code) async {
+  bool gateOnPhones = false;
+
+  @override
+  Future<GateIntro?> gateQuestions(String kind, String code) async {
     final id = _linkRoom(kind, code);
     final cfg = id == null ? null : roomConfigs[id];
-    if (cfg == null || !GateSettings.from(cfg).on) return null;
-    final qs = GateQuestion.listFrom(cfg);
-    return qs.isEmpty ? null : [for (final q in qs) GateQuestion(q: q.q, choices: q.choices)];
+    final g = cfg == null ? null : GateSettings.from(cfg);
+    if (g == null || !g.on) return null;
+    final qs = GateQuestion.listFrom(cfg!);
+    final r = GateIntro(questions: [for (final q in qs) GateQuestion(q: q.q, choices: q.choices)], terms: g.terms.trim());
+    return r.empty ? null : r;
   }
 
   @override

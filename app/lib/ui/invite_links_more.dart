@@ -33,6 +33,7 @@ import 'ios_route.dart';
 import 'login_safety_ui.dart' show showUndoCountdown;
 import 'poster.dart';
 import 'settings_kit.dart';
+import '../design/icons.dart';
 
 /// The colour of a link's state (iOS system colours by meaning).
 Color linkStateColor(BuildContext context, String state) => switch (state) {
@@ -67,7 +68,7 @@ class LinkRing extends StatelessWidget {
             width: size - Tokens.linkRingGap * 2,
             height: size - Tokens.linkRingGap * 2,
             decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-            child: const Icon(CupertinoIcons.link, size: Tokens.tileGlyph, color: Color(0xFFFFFFFF)),
+            child: Icon(Ic.solid(Ic.link), size: Tokens.tileGlyph, color: const Color(0xFFFFFFFF)),
           ),
         ),
       ),
@@ -215,7 +216,7 @@ class _ExtraLinksSectionState extends State<ExtraLinksSection> {
         group(context, header: l.invMoreHeader, footer: l.invMoreInfo, [
           IosTile(
             key: const Key('inv-new'),
-            leading: Icon(CupertinoIcons.add, color: p.accent),
+            leading: Icon(Ic.plus, color: p.accent),
             title: Text(l.invNew, style: TextStyle(color: p.accent)),
             onTap: () => open(InviteLinkEditPage(roomId: widget.roomId, approval: widget.approval)),
           ),
@@ -492,7 +493,7 @@ class _InviteLinkDetailPageState extends State<InviteLinkDetailPage> {
             NavRow(
               key: const Key('inv-poster'),
               color: Palette.tilePurple,
-              icon: CupertinoIcons.qrcode,
+              icon: Ic.qrCode,
               title: l.posterMake,
               onTap: () => Navigator.of(context).push(
                 IosPageRoute(
@@ -503,7 +504,7 @@ class _InviteLinkDetailPageState extends State<InviteLinkDetailPage> {
             NavRow(
               key: const Key('inv-edit'),
               color: Palette.tileBlue,
-              icon: CupertinoIcons.pencil,
+              icon: Ic.pencil,
               title: l.invEditTitle,
               onTap: () async {
                 await Navigator.of(context).push(

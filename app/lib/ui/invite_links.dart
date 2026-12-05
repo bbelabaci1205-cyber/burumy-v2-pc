@@ -25,9 +25,10 @@ import 'ios.dart';
 import 'ios_route.dart';
 import 'invite_links_more.dart';
 import 'join_gate_pages.dart';
+import 'join_quiz_page.dart' show JoinSheetTop, showJoinSheet;
 import 'poster.dart';
 import 'settings_kit.dart';
-import 'wide.dart';
+import '../design/icons.dart';
 
 /// The full link text for a room's link ("" for none).
 String roomLinkText(RoomLink link, {String name = '', bool channel = false}) => switch (link.kind) {
@@ -325,7 +326,7 @@ class _InviteLinkPageState extends State<InviteLinkPage> {
     Widget pick(String v, String label) => IosTile(
       key: Key('link-kind-$v'),
       title: Text(label),
-      trailing: mode == v ? Icon(CupertinoIcons.check_mark, color: p.accent, size: 20) : null,
+      trailing: mode == v ? Icon(Ic.check, color: p.accent, size: 20) : null,
       onTap: () => setState(() {
         mode = v;
         failed = null;
@@ -377,7 +378,7 @@ class _InviteLinkPageState extends State<InviteLinkPage> {
                 ExtraLinksSection(roomId: widget.roomId, name: widget.name, isChannel: widget.isChannel, approval: link.approval),
               group(context, footer: l.linkApprovalInfo, [
                 IosTile(
-                  leading: iconTile(Palette.tileOrange, CupertinoIcons.person_crop_circle_badge_checkmark),
+                  leading: iconTile(Palette.tileOrange, Ic.personCheck),
                   title: Text(l.linkApproval),
                   trailing: IosSwitch(key: const Key('link-approval'), value: link.approval, activeTrackColor: p.accent, onChanged: setApproval),
                 ),
@@ -385,11 +386,15 @@ class _InviteLinkPageState extends State<InviteLinkPage> {
                   NavRow(
                     key: const Key('link-gate'),
                     color: p.tileGreen,
-                    icon: CupertinoIcons.person_crop_circle_badge_checkmark,
+                    icon: Ic.personCheck,
                     title: l.gateTitle,
                     value: gateOn ? l.stateOn : l.stateOff,
                     onTap: () async {
-                      await Navigator.of(context).push(IosPageRoute(builder: (_) => GatePage(roomId: widget.roomId)));
+                      await Navigator.of(context).push(
+                        IosPageRoute(
+                          builder: (_) => GatePage(roomId: widget.roomId, name: widget.name),
+                        ),
+                      );
                       final cfg = await b.roomConfig(widget.roomId);
                       final n = (await b.joinRequests(widget.roomId)).length;
                       if (mounted) {
@@ -404,7 +409,7 @@ class _InviteLinkPageState extends State<InviteLinkPage> {
                   NavRow(
                     key: const Key('link-requests'),
                     color: Palette.tileBlue,
-                    icon: CupertinoIcons.person_2_fill,
+                    icon: Ic.people,
                     title: l.joinRequests,
                     value: '$requests',
                     onTap: () async {
@@ -419,7 +424,7 @@ class _InviteLinkPageState extends State<InviteLinkPage> {
                   NavRow(
                     key: const Key('link-poster'),
                     color: Palette.tilePurple,
-                    icon: CupertinoIcons.qrcode,
+                    icon: Ic.qrCode,
                     title: l.posterMake,
                     onTap: () => Navigator.of(context).push(
                       IosPageRoute(
@@ -431,7 +436,7 @@ class _InviteLinkPageState extends State<InviteLinkPage> {
               if (widget.isChannel)
                 group(context, footer: link.public ? l.webPageInfo : l.webPageNeedsPublic, [
                   IosTile(
-                    leading: iconTile(Palette.tileCyan, CupertinoIcons.globe),
+                    leading: iconTile(Palette.tileCyan, Ic.globe),
                     title: Text(l.webPage),
                     trailing: IosSwitch(
                       key: const Key('link-web'),
@@ -580,11 +585,19 @@ class _JoinRequestsPageState extends State<JoinRequestsPage> {
 }
 
 /// Opens what a link shows; returns true when the person came in.
-Future<void> openJoinLink(BuildContext context, LinkTarget target) => openSheet<void>(context, (_) => JoinLinkPage(target: target));
+/// A card from the bottom (Eric 12-05): the link's summary, and the join
+/// quiz goes on inside the same card.
+Future<void> openJoinLink(BuildContext context, LinkTarget target) => showJoinSheet<void>(context, JoinLinkPage(target: target, sheet: true));
 
 class JoinLinkPage extends StatefulWidget {
-  const JoinLinkPage({super.key, required this.target});
+  const JoinLinkPage({super.key, required this.target, this.sheet = false});
   final LinkTarget target;
+
+  /// Drawn inside [JoinSheet]; the quiz then continues in place.
+  final bool sheet;
+
+  /// The sheet's height while the link loads.
+  static const loadingHeight = 220.0;
 
   @override
   State<JoinLinkPage> createState() => _JoinLinkPageState();
@@ -593,12 +606,15 @@ class JoinLinkPage extends StatefulWidget {
 class _JoinLinkPageState extends State<JoinLinkPage> {
   LinkPeek? peek;
 
-  /// The room's join questions (its helper is on); null = none.
-  List<GateQuestion>? questions;
+  /// The room's rules and join questions (its helper is on); null = none.
+  GateIntro? questions;
   bool loading = true;
   bool missing = false;
   bool asked = false;
   bool busy = false;
+
+  /// In the sheet: the quiz is showing in place of the summary.
+  bool quiz = false;
 
   /// Our server turned the link down: "ended", "full" or "revoked".
   String? refused;
@@ -645,13 +661,25 @@ class _JoinLinkPageState extends State<JoinLinkPage> {
       await openChat(context, peek!.roomId, name);
       return;
     }
+    if (questions != null && widget.sheet) {
+      setState(() => quiz = true);
+      return;
+    }
     if (questions != null) {
       final title = name;
       final root = Navigator.of(context, rootNavigator: true);
       nav.pop();
       await root.push(
         IosPageRoute(
-          builder: (_) => JoinQuizPage(kind: widget.target.kind, code: widget.target.code, name: title, channel: channel, questions: questions!),
+          builder: (_) => JoinQuizPage(
+            kind: widget.target.kind,
+            code: widget.target.code,
+            name: title,
+            channel: channel,
+            questions: questions!.questions,
+            terms: questions!.terms,
+            photo: peek?.photo,
+          ),
         ),
       );
       return;
@@ -698,12 +726,123 @@ class _JoinLinkPageState extends State<JoinLinkPage> {
     final button = peek?.joined == true
         ? l.open
         : questions != null
-        ? l.gateAnswerAndAsk
+        ? (questions!.questions.isEmpty ? l.jqTermsGo : l.jqGo)
         : approval
         ? l.joinAsk
         : channel
         ? l.joinSubscribe
         : l.joinGroup;
+    final info = <Widget>[
+      SizedBox(height: Tokens.space[4]),
+      Center(
+        child: Avatar(key: const Key('join-avatar'), name: name, size: Tokens.infoAvatar, squircle: true, channel: channel, photo: peek?.photo),
+      ),
+      SizedBox(height: Tokens.space[3]),
+      Text(
+        name,
+        key: const Key('join-name'),
+        textAlign: TextAlign.center,
+        style: Tokens.cardTitle.style.copyWith(color: p.label),
+      ),
+      SizedBox(height: Tokens.nameToSub),
+      Text(
+        missing
+            ? switch (refused) {
+                'ended' => l.joinLinkEnded,
+                'full' => l.joinLinkFull,
+                _ => l.joinNotFound,
+              }
+            : [kind, ?count].join(' · '),
+        key: const Key('join-kind'),
+        textAlign: TextAlign.center,
+        style: Tokens.preview.style.copyWith(color: missing ? Palette.tileRed : p.secondaryLabel),
+      ),
+      if ((peek?.about ?? '').isNotEmpty) ...[
+        SizedBox(height: Tokens.space[3]),
+        Text(
+          peek!.about,
+          key: const Key('join-about'),
+          textAlign: TextAlign.center,
+          style: Tokens.body.style.copyWith(color: p.label),
+        ),
+      ],
+      if (private && !missing) ...[
+        SizedBox(height: Tokens.space[3]),
+        Text(
+          l.joinPrivateNote,
+          textAlign: TextAlign.center,
+          style: Tokens.caption.style.copyWith(color: p.secondaryLabel),
+        ),
+      ],
+      if (asked) ...[
+        SizedBox(height: Tokens.space[3]),
+        Text(
+          l.joinAsked,
+          key: const Key('join-asked'),
+          textAlign: TextAlign.center,
+          style: Tokens.preview.style.copyWith(color: p.accent),
+        ),
+      ],
+    ];
+    final goButton = !missing && !asked
+        ? Padding(
+            padding: EdgeInsets.fromLTRB(Tokens.space[3], Tokens.space[1], Tokens.space[3], Tokens.space[2]),
+            child: CupertinoButton.filled(
+              key: const Key('join-go'),
+              borderRadius: BorderRadius.circular(Tokens.capsule),
+              onPressed: busy ? null : go,
+              child: SizedBox(
+                width: double.infinity,
+                child: busy
+                    ? CupertinoActivityIndicator(color: p.onAccent)
+                    : Text(
+                        button,
+                        textAlign: TextAlign.center,
+                        style: Tokens.body.style.copyWith(color: p.onAccent, fontWeight: FontWeight.w600),
+                      ),
+              ),
+            ),
+          )
+        : null;
+    if (widget.sheet) {
+      if (quiz) {
+        return JoinQuizPage(
+          key: const Key('join-quiz'),
+          kind: widget.target.kind,
+          code: widget.target.code,
+          name: name,
+          channel: channel,
+          questions: questions!.questions,
+          terms: questions!.terms,
+          photo: peek?.photo,
+          sheet: true,
+        );
+      }
+      return Column(
+        key: const Key('join-sheet'),
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const JoinSheetTop(),
+          if (loading)
+            const SizedBox(
+              height: JoinLinkPage.loadingHeight,
+              child: Center(child: CupertinoActivityIndicator()),
+            )
+          else ...[
+            Flexible(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.symmetric(horizontal: Tokens.space[4]),
+                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: info),
+              ),
+            ),
+            SizedBox(height: Tokens.space[4]),
+            ?goButton,
+            if (goButton == null) SizedBox(height: Tokens.space[2]),
+          ],
+        ],
+      );
+    }
     return CupertinoPageScaffold(
       backgroundColor: p.background,
       navigationBar: GlassTopBar.nav(leading: const GlassBack(close: true), backgroundColor: p.background, border: null),
@@ -715,86 +854,10 @@ class _JoinLinkPageState extends State<JoinLinkPage> {
                   Expanded(
                     child: ListView(
                       padding: EdgeInsets.symmetric(horizontal: Tokens.space[4]),
-                      children: [
-                        SizedBox(height: Tokens.space[4]),
-                        Center(
-                          child: Avatar(
-                            key: const Key('join-avatar'),
-                            name: name,
-                            size: Tokens.infoAvatar,
-                            squircle: true,
-                            channel: channel,
-                            photo: peek?.photo,
-                          ),
-                        ),
-                        SizedBox(height: Tokens.space[3]),
-                        Text(
-                          name,
-                          key: const Key('join-name'),
-                          textAlign: TextAlign.center,
-                          style: Tokens.cardTitle.style.copyWith(color: p.label),
-                        ),
-                        SizedBox(height: Tokens.nameToSub),
-                        Text(
-                          missing
-                              ? switch (refused) {
-                                  'ended' => l.joinLinkEnded,
-                                  'full' => l.joinLinkFull,
-                                  _ => l.joinNotFound,
-                                }
-                              : [kind, ?count].join(' · '),
-                          key: const Key('join-kind'),
-                          textAlign: TextAlign.center,
-                          style: Tokens.preview.style.copyWith(color: missing ? Palette.tileRed : p.secondaryLabel),
-                        ),
-                        if ((peek?.about ?? '').isNotEmpty) ...[
-                          SizedBox(height: Tokens.space[3]),
-                          Text(
-                            peek!.about,
-                            key: const Key('join-about'),
-                            textAlign: TextAlign.center,
-                            style: Tokens.body.style.copyWith(color: p.label),
-                          ),
-                        ],
-                        if (private && !missing) ...[
-                          SizedBox(height: Tokens.space[3]),
-                          Text(
-                            l.joinPrivateNote,
-                            textAlign: TextAlign.center,
-                            style: Tokens.caption.style.copyWith(color: p.secondaryLabel),
-                          ),
-                        ],
-                        if (asked) ...[
-                          SizedBox(height: Tokens.space[3]),
-                          Text(
-                            l.joinAsked,
-                            key: const Key('join-asked'),
-                            textAlign: TextAlign.center,
-                            style: Tokens.preview.style.copyWith(color: p.accent),
-                          ),
-                        ],
-                      ],
+                      children: info,
                     ),
                   ),
-                  if (!missing && !asked)
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(Tokens.space[3], Tokens.space[1], Tokens.space[3], Tokens.space[2]),
-                      child: CupertinoButton.filled(
-                        key: const Key('join-go'),
-                        borderRadius: BorderRadius.circular(Tokens.capsule),
-                        onPressed: busy ? null : go,
-                        child: SizedBox(
-                          width: double.infinity,
-                          child: busy
-                              ? CupertinoActivityIndicator(color: p.onAccent)
-                              : Text(
-                                  button,
-                                  textAlign: TextAlign.center,
-                                  style: Tokens.body.style.copyWith(color: p.onAccent, fontWeight: FontWeight.w600),
-                                ),
-                        ),
-                      ),
-                    ),
+                  ?goButton,
                 ],
               ),
       ),

@@ -44,14 +44,16 @@ void main() {
     await t.pumpAndSettle();
     expect(fake.wipeN, 5);
 
-    // Locked: wrong, wrong (warning: 3 left), wrong, wrong, wrong = erased.
+    // Locked: the count stays hidden (Eric 12-03); only before the last
+    // try a warning shows. Five wrong = erased.
     await state.checkLock();
     await t.pumpAndSettle();
     for (var i = 1; i <= 5; i++) {
       await t.enterText(find.byKey(const Key('lock-password')), 'guess$i-xx');
       await t.tap(find.byKey(const Key('lock-open')));
       await t.pumpAndSettle();
-      if (i == 2) expect(find.text('3번 더 틀리면 모든 대화가 지워져요'), findsOneWidget);
+      if (i < 4) expect(find.textContaining('틀리면 모든 대화가 지워져요'), findsNothing);
+      if (i == 4) expect(find.text('한 번 더 틀리면 모든 대화가 지워져요'), findsOneWidget);
     }
     expect(fake.wiped, 1);
     expect(fake.rooms, isEmpty);

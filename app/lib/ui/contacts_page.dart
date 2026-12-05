@@ -12,6 +12,8 @@ import 'chat_page.dart';
 import 'common.dart';
 import 'ios.dart';
 import 'room_rules_pages.dart';
+import 'undo.dart';
+import '../design/icons.dart';
 
 class ContactsPage extends StatefulWidget {
   const ContactsPage({super.key});
@@ -99,8 +101,14 @@ class _ContactsPageState extends State<ContactsPage> {
       ),
     );
     if (ok == true) {
-      await state!.removeContact(person.userId);
+      final s = state!;
+      await s.removeContact(person.userId);
       await load();
+      if (!mounted) return;
+      Undo.done(context, l.undoContactRemoved, () async {
+        await s.removeContact(person.userId, removed: false);
+        if (mounted) await load();
+      });
     }
   }
 
@@ -121,7 +129,7 @@ class _ContactsPageState extends State<ContactsPage> {
           SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsets.fromLTRB(Tokens.space[3], 0, Tokens.space[3], Tokens.space[1]),
-              child: CupertinoSearchTextField(
+              child: CupertinoSearchTextField(prefixIcon: const Icon(Ic.search), suffixIcon: const Icon(Ic.clear), 
                 borderRadius: const BorderRadius.all(Radius.circular(18)),
                 key: const Key('people-search'),
                 placeholder: l.searchById,

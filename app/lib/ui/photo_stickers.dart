@@ -16,6 +16,7 @@ import '../stickers/catalog.dart';
 import 'ai_age_ui.dart';
 import 'common.dart';
 import 'sticker_panel.dart';
+import '../design/icons.dart';
 
 /// One thing on the photo. [at] = centre as a fraction of the picture.
 class PhotoSticker {
@@ -138,7 +139,7 @@ Future<PhotoSticker?> pickPhotoSticker(BuildContext context) async {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(CupertinoIcons.scissors, size: Tokens.listIcon, color: paletteOf(c).accent),
+                    Icon(Ic.scissors, size: Tokens.listIcon, color: paletteOf(c).accent),
                     SizedBox(width: Tokens.space[0]),
                     Text(L.of(c).stkPhotoCut, style: Tokens.preview.style.copyWith(color: paletteOf(c).label)),
                   ],

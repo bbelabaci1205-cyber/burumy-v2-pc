@@ -55,6 +55,15 @@ class DemoAi implements AiEngine {
     if (rules.startsWith('You summarize a web article')) return demoPostSummary(text, rules.contains('Korean'));
     // AI 친구 (우리식): the web has no phone AI; fixed friendly answers.
     if (rules.startsWith('You are the Burumy AI friend')) return demoFriendReply(text, rules.contains('Korean'));
+    // 설정 검색 AI (2026-12-05): the web has no phone AI; point at the top hit.
+    if (rules.startsWith('You help people find settings')) {
+      final first = RegExp(r'^0\. (.+?) \((.*)\)$', multiLine: true).firstMatch(rules);
+      if (first == null) return 'PICK: none';
+      final ko = RegExp(r'[가-힣]').hasMatch(text);
+      return ko
+          ? '${first[2]}의 ${first[1]}에서 바꿀 수 있어요. (미리보기: 진짜 앱에서는 폰 안의 AI가 답해요)\nPICK: 0'
+          : 'Try ${first[1]} in ${first[2]}. (Preview: the real app asks the AI on your phone)\nPICK: 0';
+    }
     if (rules.startsWith('You summarize unread chat messages')) {
       return rules.contains('Korean')
           ? '• 토요일 오후 2시 홍대입구역 9번 출구에서 만나요\n• 회비는 2만 원, 총무 지수에게 금요일까지 보내기\n• 지훈은 30분 늦어요\n• 비 오면 실내 볼링장으로 바꿔요'

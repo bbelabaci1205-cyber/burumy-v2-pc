@@ -5,7 +5,7 @@
 // engine (assets/licenses/rust.txt, made by scripts/make_rust_notices.sh
 // with cargo-about), Google ML Kit on Android, MET Norway weather data and
 // Meta's PDQ picture fingerprint (our safety server), PDFium (PDF view),
-// Noto Animated Emoji (CC BY 4.0, 움직이는 큰 이모지).
+// Fluent Emoji Flat + 3D (MIT, the app's emoji, assets/licenses/fluent-emoji.txt).
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
@@ -45,14 +45,6 @@ const pdfiumNotice =
     'libjpeg-turbo, libpng, zlib, OpenJPEG and LittleCMS under their own permissive licences.\n\n'
     'https://pdfium.googlesource.com/pdfium/+/main/LICENSE';
 
-/// 움직이는 큰 이모지: Google's Noto Animated Emoji, used unchanged.
-const notoAnimatedNotice =
-    'Animated emoji: Noto Animated Emoji by Google, licensed under the Creative Commons Attribution 4.0 '
-    'International licence (CC BY 4.0): https://creativecommons.org/licenses/by/4.0/\n\n'
-    'Used unchanged (40 of them, played when an emoji is sent on its own). Burumy is not made by or connected '
-    'with Google.\n\n'
-    'Source: https://googlefonts.github.io/noto-emoji-animation/';
-
 bool _done = false;
 
 /// Adds the notices above to Flutter's licence list (once).
@@ -67,9 +59,14 @@ Stream<LicenseEntry> _extra() async* {
   yield const LicenseEntryWithLineBreaks(['Google ML Kit (Android)'], mlKitNotice);
   yield const LicenseEntryWithLineBreaks(['PDQ (Meta)'], pdqNotice);
   yield const LicenseEntryWithLineBreaks(['PDFium'], pdfiumNotice);
-  yield const LicenseEntryWithLineBreaks(['Noto Animated Emoji (Google)'], notoAnimatedNotice);
+  try {
+    yield LicenseEntryWithLineBreaks(['Fluent Emoji (Microsoft)'], await rootBundle.loadString('assets/licenses/fluent-emoji.txt'));
+  } catch (_) {}
   try {
     yield LicenseEntryWithLineBreaks(['Pretendard'], await rootBundle.loadString('assets/fonts/Pretendard-OFL.txt'));
+  } catch (_) {}
+  try {
+    yield LicenseEntryWithLineBreaks(['Phosphor Icons'], await rootBundle.loadString('assets/fonts/Phosphor-LICENSE.txt'));
   } catch (_) {}
   try {
     for (final e in parseRustNotices(await rootBundle.loadString('assets/licenses/rust.txt'))) {

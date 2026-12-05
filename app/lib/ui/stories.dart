@@ -34,6 +34,7 @@ import 'story_more.dart';
 import 'story_stickers.dart';
 import 'story_video.dart';
 import 'wide.dart';
+import '../design/icons.dart';
 
 /// Story ids I have watched (this device only).
 Set<String> seenStories(AppState s) {
@@ -216,7 +217,7 @@ class StoriesBar extends StatelessWidget {
                         shape: BoxShape.circle,
                         border: Border.all(color: p.list, width: 2),
                       ),
-                      child: Icon(CupertinoIcons.plus, size: 13, color: p.onAccent),
+                      child: Icon(Ic.plus, size: 13, color: p.onAccent),
                     ),
                   ),
               ],
@@ -261,7 +262,7 @@ class StoriesBar extends StatelessWidget {
                 padding: const EdgeInsets.all(2), // same outer size as the friends' rings (검수 11-28)
                 child: Container(
                   decoration: BoxDecoration(color: p.incoming, shape: BoxShape.circle),
-                  child: Icon(CupertinoIcons.square_grid_2x2, color: p.accent, size: 26),
+                  child: Icon(Ic.grid, color: p.accent, size: 26),
                 ),
               ),
               label: l.feedTitle,
@@ -589,7 +590,7 @@ class _StoryViewerState extends State<StoryViewer> with SingleTickerProviderStat
                   child: FutureBuilder<List<int>>(
                     future: bytes,
                     builder: (_, b) => !b.hasData || b.data!.isEmpty
-                        ? Center(child: Icon(x.kind == 'video' ? CupertinoIcons.play_circle : CupertinoIcons.photo, color: white, size: 56))
+                        ? Center(child: Icon(x.kind == 'video' ? Ic.playCircleLine : Ic.image, color: white, size: 56))
                         : x.kind == 'video'
                         // The cover (tip 468) shows until the video plays.
                         ? Stack(
@@ -814,7 +815,7 @@ class _StoryViewerState extends State<StoryViewer> with SingleTickerProviderStat
                               button: true,
                               child: const Padding(
                                 padding: EdgeInsets.all(8),
-                                child: Icon(CupertinoIcons.ellipsis, color: white, size: 24),
+                                child: Icon(Ic.more, color: white, size: 24),
                               ),
                             ),
                           ),
@@ -826,7 +827,7 @@ class _StoryViewerState extends State<StoryViewer> with SingleTickerProviderStat
                                   onTap: () => Navigator.of(context).maybePop(),
                                   child: const Padding(
                                     padding: EdgeInsets.all(8),
-                                    child: Icon(CupertinoIcons.xmark, color: white, size: 24),
+                                    child: Icon(Ic.close, color: white, size: 24),
                                   ),
                                 ),
                         ),
@@ -858,7 +859,7 @@ class _StoryViewerState extends State<StoryViewer> with SingleTickerProviderStat
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    const Icon(CupertinoIcons.chat_bubble_2_fill, color: white, size: Tokens.listIconSmall),
+                                    const Icon(Ic.chatsOn, color: white, size: Tokens.listIconSmall),
                                     SizedBox(width: Tokens.space[1]),
                                     Text(
                                       l.skGroupOpen,
@@ -904,7 +905,7 @@ class _StoryViewerState extends State<StoryViewer> with SingleTickerProviderStat
                           GestureDetector(
                             key: const Key('story-like'),
                             onTap: () => sendReply('❤️'),
-                            child: const Icon(CupertinoIcons.heart, color: white, size: 28),
+                            child: const Icon(Ic.heart, color: white, size: 28),
                           ),
                         ],
                       ),
@@ -1246,7 +1247,7 @@ class _StoryComposerState extends State<StoryComposer> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(CupertinoIcons.camera, color: white, size: 56),
+                          const Icon(Ic.camera, color: white, size: 56),
                           SizedBox(height: Tokens.space[2]),
                           Text(
                             l.storyHint,
@@ -1361,7 +1362,7 @@ class _StoryComposerState extends State<StoryComposer> {
               child: GlassCircle(
                 key: const Key('story-composer-close'),
                 onTap: () => Navigator.of(context).maybePop(),
-                child: Icon(f == null || e != null ? CupertinoIcons.xmark : CupertinoIcons.chevron_back, color: white, size: 22),
+                child: Icon(f == null || e != null ? Ic.close : Ic.back, color: white, size: 22),
               ),
             ),
           // Bottom: gallery, shutter, flip-free camera button / share.
@@ -1380,7 +1381,7 @@ class _StoryComposerState extends State<StoryComposer> {
                       GlassCircle(
                         key: const Key('story-gallery'),
                         onTap: () => pick(ImageSource.gallery),
-                        child: const Icon(CupertinoIcons.photo_on_rectangle, color: white, size: 22),
+                        child: const Icon(Ic.images, color: white, size: 22),
                       ),
                       const Spacer(),
                     ] else ...[
@@ -1388,7 +1389,7 @@ class _StoryComposerState extends State<StoryComposer> {
                       if (group)
                         _Pill(
                           key: const Key('story-group'),
-                          icon: CupertinoIcons.person_3_fill,
+                          icon: Ic.group,
                           text: widget.roomName.isEmpty ? l.skGroupStory : widget.roomName,
                           onTap: () {},
                         )
@@ -1399,9 +1400,9 @@ class _StoryComposerState extends State<StoryComposer> {
                           child: _Pill(
                             key: const Key('story-audience'),
                             icon: switch (audience.mode) {
-                              'close' => CupertinoIcons.star_fill,
-                              'group' => CupertinoIcons.person_3_fill,
-                              _ => CupertinoIcons.person_2_fill,
+                              'close' => Ic.star,
+                              'group' => Ic.group,
+                              _ => Ic.people,
                             },
                             text: audience.label(l),
                             onTap: () async {
@@ -1414,7 +1415,7 @@ class _StoryComposerState extends State<StoryComposer> {
                       if (e == null)
                         _Pill(
                           key: const Key('story-hours'),
-                          icon: CupertinoIcons.clock,
+                          icon: Ic.clock,
                           text: l.storyHoursN(hours),
                           onTap: () async {
                             final h = await pickHours(context, hours);
@@ -1426,7 +1427,7 @@ class _StoryComposerState extends State<StoryComposer> {
                         SizedBox(width: Tokens.space[1]),
                         _Pill(
                           key: const Key('story-cover'),
-                          icon: cover == null ? CupertinoIcons.photo : CupertinoIcons.checkmark_alt,
+                          icon: cover == null ? Ic.image : Ic.check,
                           text: l.skCoverPill,
                           onTap: () async {
                             final c = await pickStoryCover(context, f.$2, name: f.$1);
@@ -1468,7 +1469,7 @@ class _StoryComposerState extends State<StoryComposer> {
                             alignment: Alignment.center,
                             child: busy
                                 ? const CupertinoActivityIndicator(color: white)
-                                : Icon(e != null ? CupertinoIcons.checkmark_alt : CupertinoIcons.arrow_right, color: p.onAccent, size: 22),
+                                : Icon(e != null ? Ic.check : Ic.arrowRight, color: p.onAccent, size: 22),
                           ),
                         ),
                       ),

@@ -27,6 +27,8 @@ import 'profile_page.dart';
 import 'settings_pages.dart' show PrivacyPage;
 import 'stories.dart';
 import 'wide.dart';
+import 'undo.dart';
+import '../design/icons.dart';
 
 /// Gallery → our round editor (1024 px). Null when nothing was picked.
 Future<Uint8List?> pickProfilePhoto(BuildContext context) async {
@@ -194,7 +196,7 @@ class _MyProfileViewPageState extends State<MyProfileViewPage> {
             children: [
               IosTile(
                 key: const Key('my-profile-photos'),
-                leading: iconTile(Palette.tileIndigo, CupertinoIcons.photo_on_rectangle),
+                leading: iconTile(Palette.tileIndigo, Ic.images),
                 title: Text(l.oldPhotos),
                 additionalInfo: Text('${olds.length + (real == null ? 0 : 1)}'),
                 trailing: const IosChevron(),
@@ -203,7 +205,7 @@ class _MyProfileViewPageState extends State<MyProfileViewPage> {
               if (s.pref('who_photo', 'everyone') != 'everyone') const PublicPhotoTile(),
               IosTile(
                 key: const Key('my-profile-privacy'),
-                leading: iconTile(Palette.tileBlue, CupertinoIcons.lock_fill),
+                leading: iconTile(Palette.tileBlue, Ic.lock),
                 title: Text(l.myProfileWho),
                 trailing: const IosChevron(),
                 onTap: () => Navigator.of(context).push(IosPageRoute(builder: (_) => const PrivacyPage())).then((_) => setState(() {})),
@@ -227,7 +229,7 @@ class PublicPhotoTile extends StatelessWidget {
     final pub = MyPhotos.publicPhoto(s);
     return IosTile(
       key: const Key('public-photo'),
-      leading: pub == null ? iconTile(Palette.tileTeal, CupertinoIcons.person_crop_circle) : PhotoAvatar(name: '', bytes: pub, size: 28),
+      leading: pub == null ? iconTile(Palette.tileTeal, Ic.contacts) : PhotoAvatar(name: '', bytes: pub, size: 28),
       title: Text(pub == null ? l.publicPhotoSet : l.publicPhoto),
       trailing: const IosChevron(),
       onTap: () => publicPhotoMenu(context),
@@ -344,16 +346,19 @@ class _MyPhotosPageState extends State<MyPhotosPage> {
         jump(0);
         showStoryToast(context, l.photoMainDone);
       case 'delete':
-        if (cur!.$1.isEmpty) {
-          await MyPhotos.dropMain(s);
-        } else {
-          await MyPhotos.forget(s, cur.$1);
-        }
-        if (!mounted) return;
-        final n = all(s).length;
-        if (at >= n && n > 0) jump(n - 1);
-        setState(() {});
-        showStoryToast(context, l.photoDeleted);
+        // 되돌리기: the photo goes after 5 seconds.
+        final id = cur!.$1;
+        Undo.later(context, l.undoDeleteIn, () async {
+          if (id.isEmpty) {
+            await MyPhotos.dropMain(s);
+          } else {
+            await MyPhotos.forget(s, id);
+          }
+          if (!mounted) return;
+          final n = all(s).length;
+          if (at >= n && n > 0) jump(n - 1);
+          setState(() {});
+        });
     }
   }
 
@@ -394,7 +399,7 @@ class _MyPhotosPageState extends State<MyPhotosPage> {
             top: MediaQuery.paddingOf(context).top + Tokens.space[1],
             child: Row(
               children: [
-                const DarkCircle(key: Key('back'), icon: CupertinoIcons.xmark),
+                const DarkCircle(key: Key('back'), icon: Ic.close),
                 Expanded(
                   child: Column(
                     children: [
@@ -412,7 +417,7 @@ class _MyPhotosPageState extends State<MyPhotosPage> {
                     ],
                   ),
                 ),
-                DarkCircle(key: const Key('photos-menu'), icon: CupertinoIcons.ellipsis, onTap: () => menu(list)),
+                DarkCircle(key: const Key('photos-menu'), icon: Ic.more, onTap: () => menu(list)),
               ],
             ),
           ),
@@ -493,7 +498,7 @@ class PhotoUsePage extends StatelessWidget {
             top: MediaQuery.paddingOf(context).top + Tokens.space[1],
             child: Row(
               children: [
-                const DarkCircle(key: Key('back'), icon: CupertinoIcons.xmark),
+                const DarkCircle(key: Key('back'), icon: Ic.close),
                 Expanded(
                   child: Text(
                     title,

@@ -22,6 +22,8 @@ import 'ios_route.dart';
 import 'keep_keyboard.dart';
 import 'name_colors.dart';
 import 'wide.dart';
+import 'undo.dart';
+import '../design/icons.dart';
 
 /// Opens the comments of [post]; the chat refreshes its count after.
 Future<void> openPostComments(BuildContext context, String roomId, Msg post) => paneNav(context).push(
@@ -101,7 +103,7 @@ class _PostCommentsPageState extends State<PostCommentsPage> {
     }
   }
 
-  void showNotice(String text) => showInfoBanner(context, L.of(context).comments, text, icon: CupertinoIcons.exclamationmark_circle_fill);
+  void showNotice(String text) => showInfoBanner(context, L.of(context).comments, text, icon: Ic.warningCircle);
 
   Future<void> askDelete(PostComment c) async {
     final l = L.of(context);
@@ -126,9 +128,15 @@ class _PostCommentsPageState extends State<PostCommentsPage> {
     }
     setState(() => pending = c);
     pendingTimer = Timer(const Duration(seconds: 5), reallyDelete);
+    // The app closing in the 5 seconds still deletes it.
+    Undo.hold(this, () async {
+      pendingTimer?.cancel();
+      await reallyDelete();
+    });
   }
 
   Future<void> reallyDelete() async {
+    Undo.release(this);
     final c = pending;
     if (c == null) return;
     try {
@@ -231,6 +239,7 @@ class _PostCommentsPageState extends State<PostCommentsPage> {
           minimumSize: const Size(Tokens.closeButton, Tokens.closeButton),
           onPressed: () {
             pendingTimer?.cancel();
+            Undo.release(this);
             setState(() => pending = null);
           },
           child: Text(l.undo, style: Tokens.body.style.copyWith(color: p.accent)),
@@ -328,7 +337,7 @@ class _PostCommentsPageState extends State<PostCommentsPage> {
                       width: 40,
                       height: 40,
                       decoration: BoxDecoration(color: input.text.trim().isEmpty ? p.incoming : p.accent, shape: BoxShape.circle),
-                      child: Icon(CupertinoIcons.arrow_up, size: 20, color: input.text.trim().isEmpty ? p.secondaryLabel : p.onAccent),
+                      child: Icon(Ic.arrowUp, size: 20, color: input.text.trim().isEmpty ? p.secondaryLabel : p.onAccent),
                     ),
                   ),
                 ),

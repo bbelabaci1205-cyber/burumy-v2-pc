@@ -29,6 +29,7 @@ import '../design/tokens.dart';
 import '../l10n/app_localizations.dart';
 import 'common.dart';
 import 'glass.dart';
+import '../design/icons.dart';
 
 /// Heights of the slider's first four steps; the fifth is 원본.
 const lightSteps = [360, 480, 720, 1080];
@@ -173,7 +174,7 @@ class QualityMenu extends StatelessWidget {
         padding: EdgeInsets.symmetric(vertical: Tokens.space[1]),
         child: Row(
           children: [
-            SizedBox(width: 22, child: q == now ? const Icon(CupertinoIcons.checkmark_alt, color: white, size: 16) : null),
+            SizedBox(width: 22, child: q == now ? const Icon(Ic.check, color: white, size: 16) : null),
             Expanded(child: Text(title, style: Tokens.preview.style.copyWith(color: white))),
             if (sub != null) Text(sub, style: caption.copyWith(color: const Color(0xB3FFFFFF))),
           ],

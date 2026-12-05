@@ -18,16 +18,22 @@ import '../core/backend.dart';
 import '../core/features.dart';
 import '../design/tokens.dart';
 import '../l10n/app_localizations.dart';
-import 'chat_page.dart';
 import 'common.dart';
 import 'glass.dart';
 import 'ios.dart';
 import 'ios_route.dart';
 import 'settings_kit.dart';
+import '../design/icons.dart';
+import 'join_quiz_page.dart';
+
+export 'join_quiz_page.dart' show JoinQuizPage, JoinSheet, showJoinSheet;
 
 class GatePage extends StatefulWidget {
-  const GatePage({super.key, required this.roomId});
+  const GatePage({super.key, required this.roomId, this.name = ''});
   final String roomId;
+
+  /// The room's name (the preview's title).
+  final String name;
 
   @override
   State<GatePage> createState() => _GatePageState();
@@ -107,6 +113,11 @@ class _GatePageState extends State<GatePage> {
     await saveQuestions(next);
   }
 
+  Future<void> editTerms() async {
+    final r = await Navigator.of(context).push<String>(IosPageRoute(builder: (_) => GateTermsPage(initial: gate.terms)));
+    if (r != null) await saveGate(gate.copyWith(terms: r));
+  }
+
   Future<void> editWords() async {
     final r = await Navigator.of(context).push<List<String>>(IosPageRoute(builder: (_) => GateWordsPage(initial: gate.words)));
     if (r != null) await saveGate(gate.copyWith(words: r));
@@ -117,17 +128,19 @@ class _GatePageState extends State<GatePage> {
     final l = L.of(context);
     final p = paletteOf(context);
     String kindOf(GateQuestion q) => q.quiz ? l.gateQuizKind(q.choices.length) : l.gateWrittenKind;
+    // New engine: the admins' phones run the rules, no helper account.
+    final phones = b.gateOnPhones;
     return SettingsScaffold(
       title: l.gateTitle,
       children: [
-        HeaderCard(color: p.tileGreen, icon: CupertinoIcons.person_crop_circle_badge_checkmark, title: l.gateTitle, body: l.gateHeader),
+        HeaderCard(color: p.tileGreen, icon: Ic.personCheck, title: l.gateTitle, body: phones ? l.gateHeaderPhones : l.gateHeader),
         if (!loaded)
           Padding(
             padding: EdgeInsets.only(top: Tokens.space[5]),
             child: const Center(child: CupertinoActivityIndicator()),
           )
         else ...[
-          group(context, footer: l.gateOnInfo, [
+          group(context, footer: phones ? l.gateOnInfoPhones : l.gateOnInfo, [
             IosTile(
               title: Text(l.gateOn),
               trailing: busy
@@ -135,16 +148,24 @@ class _GatePageState extends State<GatePage> {
                   : IosSwitch(key: const Key('gate-on'), value: gate.on, activeTrackColor: p.accent, onChanged: setOn),
             ),
           ]),
-          if (gate.on)
+          if (gate.on && !phones)
             group(context, header: l.gateSafety, footer: l.gateSafetyInfo, [
               IosTile(
                 key: const Key('gate-keys'),
-                leading: iconTile(helper.devices == 0 ? p.tileGreen : Palette.tileRed, CupertinoIcons.lock_shield_fill),
+                leading: iconTile(helper.devices == 0 ? p.tileGreen : Palette.tileRed, Ic.security),
                 title: Text(helper.devices == 0 ? l.gateCantRead : l.gateHasKeys),
                 additionalInfo: Text(l.gateKeyCount(helper.devices)),
               ),
             ]),
-          group(context, header: l.gateQuestions, footer: l.gateQuestionsInfo, [
+          group(context, header: l.gateTermsTitle, footer: l.gateTermsInfo, [
+            NavRow(
+              key: const Key('gate-terms'),
+              title: l.gateTerms,
+              value: gate.terms.trim().isEmpty ? l.gateTermsNone : l.gateTermsOn,
+              onTap: editTerms,
+            ),
+          ]),
+          group(context, header: l.gateQuestions, footer: phones ? l.gateQuestionsInfoPhones : l.gateQuestionsInfo, [
             for (var i = 0; i < questions.length; i++)
               IosTile(
                 key: Key('gate-q-$i'),
@@ -156,7 +177,7 @@ class _GatePageState extends State<GatePage> {
             if (questions.length < GateQuestion.max)
               IosTile(
                 key: const Key('gate-q-add'),
-                leading: Icon(CupertinoIcons.add_circled_solid, color: p.accent, size: 22),
+                leading: Icon(Ic.plusCircle, color: p.accent, size: 22),
                 title: Text(l.gateAddQuestion, style: TextStyle(color: p.accent)),
                 onTap: () => editQuestion(null),
               ),
@@ -186,11 +207,24 @@ class _GatePageState extends State<GatePage> {
                 ),
               ),
             ]),
+          if (questions.isNotEmpty || gate.terms.trim().isNotEmpty)
+            group(context, footer: l.jqPreviewInfo, [
+              NavRow(
+                key: const Key('gate-preview'),
+                color: p.tileGreen,
+                icon: Ic.eye,
+                title: l.jqPreviewRow,
+                onTap: () => showJoinSheet<void>(
+                  context,
+                  JoinQuizPage(kind: 'preview', code: widget.roomId, name: widget.name, questions: questions, terms: gate.terms, preview: true, sheet: true),
+                ),
+              ),
+            ]),
           group(context, [
             NavRow(
               key: const Key('gate-log'),
               color: Palette.tileIndigo,
-              icon: CupertinoIcons.list_bullet,
+              icon: Ic.list,
               title: l.gateLog,
               value: '$logCount',
               onTap: () async {
@@ -277,7 +311,7 @@ class _GateQuestionPageState extends State<GateQuestionPage> {
                     padding: EdgeInsets.only(left: Tokens.space[3]),
                     minimumSize: const Size(44, 44),
                     onPressed: () => setState(() => right = i),
-                    child: Icon(right == i ? CupertinoIcons.checkmark_circle_fill : CupertinoIcons.circle, color: right == i ? p.accent : p.chevron, size: 24),
+                    child: Icon(right == i ? Ic.picked : Ic.circle, color: right == i ? p.accent : p.chevron, size: 24),
                   ),
                   Expanded(child: field(Key('gate-choice-$i'), choices[i], l.gateChoiceHint(i + 1), GateQuestion.choiceMax)),
                   if (choices.length > GateQuestion.choicesMin)
@@ -290,14 +324,14 @@ class _GateQuestionPageState extends State<GateQuestionPage> {
                         if (right >= choices.length) right = choices.length - 1;
                         if (right > i) right--;
                       }),
-                      child: const Icon(CupertinoIcons.minus_circle_fill, color: Palette.tileRed, size: 22),
+                      child: const Icon(Ic.remove, color: Palette.tileRed, size: 22),
                     ),
                 ],
               ),
             if (choices.length < GateQuestion.choicesMax)
               IosTile(
                 key: const Key('gate-choice-add'),
-                leading: Icon(CupertinoIcons.add_circled_solid, color: p.accent, size: 22),
+                leading: Icon(Ic.plusCircle, color: p.accent, size: 22),
                 title: Text(l.gateAddChoice, style: TextStyle(color: p.accent)),
                 onTap: () => setState(() => choices.add(TextEditingController())),
               ),
@@ -362,6 +396,50 @@ class _GateWordsPageState extends State<GateWordsPage> {
             minLines: 4,
             maxLines: 10,
             placeholder: l.gateWordsHint,
+            style: Tokens.body.style.copyWith(color: p.label),
+            padding: EdgeInsets.all(Tokens.space[3]),
+          ),
+        ]),
+      ],
+    );
+  }
+}
+
+/// The rules people agree to before the questions ('' = none).
+class GateTermsPage extends StatefulWidget {
+  const GateTermsPage({super.key, required this.initial});
+  final String initial;
+
+  @override
+  State<GateTermsPage> createState() => _GateTermsPageState();
+}
+
+class _GateTermsPageState extends State<GateTermsPage> {
+  late final c = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = L.of(context);
+    final p = paletteOf(context);
+    return SettingsScaffold(
+      title: l.gateTerms,
+      trailing: [GlassDone(key: const Key('gate-terms-done'), onTap: () => Navigator.of(context).pop(c.text.trim()))],
+      children: [
+        group(context, footer: l.gateTermsEditInfo, [
+          CupertinoTextField.borderless(
+            key: const Key('gate-terms-field'),
+            controller: c,
+            autofocus: true,
+            minLines: 6,
+            maxLines: 14,
+            maxLength: GateSettings.termsMax,
+            placeholder: l.gateTermsHint,
             style: Tokens.body.style.copyWith(color: p.label),
             padding: EdgeInsets.all(Tokens.space[3]),
           ),
@@ -451,321 +529,6 @@ class _GateLogPageState extends State<GateLogPage> {
               ),
           ]),
       ],
-    );
-  }
-}
-
-/// The person asking: questions first, then the request.
-class JoinQuizPage extends StatefulWidget {
-  const JoinQuizPage({super.key, required this.kind, required this.code, required this.name, required this.questions, this.channel = false});
-  final String kind;
-  final String code;
-  final String name;
-  final bool channel;
-  final List<GateQuestion> questions;
-
-  @override
-  State<JoinQuizPage> createState() => _JoinQuizPageState();
-}
-
-class _JoinQuizPageState extends State<JoinQuizPage> {
-  int step = 0;
-  late final answers = List<String>.filled(widget.questions.length, '');
-  final written = TextEditingController();
-
-  /// Choice picked on this step and whether it was right (null = checking).
-  int? picked;
-  bool? right;
-
-  /// '', 'sending', 'in', 'no', 'waiting', 'failed'.
-  String result = '';
-  String roomId = '';
-
-  GateQuestion get q => widget.questions[step];
-
-  @override
-  void dispose() {
-    written.dispose();
-    super.dispose();
-  }
-
-  Future<void> pick(int i) async {
-    if (right == true) return;
-    setState(() {
-      picked = i;
-      right = null;
-    });
-    final a = List.of(answers)..[step] = '$i';
-    bool? ok;
-    try {
-      ok = (await AppScope.read(context).backend.gateCheck(widget.kind, widget.code, a))[step];
-    } catch (_) {
-      ok = null;
-    }
-    if (!mounted || picked != i) return;
-    setState(() => right = ok ?? false);
-    if (ok == true) {
-      answers[step] = '$i';
-      await Future<void>.delayed(const Duration(milliseconds: 700));
-      if (mounted) next();
-    }
-  }
-
-  void next() {
-    if (!q.quiz) answers[step] = written.text.trim();
-    if (step + 1 < widget.questions.length) {
-      setState(() {
-        step++;
-        picked = null;
-        right = null;
-        written.clear();
-      });
-    } else {
-      send();
-    }
-  }
-
-  Future<void> send() async {
-    final s = AppScope.read(context);
-    setState(() => result = 'sending');
-    try {
-      final (room, asked) = await s.backend.joinLinkWith(widget.kind, widget.code, answers);
-      roomId = room;
-      var state = asked ? 'waiting' : 'in';
-      // The helper answers within seconds; wait a little for it.
-      for (var i = 0; i < 12 && state == 'waiting'; i++) {
-        await Future<void>.delayed(Duration(milliseconds: i == 0 ? 300 : 1200));
-        state = await s.backend.knockState(room);
-      }
-      if (state == 'in') await s.refresh();
-      if (mounted) setState(() => result = state == 'unknown' ? 'waiting' : state);
-    } catch (_) {
-      if (mounted) setState(() => result = 'failed');
-    }
-  }
-
-  Future<void> open() async {
-    final nav = Navigator.of(context);
-    final title = widget.name;
-    nav.pop();
-    if (context.mounted) await openChat(context, roomId, title);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l = L.of(context);
-    final p = paletteOf(context);
-    final n = widget.questions.length;
-    Widget body;
-    if (result.isNotEmpty) {
-      final (icon, color, title, line) = switch (result) {
-        'sending' => (null, p.accent, l.gateSending, ''),
-        'in' => (CupertinoIcons.checkmark_circle_fill, p.accent, l.gateYoureIn, l.gateYoureInBody(widget.name)),
-        'no' => (CupertinoIcons.xmark_circle_fill, Palette.tileRed, l.gateNotIn, l.gateNotInBody),
-        'failed' => (CupertinoIcons.exclamationmark_circle_fill, Palette.tileRed, l.gateFailed, ''),
-        _ => (CupertinoIcons.clock_fill, Palette.tileOrange, l.gateWaiting, l.gateWaitingBody),
-      };
-      body = Column(
-        key: Key('quiz-result-$result'),
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          if (icon == null)
-            const CupertinoActivityIndicator(radius: 16)
-          else
-            TweenAnimationBuilder<double>(
-              tween: Tween(begin: 0.6, end: 1),
-              duration: const Duration(milliseconds: 380),
-              curve: Curves.easeOutBack,
-              builder: (_, v, child) => Transform.scale(scale: v, child: child),
-              child: Icon(icon, size: 72, color: color),
-            ),
-          SizedBox(height: Tokens.space[3]),
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: Tokens.cardTitle.style.copyWith(color: p.label),
-          ),
-          if (line.isNotEmpty) ...[
-            SizedBox(height: Tokens.nameToSub),
-            Text(
-              line,
-              textAlign: TextAlign.center,
-              style: Tokens.body.style.copyWith(color: p.secondaryLabel),
-            ),
-          ],
-        ],
-      );
-    } else {
-      body = ListView(
-        padding: EdgeInsets.symmetric(horizontal: Tokens.space[4]),
-        children: [
-          SizedBox(height: Tokens.space[3]),
-          Row(
-            children: [
-              Avatar(name: widget.name, size: Tokens.memberAvatar, squircle: true),
-              SizedBox(width: Tokens.space[2]),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      widget.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Tokens.body.style.copyWith(color: p.label, fontWeight: FontWeight.w600),
-                    ),
-                    Text(l.gateQuizIntro(n), style: Tokens.caption.style.copyWith(color: p.secondaryLabel)),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: Tokens.space[4]),
-          // Progress: one bar per question (iOS-style thin capsules).
-          Row(
-            children: [
-              for (var i = 0; i < n; i++) ...[
-                if (i > 0) SizedBox(width: Tokens.space[0]),
-                Expanded(
-                  child: Container(
-                    height: 4,
-                    decoration: BoxDecoration(color: i <= step ? p.accent : p.separator, borderRadius: BorderRadius.circular(Tokens.capsule)),
-                  ),
-                ),
-              ],
-            ],
-          ),
-          SizedBox(height: Tokens.space[2]),
-          Text(
-            l.gateStep(step + 1, n),
-            key: const Key('quiz-step'),
-            style: Tokens.caption.style.copyWith(color: p.secondaryLabel),
-          ),
-          SizedBox(height: Tokens.space[1]),
-          Text(
-            q.q,
-            key: const Key('quiz-question'),
-            style: Tokens.cardTitle.style.copyWith(color: p.label),
-          ),
-          SizedBox(height: Tokens.space[3]),
-          if (q.quiz) ...[
-            for (var i = 0; i < q.choices.length; i++) ...[
-              _Choice(
-                key: Key('quiz-choice-$i'),
-                text: q.choices[i],
-                state: picked != i ? '' : (right == null ? 'checking' : (right! ? 'right' : 'wrong')),
-                onTap: () => pick(i),
-              ),
-              SizedBox(height: Tokens.space[1]),
-            ],
-            if (right == false)
-              Padding(
-                padding: EdgeInsets.only(top: Tokens.space[1]),
-                child: Text(
-                  l.gateTryAgain,
-                  key: const Key('quiz-try-again'),
-                  textAlign: TextAlign.center,
-                  style: Tokens.preview.style.copyWith(color: Palette.tileRed),
-                ),
-              ),
-          ] else
-            Container(
-              decoration: BoxDecoration(color: p.card, borderRadius: BorderRadius.circular(Tokens.radius[2])),
-              child: CupertinoTextField.borderless(
-                key: const Key('quiz-written'),
-                controller: written,
-                autofocus: true,
-                minLines: 3,
-                maxLines: 6,
-                maxLength: 300,
-                placeholder: l.gateAnswerHint,
-                style: Tokens.body.style.copyWith(color: p.label),
-                padding: EdgeInsets.all(Tokens.space[3]),
-                onChanged: (_) => setState(() {}),
-              ),
-            ),
-          SizedBox(height: Tokens.space[3]),
-          Text(l.gateAnswersSeenBy, style: Tokens.caption.style.copyWith(color: p.secondaryLabel)),
-        ],
-      );
-    }
-    final button = switch (result) {
-      'in' => (widget.channel ? l.gateGoToChannel : l.gateGoToGroup, open),
-      'no' || 'waiting' || 'failed' => (l.close, () => Navigator.of(context).pop()),
-      'sending' => null,
-      _ when !q.quiz => (step + 1 < n ? l.next : l.gateSend, written.text.trim().isEmpty ? null : next),
-      _ => null,
-    };
-    return CupertinoPageScaffold(
-      backgroundColor: p.background,
-      navigationBar: GlassTopBar.nav(leading: const GlassBack(close: true), backgroundColor: p.background, border: null),
-      child: SafeArea(
-        child: Column(
-          children: [
-            Expanded(child: body),
-            if (button != null)
-              Padding(
-                padding: EdgeInsets.fromLTRB(Tokens.space[3], Tokens.space[1], Tokens.space[3], Tokens.space[2]),
-                child: CupertinoButton.filled(
-                  key: const Key('quiz-go'),
-                  borderRadius: BorderRadius.circular(Tokens.capsule),
-                  onPressed: button.$2,
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: Text(
-                      button.$1,
-                      textAlign: TextAlign.center,
-                      style: Tokens.body.style.copyWith(color: p.onAccent, fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// One quiz choice: a card row; right = accent check, wrong = red cross.
-class _Choice extends StatelessWidget {
-  const _Choice({super.key, required this.text, required this.state, required this.onTap});
-  final String text;
-
-  /// '', 'checking', 'right', 'wrong'.
-  final String state;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = paletteOf(context);
-    final color = switch (state) {
-      'right' => p.accent,
-      'wrong' => Palette.tileRed,
-      _ => null,
-    };
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        constraints: const BoxConstraints(minHeight: 50),
-        padding: EdgeInsets.symmetric(horizontal: Tokens.space[3], vertical: Tokens.space[2]),
-        decoration: BoxDecoration(color: color ?? p.card, borderRadius: BorderRadius.circular(Tokens.radius[2])),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(text, style: Tokens.body.style.copyWith(color: color == null ? p.label : p.onAccent)),
-            ),
-            switch (state) {
-              'checking' => const CupertinoActivityIndicator(),
-              'right' => Icon(CupertinoIcons.checkmark_alt, color: p.onAccent, size: 22),
-              'wrong' => Icon(CupertinoIcons.xmark, color: p.onAccent, size: 20),
-              _ => const SizedBox.shrink(),
-            },
-          ],
-        ),
-      ),
     );
   }
 }

@@ -14,9 +14,11 @@ import '../core/backend.dart' show EmojiStatus;
 import '../design/tokens.dart';
 import 'common.dart';
 import '../l10n/app_localizations.dart';
+import 'emoji_art.dart';
 import 'emoji_pick.dart';
 import 'ios.dart';
 import 'stories.dart' show showStoryToast;
+import '../design/icons.dart';
 
 /// Pref with my own status: "<emoji>|<until ms or 0>".
 const myStatusKey = 'my_status';
@@ -95,7 +97,7 @@ class _StatusMarkState extends State<StatusMark> {
           onTap: widget.onTap,
           child: Padding(
             padding: const EdgeInsets.only(left: 4),
-            child: Icon(CupertinoIcons.smiley, size: widget.size, color: paletteOf(context).secondaryLabel.withValues(alpha: 0.6)),
+            child: Icon(Ic.smiley, size: widget.size, color: paletteOf(context).secondaryLabel.withValues(alpha: 0.6)),
           ),
         );
       }
@@ -106,7 +108,7 @@ class _StatusMarkState extends State<StatusMark> {
       onTap: widget.onTap,
       child: Padding(
         padding: const EdgeInsets.only(left: 4),
-        child: Text(st.emoji, style: emojiStyle(widget.size)),
+        child: BigEmojiArt(st.emoji, size: widget.size * 1.15),
       ),
     );
   }
@@ -144,7 +146,7 @@ Future<void> openEmojiStatus(BuildContext context, {String? emoji}) async {
                         height: 48,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(color: now?.emoji == q ? p.accent.withValues(alpha: 0.18) : null, shape: BoxShape.circle),
-                        child: Text(q, style: emojiStyle(28)),
+                        child: BigEmojiArt(q, size: 32),
                       ),
                     ),
                 ],
@@ -177,7 +179,7 @@ Future<void> openEmojiStatus(BuildContext context, {String? emoji}) async {
   final lasts = await showCupertinoModalPopup<Duration?>(
     context: context,
     builder: (c) => IosActionSheet(
-      title: Text(picked, style: emojiStyle(44)),
+      title: Center(child: BigEmojiArt(picked, size: 52)),
       message: Text(l.statusHowLong),
       actions: [
         for (final (k, d, label) in [

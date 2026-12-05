@@ -22,6 +22,7 @@ import 'glass.dart' show GlassCircle, LiquidGlass;
 import 'look_pages.dart' show toggleNight;
 import 'ios_route.dart';
 import 'wide.dart';
+import '../design/icons.dart';
 
 /// A folder: a name, kinds of chats it takes, and chats added or left out
 /// by hand. Kept in the on-device settings store.
@@ -293,20 +294,20 @@ class SideMenu extends StatelessWidget {
                       key: const Key('menu-night'),
                       size: Tokens.closeButton,
                       onTap: () => toggleNight(s, p.dark),
-                      child: Icon(p.dark ? CupertinoIcons.sun_max_fill : CupertinoIcons.moon_fill, size: Tokens.listIcon, color: p.label),
+                      child: Icon(p.dark ? Ic.sun : Ic.moon, size: Tokens.listIcon, color: p.label),
                     ),
                   ),
                 ],
               ),
             ),
             SizedBox(height: Tokens.space[2]),
-            row('all', l.filterAll, CupertinoIcons.chat_bubble_2, unreadIn((_) => true)),
-            row('unread', l.filterUnread, CupertinoIcons.envelope_badge, unreadIn((_) => true)),
-            if (Features.tipsReply) row('mention', l.filterMentions, CupertinoIcons.at, ChatMarks.counts.value.values.where((m) => m.mentions > 0).length),
-            row('direct', l.filterPeople, CupertinoIcons.person, unreadIn((c) => filterTakes('direct', c))),
-            row('group', l.filterGroups, CupertinoIcons.person_3, unreadIn((c) => filterTakes('group', c))),
-            row('channel', l.filterChannels, CupertinoIcons.speaker_2, unreadIn((c) => filterTakes('channel', c))),
-            row('bot', l.filterBots, CupertinoIcons.cube, unreadIn((c) => filterTakes('bot', c))),
+            row('all', l.filterAll, Ic.chats, unreadIn((_) => true)),
+            row('unread', l.filterUnread, Ic.unread, unreadIn((_) => true)),
+            if (Features.tipsReply) row('mention', l.filterMentions, Ic.at, ChatMarks.counts.value.values.where((m) => m.mentions > 0).length),
+            row('direct', l.filterPeople, Ic.person, unreadIn((c) => filterTakes('direct', c))),
+            row('group', l.filterGroups, Ic.group, unreadIn((c) => filterTakes('group', c))),
+            row('channel', l.filterChannels, Ic.channel, unreadIn((c) => filterTakes('channel', c))),
+            row('bot', l.filterBots, Ic.bot, unreadIn((c) => filterTakes('bot', c))),
             if (s.on(archiveInMenuPref) && s.chats.any((c) => c.archived))
               GestureDetector(
                 key: const Key('menu-archive'),
@@ -317,7 +318,7 @@ class SideMenu extends StatelessWidget {
                   padding: EdgeInsets.fromLTRB(Tokens.menuInset - Tokens.space[1], Tokens.space[1] + 2, 0, Tokens.space[1] + 2),
                   child: Row(
                     children: [
-                      Icon(CupertinoIcons.archivebox, size: Tokens.listIcon, color: p.label),
+                      Icon(Ic.archive, size: Tokens.listIcon, color: p.label),
                       SizedBox(width: Tokens.space[2]),
                       Expanded(
                         child: Text(l.archive, style: Tokens.body.style.copyWith(color: p.label)),
@@ -331,7 +332,7 @@ class SideMenu extends StatelessWidget {
                           s.setOn(archiveInMenuPref, false);
                           showInfoBanner(context, l.archivePinnedTitle, l.archivePinnedBody);
                         },
-                        child: Icon(CupertinoIcons.pin, size: Tokens.listIconSmall, color: p.accent),
+                        child: Icon(Ic.pin, size: Tokens.listIconSmall, color: p.accent),
                       ),
                     ],
                   ),
@@ -359,7 +360,7 @@ class SideMenu extends StatelessWidget {
                         s.setOn(pref, false);
                         showInfoBanner(context, pinned, l.archivePinnedBody);
                       },
-                      child: Icon(CupertinoIcons.pin, size: Tokens.listIconSmall, color: p.accent),
+                      child: Icon(Ic.pin, size: Tokens.listIconSmall, color: p.accent),
                     ),
                   ],
                 ),
@@ -373,7 +374,7 @@ class SideMenu extends StatelessWidget {
             for (final f in folders)
               GestureDetector(
                 onLongPress: () => paneNav(context).push(IosPageRoute(builder: (_) => FolderEditPage(folder: f))),
-                child: row('folder:${f.id}', f.label, CupertinoIcons.folder, unreadIn((c) => f.takes(c, s.friendIds))),
+                child: row('folder:${f.id}', f.label, Ic.folder, unreadIn((c) => f.takes(c, s.friendIds))),
               ),
             GestureDetector(
               key: const Key('new-folder'),
@@ -383,7 +384,7 @@ class SideMenu extends StatelessWidget {
                 padding: EdgeInsets.symmetric(horizontal: Tokens.menuInset, vertical: Tokens.space[1] + 2),
                 child: Row(
                   children: [
-                    Icon(CupertinoIcons.add, size: Tokens.listIcon, color: p.accent),
+                    Icon(Ic.plus, size: Tokens.listIcon, color: p.accent),
                     SizedBox(width: Tokens.space[2]),
                     Text(l.newFolder, style: Tokens.body.style.copyWith(color: p.accent)),
                   ],

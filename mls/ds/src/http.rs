@@ -95,6 +95,9 @@ async fn call_redeem(State(d): S, Json(r): Json<CallRedeem>) -> R<serde_json::Va
 async fn account_delete(State(d): S, Json(r): Json<AccountDelete>) -> R<serde_json::Value> {
     d.account_delete(r).map(|_| ok())
 }
+async fn account_close(State(d): S, Json(r): Json<AccountClose>) -> R<serde_json::Value> {
+    d.account_close(r).map(|_| ok())
+}
 async fn queue_delete(State(d): S, Json(r): Json<QueueDelete>) -> R<serde_json::Value> {
     d.queue_delete(r).map(|_| ok())
 }
@@ -179,6 +182,16 @@ async fn userinfo(State(d): S, uri: axum::http::Uri) -> axum::response::Response
         Some(u) => Json(serde_json::json!({ "sub": format!("@{u}:{}", d.name()) })).into_response(),
         None => DsError::Forbidden.into_response(),
     }
+}
+async fn standing(State(d): S, Json(r): Json<Standing>) -> R<StandingOk> {
+    d.standing(r).map(Json)
+}
+/// The notice every app shows (maintenance etc.); public, same for all.
+async fn notice(State(d): S) -> Json<crate::opstats::Notice> {
+    Json(d.notice_now())
+}
+async fn notice_post(State(d): S, Json(_): Json<NoticeGet>) -> R<NoticeOk> {
+    Ok(Json(d.notice_now()))
 }
 async fn report_put(State(d): S, Json(r): Json<ReportPut>) -> R<serde_json::Value> {
     d.report_put(r).map(|_| ok())
@@ -276,6 +289,7 @@ fn routes(ds: Arc<Ds>) -> Router {
         .route("/v0/login/get", post(login_get))
         .route("/v0/login/oprf", post(login_oprf))
         .route("/v0/account/delete", post(account_delete))
+        .route("/v0/account/close", post(account_close))
         .route("/v0/call/key", post(call_key))
         .route("/v0/call/tickets", post(call_tickets))
         .route("/v0/call/redeem", post(call_redeem))
@@ -295,6 +309,8 @@ fn routes(ds: Arc<Ds>) -> Router {
         .route("/v0/dir/uik", post(uik_get))
         .route("/v0/report", post(report_put))
         .route("/v0/id/token", post(id_token))
+        .route("/v0/account/standing", post(standing))
+        .route("/v0/notice", axum::routing::get(notice).post(notice_post))
         .route("/v0/addr/put", post(addr_put))
         .route("/v0/addr/get", post(addr_get))
         .route("/v0/addr/del", post(addr_del))

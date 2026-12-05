@@ -153,8 +153,8 @@ void main() {
         'assets/fonts/Pretendard-SemiBold.otf',
         'assets/fonts/Pretendard-Bold.otf',
       ]);
-      final home = Platform.environment['HOME'];
-      await loadFont('packages/cupertino_icons/CupertinoIcons', ['$home/.pub-cache/hosted/pub.dev/cupertino_icons-1.0.9/assets/CupertinoIcons.ttf']);
+      await loadFont('PhosphorRegular', ['assets/fonts/Phosphor-Regular.ttf']);
+      await loadFont('PhosphorFill', ['assets/fonts/Phosphor-Fill.ttf']);
     });
 
     Future<void> shot(WidgetTester t, String name) => expectLater(find.byType(CupertinoApp), matchesGoldenFile('shots/p12_$name.png'));
@@ -310,8 +310,8 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.text('대화').last);
       await t.pumpAndSettle();
-      expect(find.text('🖼️ 사진 제안'), findsOneWidget, reason: 'chat list preview');
-      await t.tap(find.text('🖼️ 사진 제안'));
+      expect(find.text('사진 제안'), findsOneWidget, reason: 'chat list preview');
+      await t.tap(find.text('사진 제안'));
       await settle(t);
       expect(find.byKey(const Key('photo-suggest-ps')), findsOneWidget);
       expect(find.textContaining('님이 프로필 사진을 제안했어요'), findsOneWidget);

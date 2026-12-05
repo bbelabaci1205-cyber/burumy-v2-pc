@@ -13,6 +13,7 @@ import 'dart:math' show Random;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
 import 'core/safety.dart' show burumyKeychain;
 
 import 'core/accounts.dart';
@@ -28,7 +29,8 @@ import 'demo/mls_world.dart';
 import 'demo/world.dart';
 import 'demo/import_sample.dart' show addImportSample;
 import 'demo/profile_sample.dart' show addProfileSuggestCard;
-import 'src/rust/api/device.dart' show localWorld;
+import 'src/rust/api/device.dart' show localWorld, localNewPhoneQr, localNewPhoneFinish;
+import 'ui/link_pc.dart' show PcLinkCode;
 import 'demo/translate_sample.dart' show DemoTranslate;
 import 'ui/app_icon.dart';
 import 'ui/look_studio.dart' show RoomLookLevels;
@@ -103,6 +105,8 @@ Future<void> main() async {
   Features.channelTips = true;
   Features.ownWay = true;
   Features.chatTables = true;
+  Features.chatExpand = true;
+  Features.quietFold = true;
   RoomLookLevels.on = false;
   AppIconPicker.preview = true;
   // No phone AI, translator or call server in a browser test: the
@@ -122,7 +126,12 @@ Future<void> main() async {
     onShown: (s) async {
       if (s.backend.loggedIn) await s.afterLogin();
     },
+    // A hidden account's slot is in no plain list: never hand it out again.
+    slotUsed: (slot) async => await _s.read(key: '${_p}store.$slot') != null,
   );
+  // The in-page test world: a quiet close (account password) runs in
+  // seconds instead of days, so it can be watched.
+  Accounts.quietFast = _local;
   final state = await accounts.load();
   await state.checkLock();
   if (state.backend.loggedIn && !state.locked) await state.afterLogin();
@@ -145,6 +154,9 @@ Future<void> main() async {
     final late = {for (final m in b.rooms['!r0'] ?? const <Msg>[]) m.id}.difference(before);
     final w = mlsWorldScript(b, photo: photo, late: late);
     await localWorld(script: w.json, media: w.media);
+    // 설정 > 기기 > QR로 기기 연결: a pretend new phone to try it with.
+    PcLinkCode.previewNewPhoneQr = localNewPhoneQr;
+    PcLinkCode.previewNewPhoneFinish = localNewPhoneFinish;
     // The preview's folders and topic-tab places, once the chats are in.
     final prefs = MlsDemoPrefs(mlsDemoPrefs(b));
     var busy = false;

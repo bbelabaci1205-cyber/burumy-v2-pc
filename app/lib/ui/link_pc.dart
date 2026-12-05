@@ -32,6 +32,7 @@ import 'ios_route.dart';
 import 'qr_page.dart' show QrPainter;
 import 'settings_art.dart';
 import 'wide.dart';
+import '../design/icons.dart';
 
 /// What a PC sign-in QR holds: `burumy://pc-login?r=<64 hex>`.
 class PcLinkCode {
@@ -48,8 +49,23 @@ class PcLinkCode {
     return RegExp(r'^[0-9a-f]{64}$').hasMatch(r) ? r : null;
   }
 
-  /// The new engine's own link QR (the PC's sealed mailbox card).
+  /// The new engine's own link QR (the new device's sealed mailbox card).
   static bool direct(String text) => text.trim().startsWith('burumy-link:');
+
+  /// New engine (QR 새 기기 로그인, 2026-12-04): what the new device says
+  /// it is ('phone' or 'pc') and whether its QR is still fresh (made in
+  /// the last 3 minutes, give or take 2 for clocks). Null = not a link QR.
+  static ({bool phone, bool fresh})? linkInfo(String text, DateTime now) {
+    final m = RegExp(r'^burumy-link:v2:[A-Za-z0-9_-]+\.\d+\.([pc])\.(\d+)$').firstMatch(text.trim());
+    if (m == null) return null;
+    final made = int.parse(m.group(2)!);
+    final t = now.millisecondsSinceEpoch ~/ 1000;
+    return (phone: m.group(1) == 'p', fresh: made <= t + 120 && t <= made + 300);
+  }
+
+  /// Preview only (mls_main): a pretend new phone next to mine.
+  static Future<String> Function()? previewNewPhoneQr;
+  static Future<bool> Function()? previewNewPhoneFinish;
 
   /// A fresh secret (64 hex) and its QR id.
   /// Screenshot tests only: a fixed secret so the picture is the same.
@@ -75,10 +91,17 @@ Future<bool> confirmPcLink(BuildContext context, String text) async {
   final l = L.of(context);
   final s = AppScope.read(context);
   final rid = PcLinkCode.read(text) ?? (PcLinkCode.direct(text) ? text.trim() : null);
-  if (rid == null) {
+  final info = PcLinkCode.linkInfo(text, DateTime.now());
+  if (rid == null || (PcLinkCode.direct(text) && info == null)) {
     showPcNotice(context, l.linkPcBad);
     return false;
   }
+  // An old photo or screenshot of a QR: stop before asking anything.
+  if (info != null && !info.fresh) {
+    showPcNotice(context, l.linkPcExpired);
+    return false;
+  }
+  final phone = info?.phone ?? false;
   HapticFeedback.mediumImpact();
   // PC 보안 5번 (Eric 2026-12-03): the known Telegram scam sends a sign-in
   // QR as a picture or link; whoever made it gets my account. Ask where the
@@ -91,7 +114,12 @@ Future<bool> confirmPcLink(BuildContext context, String text) async {
       message: Text(l.linkPcWhereBody),
       actions: [
         CupertinoActionSheetAction(key: const Key('link-pc-mine'), onPressed: () => Navigator.pop(c, true), child: Text(l.linkPcWhereMine)),
-        CupertinoActionSheetAction(key: const Key('link-pc-sent'), isDestructiveAction: true, onPressed: () => Navigator.pop(c, false), child: Text(l.linkPcWhereSent)),
+        CupertinoActionSheetAction(
+          key: const Key('link-pc-sent'),
+          isDestructiveAction: true,
+          onPressed: () => Navigator.pop(c, false),
+          child: Text(l.linkPcWhereSent),
+        ),
       ],
       cancelButton: CupertinoActionSheetAction(onPressed: () => Navigator.pop(c), child: Text(l.cancel)),
     ),
@@ -105,8 +133,8 @@ Future<bool> confirmPcLink(BuildContext context, String text) async {
     context: context,
     useRootNavigator: !Wide.on,
     builder: (c) => IosActionSheet(
-      title: Text(l.linkPcConfirmTitle),
-      message: Text(l.linkPcConfirmBody(l.deviceKindPc)),
+      title: Text(phone ? l.linkPhoneConfirmTitle : l.linkPcConfirmTitle),
+      message: Text(l.linkPcConfirmBody(phone ? l.deviceKindNewPhone : l.deviceKindPc)),
       actions: [
         CupertinoActionSheetAction(key: const Key('link-pc-yes'), isDefaultAction: true, onPressed: () => Navigator.pop(c, true), child: Text(l.linkPcConfirm)),
       ],
@@ -173,7 +201,65 @@ class _LinkPcPageState extends State<LinkPcPage> {
     if (text == null) return;
     final ok = await confirmPcLink(context, text);
     if (ok && mounted) {
-      showPcNotice(context, l.linkPcDone);
+      showPcNotice(context, PcLinkCode.linkInfo(text, DateTime.now())?.phone == true ? l.linkPhoneDone : l.linkPcDone);
+    }
+  }
+
+  /// 미리보기 (web, no second phone): a pretend new phone shows its QR
+  /// here; "이 QR 찍기" goes through the very same questions, then the
+  /// pretend phone really joins as one of my phones.
+  Future<void> preview() async {
+    final l = L.of(context);
+    final make = PcLinkCode.previewNewPhoneQr, finish = PcLinkCode.previewNewPhoneFinish;
+    if (make == null || finish == null) return;
+    setState(() => scanning = true);
+    try {
+      final qr = await make();
+      if (!mounted) return;
+      final scan = await showCupertinoModalPopup<bool>(
+        context: context,
+        useRootNavigator: !Wide.on,
+        builder: (c) => IosActionSheet(
+          key: const Key('link-preview-sheet'),
+          title: Text(l.linkPreviewPhone),
+          message: Column(
+            children: [
+              SizedBox(height: Tokens.space[2]),
+              Container(
+                width: 200,
+                height: 200,
+                padding: EdgeInsets.all(Tokens.space[2]),
+                decoration: ShapeDecoration(
+                  color: const Color(0xFFFFFFFF),
+                  shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(Tokens.radius[3])),
+                ),
+                child: CustomPaint(painter: QrPainter(QrCode.encode(qr)!, const Color(0xFF000000))),
+              ),
+              SizedBox(height: Tokens.space[2]),
+              Text(L.of(c).qrLoginOnce),
+            ],
+          ),
+          actions: [
+            CupertinoActionSheetAction(
+              key: const Key('link-preview-scan'),
+              isDefaultAction: true,
+              onPressed: () => Navigator.pop(c, true),
+              child: Text(L.of(c).linkPreviewScan),
+            ),
+          ],
+          cancelButton: CupertinoActionSheetAction(onPressed: () => Navigator.pop(c, false), child: Text(L.of(c).cancel)),
+        ),
+      );
+      if (scan != true || !mounted) return;
+      if (!await confirmPcLink(context, qr) || !mounted) return;
+      for (var i = 0; i < 20 && !await finish(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+      }
+      if (mounted) showPcNotice(context, l.linkPhoneDone);
+    } catch (_) {
+      if (mounted) showPcNotice(context, l.linkPcExpired);
+    } finally {
+      if (mounted) setState(() => scanning = false);
     }
   }
 
@@ -237,7 +323,7 @@ class _LinkPcPageState extends State<LinkPcPage> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(CupertinoIcons.qrcode_viewfinder, color: p.onAccent, size: Tokens.listIcon),
+                  Icon(Ic.scan, color: p.onAccent, size: Tokens.listIcon),
                   SizedBox(width: Tokens.space[1]),
                   Text(
                     l.linkPcScanTitle,
@@ -247,6 +333,16 @@ class _LinkPcPageState extends State<LinkPcPage> {
               ),
             ),
           ),
+          if (PcLinkCode.previewNewPhoneQr != null)
+            CupertinoButton(
+              key: const Key('link-preview-try'),
+              onPressed: scanning ? null : preview,
+              child: Text(
+                l.linkPreviewTry,
+                textAlign: TextAlign.center,
+                style: Tokens.preview.style.copyWith(color: p.accent),
+              ),
+            ),
         ],
       ),
     );
@@ -352,7 +448,7 @@ class _QrScanPageState extends State<QrScanPage> {
             top: MediaQuery.paddingOf(context).top + Tokens.space[2],
             child: Row(
               children: [
-                GlassCircle(key: const Key('scan-close'), onTap: () => Navigator.of(context).pop(), child: GlassCircle.icon(context, CupertinoIcons.xmark)),
+                GlassCircle(key: const Key('scan-close'), onTap: () => Navigator.of(context).pop(), child: GlassCircle.icon(context, Ic.close)),
                 SizedBox(width: Tokens.space[2]),
                 Expanded(
                   child: Text(
@@ -559,6 +655,13 @@ class _QrLoginPageState extends State<QrLoginPage> {
                     SizedBox(width: Tokens.space[1]),
                     Text(l.qrLoginWaiting, style: Tokens.caption.style.copyWith(color: p.secondaryLabel)),
                   ],
+                ),
+                SizedBox(height: Tokens.space[2]),
+                Text(
+                  l.qrLoginOnce,
+                  key: const Key('qr-login-once'),
+                  textAlign: TextAlign.center,
+                  style: Tokens.caption.style.copyWith(color: p.secondaryLabel),
                 ),
                 CupertinoButton(
                   key: const Key('qr-login-new'),

@@ -27,6 +27,7 @@ import '../core/gifs.dart' show SavedGif;
 import 'gif_tab.dart' show SavedGifView;
 import 'ios_route.dart';
 import 'wide.dart';
+import '../design/icons.dart';
 
 /// "오늘 오후 5:41에 보내기" / "내일 …" / "8월 5일 오후 …" / "2027년 1월 3일 …".
 String scheduleButtonText(L l, DateTime at, DateTime now, String lang) {
@@ -203,7 +204,7 @@ class _ScheduledChatPageState extends State<ScheduledChatPage> {
         await change(id, {...m, 'at': got.$1.millisecondsSinceEpoch, 'repeat': got.$2}..removeWhere((k, v) => k == 'repeat' && v == ''));
       case 'copy':
         await Clipboard.setData(ClipboardData(text: plainText(m['text'] as String)));
-        if (mounted) showInfoBanner(context, l.copied, '', icon: CupertinoIcons.doc_on_doc_fill);
+        if (mounted) showInfoBanner(context, l.copied, '', icon: Ic.copy);
       case 'edit':
         final t = await Navigator.of(context).push<String>(IosPageRoute(builder: (_) => ScheduledEditPage(text: m['text'] as String)));
         if (t == null || t.trim().isEmpty) return;
@@ -298,9 +299,9 @@ class _ScheduledChatPageState extends State<ScheduledChatPage> {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (repeat.isNotEmpty) Icon(CupertinoIcons.repeat, size: 11, color: p.onAccent.withValues(alpha: 0.8)),
+                      if (repeat.isNotEmpty) Icon(Ic.repeat, size: 11, color: p.onAccent.withValues(alpha: 0.8)),
                       if (repeat.isNotEmpty) const SizedBox(width: 2),
-                      Icon(CupertinoIcons.clock, size: 11, color: p.onAccent.withValues(alpha: 0.8)),
+                      Icon(Ic.clock, size: 11, color: p.onAccent.withValues(alpha: 0.8)),
                       const SizedBox(width: 2),
                       Text(DateFormat.jm(lang).format(at), style: Tokens.bubbleMeta.style.copyWith(color: p.onAccent.withValues(alpha: 0.8))),
                     ],

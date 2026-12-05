@@ -26,6 +26,7 @@ import 'common.dart';
 import 'glass.dart';
 import 'message_sheets.dart';
 import 'wide.dart';
+import '../design/icons.dart';
 
 // ---- 557 공유 비활성화 -------------------------------------------------
 
@@ -77,7 +78,7 @@ Future<bool> showProtectIntro(BuildContext context, {required bool direct}) asyn
         key: const Key('protect-intro'),
         children: [
           SizedBox(height: Tokens.space[2]),
-          Icon(CupertinoIcons.hand_raised_fill, size: 44, color: p.accent),
+          Icon(Ic.hand, size: 44, color: p.accent),
           SizedBox(height: Tokens.space[2]),
           Text(
             l.protect,
@@ -92,9 +93,9 @@ Future<bool> showProtectIntro(BuildContext context, {required bool direct}) asyn
               style: Tokens.preview.style.copyWith(color: p.secondaryLabel),
             ),
           ),
-          row(CupertinoIcons.camera_viewfinder, l.protectIntroShot, l.protectIntroShotSub),
-          row(CupertinoIcons.arrowshape_turn_up_right, l.protectIntroForward, l.protectIntroForwardSub),
-          row(CupertinoIcons.square_arrow_down, l.protectIntroSave, l.protectIntroSaveSub),
+          row(Ic.screenshot, l.protectIntroShot, l.protectIntroShotSub),
+          row(Ic.forward, l.protectIntroForward, l.protectIntroForwardSub),
+          row(Ic.saveDown, l.protectIntroSave, l.protectIntroSaveSub),
           if (direct)
             Padding(
               padding: EdgeInsets.fromLTRB(Tokens.space[4], Tokens.space[1], Tokens.space[4], 0),
@@ -137,7 +138,7 @@ class ProtectNotice extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(CupertinoIcons.hand_raised_fill, size: 14, color: p.secondaryLabel),
+                  Icon(Ic.hand, size: 14, color: p.secondaryLabel),
                   SizedBox(width: Tokens.space[0] + 2),
                   Flexible(
                     child: Text(
@@ -317,7 +318,7 @@ class _ReportSheetState extends State<_ReportSheet> {
             padding: EdgeInsets.fromLTRB(Tokens.space[3] + Tokens.space[0], 0, Tokens.space[3] + Tokens.space[0], Tokens.space[1]),
             child: Row(
               children: [
-                Icon(CupertinoIcons.exclamationmark_circle_fill, size: 16, color: Palette.tileRed),
+                Icon(Ic.warningCircle, size: 16, color: Palette.tileRed),
                 SizedBox(width: Tokens.space[1]),
                 Expanded(
                   child: Text(l.reportUrgentLine, style: Tokens.preview.style.copyWith(color: Palette.tileRed)),
@@ -379,7 +380,7 @@ class _ReportSheetState extends State<_ReportSheet> {
                       key: const Key('report-back'),
                       padding: EdgeInsets.symmetric(horizontal: Tokens.space[1]),
                       onPressed: back,
-                      child: Icon(CupertinoIcons.chevron_back, color: p.accent),
+                      child: Icon(Ic.back, color: p.accent),
                     ),
                   ),
               ],
@@ -445,7 +446,7 @@ class OnceVoiceBubble extends StatelessWidget {
         key: const Key('once-voice-expired'),
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(CupertinoIcons.waveform, size: 18, color: fg.withValues(alpha: 0.6)),
+          Icon(Ic.waveform, size: 18, color: fg.withValues(alpha: 0.6)),
           SizedBox(width: Tokens.space[1]),
           Text(l.onceVoiceExpired, style: Tokens.body.style.copyWith(color: fg.withValues(alpha: 0.7))),
           SizedBox(width: Tokens.space[1]),
@@ -467,7 +468,7 @@ class OnceVoiceBubble extends StatelessWidget {
             child: Stack(
               alignment: Alignment.center,
               children: [
-                Icon(CupertinoIcons.play_fill, color: mine ? p.accent : p.onAccent, size: 18),
+                Icon(Ic.play, color: mine ? p.accent : p.onAccent, size: 18),
                 Positioned(
                   right: 4,
                   bottom: 4,
@@ -609,7 +610,7 @@ class _OnceVoicePageState extends State<OnceVoicePage> {
                           width: 40,
                           height: 40,
                           decoration: BoxDecoration(color: p.accent, shape: BoxShape.circle),
-                          child: Icon(CupertinoIcons.waveform, color: p.onAccent, size: 20),
+                          child: Icon(Ic.waveform, color: p.onAccent, size: 20),
                         ),
                         SizedBox(width: Tokens.space[2]),
                         Expanded(

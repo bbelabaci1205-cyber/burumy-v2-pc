@@ -15,6 +15,10 @@ Future<String> lockNew({required String normal}) => RustLib.instance.api.crateAp
 
 Future<LockOutcome> lockUnlock({required String file, required String pw}) => RustLib.instance.api.crateApiLockLockUnlock(file: file, pw: pw);
 
+/// Write the note of password `pw` (it must be `role`'s password).
+Future<String> lockSetNote({required String file, required String pw, required String role, required String note}) =>
+    RustLib.instance.api.crateApiLockLockSetNote(file: file, pw: pw, role: role, note: note);
+
 /// Sets (pw = Some) or removes (None) the hide or delete password.
 Future<String> lockSetExtra({required String file, required String normal, required String role, String? pw}) =>
     RustLib.instance.api.crateApiLockLockSetExtra(file: file, normal: normal, role: role, pw: pw);
@@ -42,13 +46,23 @@ class LockOutcome {
   /// The wrong-try limit was reached: erase every chat now.
   final bool wipe;
 
-  const LockOutcome({required this.file, this.role, required this.fails, required this.wipe});
+  /// That password's sealed note ("" none): hidden accounts (hide) or
+  /// accounts to erase (account). Never readable with another password.
+  final String note;
+
+  const LockOutcome({required this.file, this.role, required this.fails, required this.wipe, required this.note});
 
   @override
-  int get hashCode => file.hashCode ^ role.hashCode ^ fails.hashCode ^ wipe.hashCode;
+  int get hashCode => file.hashCode ^ role.hashCode ^ fails.hashCode ^ wipe.hashCode ^ note.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is LockOutcome && runtimeType == other.runtimeType && file == other.file && role == other.role && fails == other.fails && wipe == other.wipe;
+      other is LockOutcome &&
+          runtimeType == other.runtimeType &&
+          file == other.file &&
+          role == other.role &&
+          fails == other.fails &&
+          wipe == other.wipe &&
+          note == other.note;
 }

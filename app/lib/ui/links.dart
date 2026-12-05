@@ -28,6 +28,7 @@ import 'settings_kit.dart';
 import 'sticker_sets_ui.dart' show openStickerSetLink;
 import 'wide.dart';
 import 'chat_page.dart' show openChat, chatJump;
+import '../design/icons.dart';
 
 /// Message link (tip 302): only a chat I am in opens; others hear
 /// "멤버만 열 수 있어요". The open chat just scrolls.
@@ -120,15 +121,15 @@ class WebBrowserPage extends StatelessWidget {
       key: Key('link-open-$v'),
       leading: iconTile(c, icon),
       title: Text(title),
-      trailing: now == v ? Icon(CupertinoIcons.checkmark_alt, color: p.accent) : null,
+      trailing: now == v ? Icon(Ic.check, color: p.accent) : null,
       onTap: () => s.setPref('link_open', v),
     );
     return SettingsScaffold(
       title: l.linkOpenTitle,
       children: [
         group(context, header: l.linkOpenHeader, footer: l.linkOpenInfo, [
-          choice('in_app', CupertinoIcons.lock_shield_fill, p.tileGreen, l.linkOpenInApp),
-          choice('browser', CupertinoIcons.compass_fill, Palette.tileBlue, l.linkOpenBrowser),
+          choice('in_app', Ic.security, p.tileGreen, l.linkOpenInApp),
+          choice('browser', Ic.compass, Palette.tileBlue, l.linkOpenBrowser),
         ]),
         // 읽기 모드 (tip 475): the button under link cards.
         if (Features.tipsAiRead)
@@ -137,15 +138,16 @@ class WebBrowserPage extends StatelessWidget {
               'reader_button',
               key: const Key('reader-switch'),
               title: l.readerSwitch,
+              subtitle: l.readerSwitchDesc,
               fallback: true,
               color: Palette.tileOrange,
-              icon: CupertinoIcons.book_fill,
+              icon: Ic.book,
             ),
           ]),
         group(context, header: l.linkNeverHeader, footer: l.linkNeverInfo, [
           IosTile(
             key: const Key('link-never-add'),
-            leading: Icon(CupertinoIcons.add, color: p.accent),
+            leading: Icon(Ic.plus, color: p.accent),
             title: Text(l.linkNeverAdd, style: TextStyle(color: p.accent)),
             onTap: () => paneNav(context).push(IosPageRoute<void>(builder: (_) => const _AddSitePage())),
           ),
@@ -156,7 +158,7 @@ class WebBrowserPage extends StatelessWidget {
               trailing: GestureDetector(
                 key: Key('link-never-drop-$h'),
                 onTap: () => s.setPref('link_never', [...sites..remove(h)].join(',')),
-                child: Icon(CupertinoIcons.minus_circle, color: p.secondaryLabel, size: 22),
+                child: Icon(Ic.minusCircle, color: p.secondaryLabel, size: 22),
               ),
             ),
         ]),

@@ -22,6 +22,7 @@ import 'glass.dart';
 import 'ios.dart';
 import 'stories.dart' show showStoryToast;
 import 'wide.dart';
+import '../design/icons.dart';
 
 /// "1.5×" (no ".0").
 String audioSpeedText(double v) => '${v == v.roundToDouble() ? v.toInt() : v}×';
@@ -59,7 +60,7 @@ class MusicCover extends StatelessWidget {
         gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: c),
       ),
       alignment: Alignment.center,
-      child: Icon(CupertinoIcons.music_note_2, size: size * 0.42, color: const Color(0xFFFFFFFF)),
+      child: Icon(Ic.music, size: size * 0.42, color: const Color(0xFFFFFFFF)),
     );
   }
 }
@@ -156,7 +157,7 @@ class MusicBubble extends StatelessWidget {
                 child: busy
                     ? CupertinoActivityIndicator(radius: 9, color: mine ? p.accent : p.onAccent)
                     : Icon(
-                        here && dock.playing ? CupertinoIcons.pause_fill : CupertinoIcons.play_fill,
+                        here && dock.playing ? Ic.pause : Ic.play,
                         size: 20,
                         color: mine ? p.accent : p.onAccent,
                         semanticLabel: here && dock.playing ? l.audioPause : l.audioPlay,
@@ -266,7 +267,7 @@ class AudioMiniBar extends StatelessWidget {
                           child: dock.loading
                               ? const CupertinoActivityIndicator(radius: 9)
                               : Icon(
-                                  dock.playing ? CupertinoIcons.pause_fill : CupertinoIcons.play_fill,
+                                  dock.playing ? Ic.pause : Ic.play,
                                   color: p.accent,
                                   semanticLabel: dock.playing ? l.audioPause : l.audioPlay,
                                 ),
@@ -298,7 +299,7 @@ class AudioMiniBar extends StatelessWidget {
                           padding: EdgeInsets.symmetric(horizontal: Tokens.space[1]),
                           minimumSize: const Size(44, 44),
                           onPressed: dock.close,
-                          child: Icon(CupertinoIcons.xmark, size: 18, color: p.secondaryLabel, semanticLabel: l.close),
+                          child: Icon(Ic.close, size: 18, color: p.secondaryLabel, semanticLabel: l.close),
                         ),
                       ],
                     ),
@@ -481,7 +482,7 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                           });
                         },
                         child: Icon(
-                          dock.repeat == Repeat.one ? CupertinoIcons.repeat_1 : CupertinoIcons.repeat,
+                          dock.repeat == Repeat.one ? Ic.repeatOnce : Ic.repeat,
                           color: dock.repeat == Repeat.off ? p.secondaryLabel : p.accent,
                           semanticLabel: l.audioRepeat,
                         ),
@@ -491,7 +492,7 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                         padding: EdgeInsets.zero,
                         minimumSize: const Size(56, 56),
                         onPressed: dock.previous,
-                        child: Icon(CupertinoIcons.backward_fill, size: 30, color: p.label, semanticLabel: l.audioPrevious),
+                        child: Icon(Ic.rewind, size: 30, color: p.label, semanticLabel: l.audioPrevious),
                       ),
                       CupertinoButton(
                         key: const Key('music-toggle'),
@@ -501,7 +502,7 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                         child: dock.loading
                             ? const CupertinoActivityIndicator(radius: 14)
                             : Icon(
-                                dock.playing ? CupertinoIcons.pause_fill : CupertinoIcons.play_fill,
+                                dock.playing ? Ic.pause : Ic.play,
                                 size: 44,
                                 color: p.label,
                                 semanticLabel: dock.playing ? l.audioPause : l.audioPlay,
@@ -513,7 +514,7 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                         minimumSize: const Size(56, 56),
                         onPressed: dock.index < dock.queue.length - 1 || dock.repeat == Repeat.all ? dock.next : null,
                         child: Icon(
-                          CupertinoIcons.forward_fill,
+                          Ic.fastForward,
                           size: 30,
                           color: dock.index < dock.queue.length - 1 || dock.repeat == Repeat.all ? p.label : p.secondaryLabel,
                           semanticLabel: l.audioNext,
@@ -581,7 +582,7 @@ class _MusicPlayerSheetState extends State<MusicPlayerSheet> {
                                     ],
                                   ),
                                 ),
-                                if (now) Icon(dock.playing ? CupertinoIcons.speaker_2_fill : CupertinoIcons.pause, size: 18, color: p.accent),
+                                if (now) Icon(dock.playing ? Ic.speaker : Ic.pause, size: 18, color: p.accent),
                               ],
                             ),
                           ),

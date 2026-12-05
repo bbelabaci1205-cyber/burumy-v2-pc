@@ -36,6 +36,7 @@ import 'links.dart';
 import 'location.dart';
 import 'story_more.dart';
 import 'wide.dart';
+import '../design/icons.dart';
 
 const _white = Color(0xFFFFFFFF);
 const _ink = Color(0xFF000000);
@@ -431,7 +432,7 @@ class _PlaceSticker extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(CupertinoIcons.location_solid, size: 22, color: icon, shadows: bg == null ? _textShadow : null),
+          Icon(Ic.location, size: 22, color: icon, shadows: bg == null ? _textShadow : null),
           const SizedBox(width: 6),
           Flexible(
             child: Text(
@@ -485,7 +486,7 @@ class _LinkSticker extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(CupertinoIcons.link, size: 20, color: icon),
+            Icon(Ic.link, size: 20, color: icon),
             const SizedBox(width: 6),
             Flexible(
               child: Text(
@@ -534,7 +535,7 @@ class _LinkSticker extends StatelessWidget {
                 const SizedBox(height: 2),
                 Row(
                   children: [
-                    Icon(CupertinoIcons.link, size: 12, color: fg.withValues(alpha: .6)),
+                    Icon(Ic.link, size: 12, color: fg.withValues(alpha: .6)),
                     const SizedBox(width: 3),
                     Flexible(
                       child: Text(
@@ -639,7 +640,7 @@ class _PlaceCard extends StatelessWidget {
           padding: EdgeInsets.fromLTRB(Tokens.space[3], Tokens.space[3], Tokens.space[3], 0),
           child: Row(
             children: [
-              Icon(CupertinoIcons.location_solid, color: p.accent, size: Tokens.listIcon),
+              Icon(Ic.location, color: p.accent, size: Tokens.listIcon),
               SizedBox(width: Tokens.space[1]),
               Expanded(
                 child: Text(
@@ -720,7 +721,7 @@ class _LinkCard extends StatelessWidget {
               key: const Key('story-link-warning'),
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(CupertinoIcons.exclamationmark_triangle_fill, size: 18, color: Palette.tileOrange),
+                const Icon(Ic.warning, size: 18, color: Palette.tileOrange),
                 SizedBox(width: Tokens.space[1]),
                 Expanded(
                   child: Text(l.stkLinkLookalike, style: Tokens.caption.style.copyWith(color: Palette.tileOrange)),
@@ -816,7 +817,7 @@ class _LookRow extends StatelessWidget {
                       },
                       border: Border.all(color: look == i ? p.accent : p.separator, width: look == i ? 3 : 1),
                     ),
-                    child: i == 2 ? Icon(CupertinoIcons.circle_lefthalf_fill, size: 18, color: p.secondaryLabel) : null,
+                    child: i == 2 ? Icon(Ic.contrast, size: 18, color: p.secondaryLabel) : null,
                   ),
                   SizedBox(height: Tokens.space[0]),
                   Text(names[i], style: Tokens.caption.style.copyWith(color: look == i ? p.accent : p.secondaryLabel)),
@@ -1049,15 +1050,15 @@ class _WeatherPageState extends State<_WeatherPage> {
             children: [
               IosTile(
                 key: const Key('weather-here'),
-                leading: iconTile(Palette.tileBlue, CupertinoIcons.location_fill),
+                leading: iconTile(Palette.tileBlue, Ic.location),
                 title: Text(l.stkWeatherHere),
                 subtitle: Text(l.stkWeatherHereSub, style: Tokens.caption.style.copyWith(color: p.secondaryLabel)),
-                trailing: here ? Icon(CupertinoIcons.checkmark_alt, color: p.accent) : null,
+                trailing: here ? Icon(Ic.check, color: p.accent) : null,
                 onTap: findHere,
               ),
               IosTile(
                 key: const Key('weather-show-city'),
-                leading: iconTile(Palette.tileOrange, CupertinoIcons.textformat),
+                leading: iconTile(Palette.tileOrange, Ic.textAa),
                 title: Text(l.stkWeatherShowCity),
                 trailing: IosSwitch(value: showCity, onChanged: (v) => setState(() => showCity = v)),
                 onTap: () => setState(() => showCity = !showCity),
@@ -1074,7 +1075,7 @@ class _WeatherPageState extends State<_WeatherPage> {
                 placeholder: l.stkSearchCity,
                 prefix: Padding(
                   padding: EdgeInsets.only(left: Tokens.space[3]),
-                  child: Icon(CupertinoIcons.search, size: Tokens.listIconSmall, color: p.secondaryLabel),
+                  child: Icon(Ic.search, size: Tokens.listIconSmall, color: p.secondaryLabel),
                 ),
                 onChanged: (_) => setState(() {}),
                 decoration: null,
@@ -1086,7 +1087,7 @@ class _WeatherPageState extends State<_WeatherPage> {
                   key: Key('weather-city-${c.en}'),
                   title: Text(c.name(ko)),
                   additionalInfo: Text(ko ? c.en : '', style: Tokens.preview.style.copyWith(color: p.secondaryLabel)),
-                  trailing: !here && city == c ? Icon(CupertinoIcons.checkmark_alt, color: p.accent) : null,
+                  trailing: !here && city == c ? Icon(Ic.check, color: p.accent) : null,
                   onTap: () => pickCity(c),
                 ),
             ],
@@ -1189,7 +1190,7 @@ class _PlacePageState extends State<_PlacePage> {
         padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top + Tokens.sheetHeader, bottom: Tokens.space[5]),
         children: [
           _Preview(
-            child: name.text.trim().isEmpty ? Icon(CupertinoIcons.location_solid, size: 40, color: _white.withValues(alpha: .8)) : _PlaceSticker(item: made),
+            child: name.text.trim().isEmpty ? Icon(Ic.location, size: 40, color: _white.withValues(alpha: .8)) : _PlaceSticker(item: made),
           ),
           IosSection(
             hasLeading: false,
@@ -1233,7 +1234,7 @@ class _PlacePageState extends State<_PlacePage> {
             children: [
               IosTile(
                 key: const Key('place-map'),
-                leading: iconTile(p.tileGreen, CupertinoIcons.map_fill),
+                leading: iconTile(p.tileGreen, Ic.map),
                 title: Text(l.stkPlaceMap),
                 trailing: busy ? const CupertinoActivityIndicator() : IosSwitch(value: map, onChanged: setMap),
               ),
@@ -1241,7 +1242,7 @@ class _PlacePageState extends State<_PlacePage> {
                 IosTile(
                   key: const Key('place-rough'),
                   title: Text(l.stkPlaceRough),
-                  trailing: !exact ? Icon(CupertinoIcons.checkmark_alt, color: p.accent) : null,
+                  trailing: !exact ? Icon(Ic.check, color: p.accent) : null,
                   onTap: () {
                     setState(() => exact = false);
                     unawaited(locate());
@@ -1250,7 +1251,7 @@ class _PlacePageState extends State<_PlacePage> {
                 IosTile(
                   key: const Key('place-exact'),
                   title: Text(l.stkPlaceExact),
-                  trailing: exact ? Icon(CupertinoIcons.checkmark_alt, color: p.accent) : null,
+                  trailing: exact ? Icon(Ic.check, color: p.accent) : null,
                   onTap: () {
                     setState(() => exact = true);
                     unawaited(locate());
@@ -1387,7 +1388,7 @@ class _LinkPageState extends State<_LinkPage> {
                   )
                 : valid
                 ? _LinkSticker(item: made)
-                : Icon(CupertinoIcons.link, size: 40, color: _white.withValues(alpha: .8)),
+                : Icon(Ic.link, size: 40, color: _white.withValues(alpha: .8)),
           ),
           IosSection(
             hasLeading: false,

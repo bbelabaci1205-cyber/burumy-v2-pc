@@ -32,6 +32,7 @@ import 'room_rules_pages.dart' show explainDmBlocked;
 import 'settings_kit.dart';
 import 'wallpaper.dart';
 import 'wide.dart' show openSheet;
+import '../design/icons.dart';
 
 /// The on-device setting with my links.
 const chatLinksPref = 'chat_links';
@@ -75,18 +76,18 @@ class _ChatLinksPageState extends State<ChatLinksPage> {
     return SettingsScaffold(
       title: l.chatLinks,
       children: [
-        HeaderCard(color: Palette.tileIndigo, icon: CupertinoIcons.link, title: l.chatLinks, body: l.chatLinksAbout),
+        HeaderCard(color: Palette.tileIndigo, icon: Ic.link, title: l.chatLinks, body: l.chatLinksAbout),
         group(context, footer: l.chatLinksFooter, [
           IosTile(
             key: const Key('chat-link-new'),
-            leading: Icon(CupertinoIcons.add, color: p.accent),
+            leading: Icon(Ic.plus, color: p.accent),
             title: Text(l.chatLinkNew, style: TextStyle(color: p.accent)),
             onTap: () => open(null),
           ),
           for (final k in links)
             IosTile(
               key: Key('chat-link-${k.id}'),
-              leading: iconTile(Palette.tileIndigo, CupertinoIcons.chat_bubble_text_fill),
+              leading: iconTile(Palette.tileIndigo, Ic.chatText),
               title: Text(k.name.isNotEmpty ? k.name : (k.text.isNotEmpty ? k.text : l.chatLinkNoText), maxLines: 1, overflow: TextOverflow.ellipsis),
               subtitle: Text(
                 k.name.isNotEmpty && k.text.isNotEmpty ? k.text : RoomLinks.shown(chatLinkUrl(s, k)),
@@ -194,7 +195,7 @@ class _ChatLinkEditPageState extends State<ChatLinkEditPage> {
                             width: 40,
                             height: 40,
                             decoration: BoxDecoration(color: p.accent, shape: BoxShape.circle),
-                            child: Icon(CupertinoIcons.arrow_up, color: p.onAccent, size: Tokens.listIcon),
+                            child: Icon(Ic.arrowUp, color: p.onAccent, size: Tokens.listIcon),
                           ),
                         ],
                       ),
@@ -233,8 +234,9 @@ class _ChatLinkEditPageState extends State<ChatLinkEditPage> {
         if (hasKey)
           group(context, footer: l.chatLinkKeyInfo, [
             IosTile(
-              leading: iconTile(Palette.tileOrange, CupertinoIcons.lock_fill),
+              leading: iconTile(Palette.tileOrange, Ic.lock),
               title: Text(l.chatLinkKey),
+              subtitle: Text(l.chatLinkKeyDesc, maxLines: 2, style: Tokens.caption.style),
               trailing: IosSwitch(key: const Key('chat-link-key'), value: withKey, activeTrackColor: p.accent, onChanged: (v) => setState(() => withKey = v)),
             ),
           ]),
@@ -395,7 +397,7 @@ class _ChatLinkStartPageState extends State<ChatLinkStartPage> {
 Widget chatLinksRow(BuildContext context) => NavRow(
   key: const Key('chat-links-row'),
   color: Palette.tileIndigo,
-  icon: CupertinoIcons.link,
+  icon: Ic.link,
   title: L.of(context).chatLinks,
   page: (_) => const ChatLinksPage(),
 );

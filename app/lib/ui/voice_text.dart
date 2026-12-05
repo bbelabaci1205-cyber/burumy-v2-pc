@@ -15,6 +15,7 @@ import '../core/transcribe.dart';
 import '../design/tokens.dart';
 import '../l10n/app_localizations.dart';
 import 'ai_age_ui.dart';
+import '../design/icons.dart';
 
 class VoiceTextArea extends StatefulWidget {
   const VoiceTextArea({super.key, required this.roomId, required this.msg, required this.fg, required this.child, this.mime});
@@ -128,7 +129,7 @@ class _VoiceTextAreaState extends State<VoiceTextArea> {
                   alignment: Alignment.center,
                   child: busy
                       ? CupertinoActivityIndicator(radius: 7, color: fg)
-                      : Icon(open ? CupertinoIcons.chevron_up : CupertinoIcons.textformat, size: 15, color: fg, semanticLabel: l.voiceToText),
+                      : Icon(open ? Ic.caretUp : Ic.textAa, size: 15, color: fg, semanticLabel: l.voiceToText),
                 ),
               ),
             ],

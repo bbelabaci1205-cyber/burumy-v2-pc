@@ -69,6 +69,9 @@ impl DsApi for Local {
     async fn account_delete(&self, r: AccountDelete) -> Result<(), DsErr> {
         self.0.account_delete(r).map_err(e)
     }
+    async fn account_close(&self, r: AccountClose) -> Result<(), DsErr> {
+        self.0.account_close(r).map_err(e)
+    }
     async fn call_key(&self, _r: CallKey) -> Result<CallKeyOk, DsErr> {
         self.0.call_key().map_err(e)
     }
@@ -134,6 +137,12 @@ impl DsApi for Local {
     }
     async fn report_put(&self, r: ReportPut) -> Result<(), DsErr> {
         self.0.report_put(r).map_err(e)
+    }
+    async fn standing(&self, r: Standing) -> Result<StandingOk, DsErr> {
+        self.0.standing(r).map_err(e)
+    }
+    async fn notice(&self, _r: NoticeGet) -> Result<NoticeOk, DsErr> {
+        self.0.notice(_r).map_err(e)
     }
     async fn id_token(&self, r: IdToken) -> Result<IdTokenOk, DsErr> {
         self.0.id_token(r).map_err(e)

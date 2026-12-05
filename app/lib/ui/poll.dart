@@ -20,6 +20,7 @@ import 'ios.dart';
 import 'location.dart' show GeoPoint;
 import 'sticker_panel.dart' show orderedPacks;
 import 'wide.dart';
+import '../design/icons.dart';
 
 class CreatePollPage extends StatefulWidget {
   const CreatePollPage({super.key, required this.roomId, required this.isChannel});
@@ -253,7 +254,7 @@ class _CreatePollPageState extends State<CreatePollPage> {
                 if (photo == null)
                   IosTile(
                     key: const Key('poll-photo'),
-                    leading: Icon(CupertinoIcons.photo, color: p.accent, size: Tokens.listIcon),
+                    leading: Icon(Ic.image, color: p.accent, size: Tokens.listIcon),
                     title: Text(l.pollAddPhoto, style: Tokens.body.style.copyWith(color: p.accent)),
                     onTap: () async {
                       final ph = await pickPhoto();
@@ -302,7 +303,7 @@ class _CreatePollPageState extends State<CreatePollPage> {
                             child: Padding(
                               padding: EdgeInsets.only(left: Tokens.space[2]),
                               child: Icon(
-                                correct == i ? CupertinoIcons.checkmark_circle_fill : CupertinoIcons.circle,
+                                correct == i ? Ic.picked : Ic.circle,
                                 color: correct == i ? p.tileGreen : p.secondaryLabel,
                                 size: 22,
                               ),
@@ -325,7 +326,7 @@ class _CreatePollPageState extends State<CreatePollPage> {
                           padding: EdgeInsets.only(right: Tokens.space[1]),
                           minimumSize: const Size(32, 32),
                           onPressed: () => attach(i),
-                          child: Icon(CupertinoIcons.paperclip, color: attachments[i] == null ? p.secondaryLabel : p.accent, size: Tokens.listIcon),
+                          child: Icon(Ic.paperclip, color: attachments[i] == null ? p.secondaryLabel : p.accent, size: Tokens.listIcon),
                         ),
                         if (options.length > 2)
                           CupertinoButton(
@@ -340,7 +341,7 @@ class _CreatePollPageState extends State<CreatePollPage> {
                                 correct = correct! - 1;
                               }
                             }),
-                            child: Icon(CupertinoIcons.minus_circle_fill, color: Palette.tileRed, size: Tokens.listIcon),
+                            child: Icon(Ic.remove, color: Palette.tileRed, size: Tokens.listIcon),
                           ),
                       ],
                     ),
@@ -348,7 +349,7 @@ class _CreatePollPageState extends State<CreatePollPage> {
                 if (options.length < maxOptions)
                   IosTile(
                     key: const Key('poll-add'),
-                    leading: Icon(CupertinoIcons.add_circled_solid, color: p.accent),
+                    leading: Icon(Ic.plusCircle, color: p.accent),
                     title: Text(l.pollAddOption, style: Tokens.body.style.copyWith(color: p.accent)),
                     onTap: () => setState(() {
                       options.add(TextEditingController());
@@ -542,7 +543,7 @@ class AttachmentThumb extends StatelessWidget {
     return SizedBox(
       width: size,
       height: size,
-      child: Icon(CupertinoIcons.location_solid, color: p.accent, size: size * 0.7),
+      child: Icon(Ic.location, color: p.accent, size: size * 0.7),
     );
   }
 }
@@ -692,8 +693,8 @@ class _PollBubbleState extends State<PollBubble> {
                         children: [
                           Icon(
                             picked.contains(o.id) || poll.mine.contains(o.id)
-                                ? CupertinoIcons.checkmark_circle_fill
-                                : (poll.multiple ? CupertinoIcons.square : CupertinoIcons.circle),
+                                ? Ic.picked
+                                : (poll.multiple ? Ic.square : Ic.circle),
                             size: 22,
                             color: picked.contains(o.id) || poll.mine.contains(o.id) ? accent : fg.withValues(alpha: 0.45),
                           ),
@@ -718,7 +719,7 @@ class _PollBubbleState extends State<PollBubble> {
                 padding: EdgeInsets.symmetric(vertical: Tokens.space[0] + 1),
                 child: Row(
                   children: [
-                    Icon(CupertinoIcons.add_circled, size: 22, color: accent),
+                    Icon(Ic.plusCircle, size: 22, color: accent),
                     SizedBox(width: Tokens.space[1]),
                     Text(l.pollAddOption, style: Tokens.body.style.copyWith(color: accent)),
                   ],
@@ -834,7 +835,7 @@ class OptionAttachment extends StatelessWidget {
         width: size,
         height: size,
         decoration: BoxDecoration(color: fg.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(Tokens.radius[0])),
-        child: Icon(CupertinoIcons.location_solid, size: size * 0.6, color: fg),
+        child: Icon(Ic.location, size: size * 0.6, color: fg),
       ),
     );
   }
@@ -976,11 +977,11 @@ class _ResultRow extends StatelessWidget {
               child: _OptionText(option: option, fg: fg),
             ),
             if (right == true)
-              Icon(CupertinoIcons.checkmark_alt_circle_fill, key: const Key('quiz-right'), size: 18, color: paletteOf(context).accent)
+              Icon(Ic.picked, key: const Key('quiz-right'), size: 18, color: paletteOf(context).accent)
             else if (right == false && chosen)
-              const Icon(CupertinoIcons.xmark_circle_fill, key: Key('quiz-wrong'), size: 18, color: Palette.tileRed)
+              const Icon(Ic.clear, key: Key('quiz-wrong'), size: 18, color: Palette.tileRed)
             else if (chosen)
-              Icon(CupertinoIcons.checkmark_alt_circle_fill, key: const Key('poll-mine'), size: 18, color: accent),
+              Icon(Ic.picked, key: const Key('poll-mine'), size: 18, color: accent),
           ],
         ),
         const SizedBox(height: 4),

@@ -18,6 +18,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'fake_backend.dart';
+import 'package:burumy/design/icons.dart';
 
 void main() {
   setUp(() => Features.tipsReply = true);
@@ -113,7 +114,7 @@ void newGroupFromMembers() {
     await t.tap(find.byKey(const Key('more-new-group')));
     await t.pumpAndSettle();
     for (final id in ['@mina:test', '@jun:test', '@jisoo:test']) {
-      expect(find.descendant(of: find.byKey(Key('pick-$id')), matching: find.byIcon(CupertinoIcons.checkmark_circle_fill)), findsOneWidget);
+      expect(find.descendant(of: find.byKey(Key('pick-$id')), matching: find.byIcon(Ic.picked)), findsOneWidget);
     }
     expect(find.byKey(const Key('pick-@me:test')), findsNothing, reason: 'not me');
     await t.tap(find.byKey(const Key('pick-@jun:test')));

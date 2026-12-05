@@ -3,6 +3,8 @@
 // media limit, messages hidden after reports, blackmail report, wiping one
 // person's messages. The server side is tested in Rust (Conduit rules,
 // trust service); these are the phone's rules and screens.
+import 'dart:async';
+
 import 'dart:io';
 
 import 'package:burumy/core/app_state.dart';
@@ -98,8 +100,8 @@ void main() {
       isFalse,
       reason: 'old photos of people who left stay',
     );
-    expect(myMediaFrom(newbie, 7), isNotNull);
-    expect(myMediaFrom(admin, 7), isNull);
+    expect(myMediaFrom(newbie, 7, now: now), isNotNull);
+    expect(myMediaFrom(admin, 7, now: now), isNull);
   });
 
   test('trust list: hidden messages are plain ids only', () {
@@ -157,6 +159,10 @@ void main() {
     expect(find.byKey(const Key('late-late')), findsOneWidget);
     expect(find.textContaining('좋은 아침이에요'), findsOneWidget);
     await t.tap(find.byKey(const Key('late-remove-late')));
+    await t.pumpAndSettle();
+    // 되돌리기: it goes after the 5 seconds.
+    expect(b.rooms['!r1']!.any((m) => m.id == 'late'), isTrue);
+    await t.pump(const Duration(seconds: 5));
     await t.pumpAndSettle();
     expect(b.rooms['!r1']!.any((m) => m.id == 'late'), isFalse);
     expect(s.pref('mod_log:!r1', ''), contains('late_edit'));
@@ -230,11 +236,15 @@ void main() {
     await t.pumpAndSettle();
     final tools = find.byKey(const Key('info-tools'));
     await t.scrollUntilVisible(tools, 150, scrollable: find.byType(Scrollable).last);
+    // The row can sit just under the screen edge after the scroll stops.
+    unawaited(Scrollable.ensureVisible(t.element(tools), alignment: 0.5));
+    await t.pumpAndSettle();
     await t.tap(tools);
     await t.pumpAndSettle();
     Future<void> tap(String key) async {
       final f = find.byKey(Key(key));
       await t.scrollUntilVisible(f, 150, scrollable: find.byType(Scrollable).last);
+      unawaited(Scrollable.ensureVisible(t.element(f), alignment: 0.5));
       await t.pumpAndSettle();
       await t.tap(f);
       await t.pumpAndSettle();

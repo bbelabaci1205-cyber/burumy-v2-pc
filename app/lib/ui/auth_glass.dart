@@ -9,6 +9,7 @@ import 'package:flutter/cupertino.dart';
 
 import '../design/tokens.dart';
 import 'common.dart';
+import '../design/icons.dart';
 
 const _white = Color(0xFFFFFFFF);
 
@@ -212,9 +213,12 @@ class GlassButton extends StatelessWidget {
 
 /// The round glass back button.
 class AuthBack extends StatelessWidget {
-  const AuthBack({super.key, required this.onPressed, required this.label});
+  const AuthBack({super.key, required this.onPressed, required this.label, this.icon = Ic.back});
   final VoidCallback? onPressed;
   final String label;
+
+  /// A cross on screens that close instead of going back.
+  final IconData icon;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -227,7 +231,7 @@ class AuthBack extends StatelessWidget {
       onPressed: onPressed,
       child: Glass(
         radius: Tokens.capsule,
-        child: SizedBox.square(dimension: AuthGlass.back, child: Icon(CupertinoIcons.chevron_back, color: _white, size: Tokens.closeIcon)),
+        child: SizedBox.square(dimension: AuthGlass.back, child: Icon(icon, color: _white, size: Tokens.closeIcon)),
       ),
     ),
   );

@@ -13,6 +13,7 @@ import '../core/app_state.dart';
 import '../core/backend.dart';
 import '../design/tokens.dart';
 import '../l10n/app_localizations.dart';
+import '../design/icons.dart';
 
 Palette paletteOf(BuildContext c) => Palette.of(AppScope.of(c).family, CupertinoTheme.brightnessOf(c));
 
@@ -155,7 +156,7 @@ class Avatar extends StatelessWidget {
             colors: [Avatar.topOf(base), base],
           ),
         ),
-        child: Icon(CupertinoIcons.bookmark_fill, size: size * 0.46, color: const Color(0xFFFFFFFF)),
+        child: Icon(Ic.savedMark, size: size * 0.46, color: const Color(0xFFFFFFFF)),
       );
     }
     // A photo I chose for them first, else the one they share with me.
@@ -273,7 +274,8 @@ Widget iconTile(Color c, IconData i) => Container(
     ),
     gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color.lerp(c, const Color(0xFFFFFFFF), 0.08)!, c]),
   ),
-  child: Icon(i, size: Tokens.tileGlyph, color: const Color(0xFFFFFFFF)),
+  // Filled glyph like iOS 27 Settings (Eric 2026-12-05).
+  child: Icon(Ic.solid(i), size: Tokens.tileGlyph, color: const Color(0xFFFFFFFF)),
 );
 
 /// iOS grouped-list section title: small, grey, regular weight.

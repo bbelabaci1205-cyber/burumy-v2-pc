@@ -25,10 +25,10 @@ void addTopicsSample(FakeBackend b, bool ko, {DateTime? at}) {
     on: true,
     list: [
       const Topic(id: Topics.general),
-      Topic(id: 'tnews', name: ko ? '공지' : 'News', icon: '📢'),
+      Topic(id: 'tnews', name: ko ? '공지' : 'News', icon: 'p:news'),
       Topic(id: 'tastro', name: ko ? '천문' : 'Astronomy', color: 2),
       Topic(id: 'tchem', name: ko ? '화학' : 'Chemistry', color: 3, closed: true),
-      Topic(id: 'tfood', name: ko ? '맛집' : 'Food', icon: '🍔'),
+      Topic(id: 'tfood', name: ko ? '맛집' : 'Food', icon: 'p:food', color: 6),
     ],
     salt: '5c1e7a0b2d9f4e63a8b1c0d2e3f40516',
   );
@@ -134,9 +134,9 @@ void addMoreTopicsSample(FakeBackend b, bool ko, {DateTime? at}) {
       on: true,
       list: [
         const Topic(id: Topics.general),
-        Topic(id: 'tplan', name: k('일정', 'Plan'), icon: '🗓️'),
-        Topic(id: 'tstay', name: k('숙소', 'Stay'), icon: '🏠'),
-        Topic(id: 'tfood', name: k('맛집', 'Food'), icon: '🍊'),
+        Topic(id: 'tplan', name: k('일정', 'Plan'), icon: 'p:cal'),
+        Topic(id: 'tstay', name: k('숙소', 'Stay'), icon: 'p:home', color: 3),
+        Topic(id: 'tfood', name: k('맛집', 'Food'), icon: 'p:food', color: 6),
         Topic(id: 'tpay', name: k('정산', 'Costs'), color: 4),
       ],
       salt: '8a2f61c0d94b7e35a1c6f0e2b8d3a947',
@@ -174,8 +174,8 @@ void addMoreTopicsSample(FakeBackend b, bool ko, {DateTime? at}) {
       view: Topics.listView,
       list: [
         const Topic(id: Topics.general),
-        Topic(id: 'tnotice', name: k('공지', 'News'), icon: '📌'),
-        Topic(id: 'tqa', name: k('질문 · 답변', 'Q&A'), icon: '🙋'),
+        Topic(id: 'tnotice', name: k('공지', 'News'), icon: 'p:pin', color: 5),
+        Topic(id: 'tqa', name: k('질문 · 답변', 'Q&A'), icon: 'p:ask', color: 2),
         Topic(id: 'thw', name: k('과제 인증', 'Homework'), color: 1),
         Topic(id: 'tjob', name: k('취업 정보', 'Jobs'), color: 5, closed: true),
       ],

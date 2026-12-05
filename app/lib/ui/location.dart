@@ -17,6 +17,7 @@ import '../l10n/app_localizations.dart';
 import 'common.dart';
 import 'glass.dart';
 import 'ios.dart';
+import '../design/icons.dart';
 
 /// A point read from a "geo:" address (the engine already checked it).
 class GeoPoint {
@@ -151,7 +152,7 @@ class _SendLocationPageState extends State<SendLocationPage> {
                       f.accuracy == null ? GeoPoint(f.lat, f.lon, null).shown : l.locationAccuracy(f.accuracy!.round()),
                       style: Tokens.caption.style,
                     ),
-                    trailing: busy ? const CupertinoActivityIndicator() : Icon(CupertinoIcons.location_fill, color: p.accent, size: Tokens.listIcon),
+                    trailing: busy ? const CupertinoActivityIndicator() : Icon(Ic.location, color: p.accent, size: Tokens.listIcon),
                     onTap: send,
                   )
                 else if (error == null)
@@ -196,7 +197,7 @@ class _SendLocationPageState extends State<SendLocationPage> {
                     IosTile(
                       key: Key(key),
                       title: Text(label, style: Tokens.body.style.copyWith(color: p.accent)),
-                      trailing: Icon(CupertinoIcons.location_circle_fill, color: p.accent, size: Tokens.listIcon),
+                      trailing: Icon(Ic.location, color: p.accent, size: Tokens.listIcon),
                       onTap: () => sendLive(d),
                     ),
                 ],
@@ -334,7 +335,7 @@ class LocationBubble extends StatelessWidget {
           SizedBox(height: Tokens.space[1]),
           Row(
             children: [
-              Icon(CupertinoIcons.location_solid, size: 16, color: fg),
+              Icon(Ic.location, size: 16, color: fg),
               SizedBox(width: Tokens.space[0]),
               Expanded(
                 child: Text(

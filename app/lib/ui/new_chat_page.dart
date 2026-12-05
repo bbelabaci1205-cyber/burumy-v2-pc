@@ -15,6 +15,7 @@ import 'glass.dart';
 import 'ios_route.dart';
 import 'room_rules_pages.dart';
 import 'wide.dart';
+import '../design/icons.dart';
 
 /// Closes the new-chat screens and opens the chat in their place.
 void openCreated(BuildContext context, String roomId, String title) {
@@ -111,21 +112,21 @@ class _NewChatPageState extends State<NewChatPage> {
               children: [
                 IosTile(
                   key: const Key('new-group'),
-                  leading: iconTile(Palette.tileBlue, CupertinoIcons.person_2_fill),
+                  leading: iconTile(Palette.tileBlue, Ic.people),
                   title: Text(l.newGroup),
                   trailing: const IosChevron(),
                   onTap: () => group(channel: false),
                 ),
                 IosTile(
                   key: const Key('new-channel'),
-                  leading: iconTile(Palette.tileOrange, CupertinoIcons.speaker_2_fill),
+                  leading: iconTile(Palette.tileOrange, Ic.speaker),
                   title: Text(l.newChannel),
                   trailing: const IosChevron(),
                   onTap: () => group(channel: true),
                 ),
                 IosTile(
                   key: const Key('new-by-link'),
-                  leading: iconTile(Palette.tileIndigo, CupertinoIcons.link),
+                  leading: iconTile(Palette.tileIndigo, Ic.link),
                   title: Text(l.joinByLink),
                   trailing: const IosChevron(),
                   onTap: () => Navigator.of(context).push(IosPageRoute(builder: (_) => const JoinByLinkPage())),
@@ -248,7 +249,7 @@ class _MembersPageState extends State<MembersPage> {
     title: Text(c.name),
     subtitle: Text(displayId(c.userId), style: Tokens.caption.style),
     trailing: Icon(
-      picked.contains(c.userId) ? CupertinoIcons.checkmark_circle_fill : CupertinoIcons.circle,
+      picked.contains(c.userId) ? Ic.picked : Ic.circle,
       color: picked.contains(c.userId) ? p.accent : p.secondaryLabel,
     ),
     onTap: () => toggle(c),
@@ -307,7 +308,7 @@ class _MembersPageState extends State<MembersPage> {
                               SizedBox(width: Tokens.space[1] - 2),
                               Text(c.name, style: Tokens.preview.style.copyWith(color: p.accent)),
                               SizedBox(width: Tokens.space[0]),
-                              Icon(CupertinoIcons.xmark, size: 13, color: p.accent),
+                              Icon(Ic.close, size: 13, color: p.accent),
                             ],
                           ),
                         ),
@@ -317,7 +318,7 @@ class _MembersPageState extends State<MembersPage> {
               ),
             Padding(
               padding: EdgeInsets.fromLTRB(IosSection.sideMargin, Tokens.space[2], IosSection.sideMargin, 0),
-              child: CupertinoSearchTextField(
+              child: CupertinoSearchTextField(prefixIcon: const Icon(Ic.search), suffixIcon: const Icon(Ic.clear), 
                 key: const Key('members-search'),
                 controller: query,
                 borderRadius: const BorderRadius.all(Radius.circular(18)),
@@ -391,7 +392,7 @@ class _NameChatPageState extends State<NameChatPage> {
       }
     }
     try {
-      final room = await s.makeChat(() => s.backend.createGroup(n, widget.members, channel: widget.channel));
+      final room = await s.makeChat(() => s.backend.createGroup(n, widget.members, channel: widget.channel), kind: widget.channel ? 'channel' : 'group');
       await s.refresh();
       if (mounted) openCreated(context, room, n);
     } catch (e) {
